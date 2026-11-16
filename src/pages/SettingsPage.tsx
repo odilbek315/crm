@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Shield, Users, KeyRound, Network, Building } from 'lucide-react';
+import { Shield, Users, KeyRound, Network, Building, Filter } from 'lucide-react';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
 import { SecurityTab } from './settings/SecurityTab';
@@ -7,6 +7,7 @@ import { MembersTab } from './settings/MembersTab';
 import { RolesTab } from './settings/RolesTab';
 import { TeamsTab } from './settings/TeamsTab';
 import { OrganizationTab } from './settings/OrganizationTab';
+import { PipelinesTab } from './settings/PipelinesTab';
 
 /** Sozlamalar: faqat haqiqiy (backendga ulangan) bo'limlar. Tugmalar huquqqa qarab ko'rinadi; asosiy tekshiruv serverda. */
 export function SettingsPage() {
@@ -20,6 +21,7 @@ export function SettingsPage() {
     { id: 'members', label: "A'zolar", icon: Users, show: !!access && 'members.read' in access.permissions },
     { id: 'roles', label: 'Rollar', icon: KeyRound, show: !!access && 'members.read' in access.permissions },
     { id: 'teams', label: 'Jamoalar', icon: Network, show: !!access && 'members.read' in access.permissions },
+    { id: 'pipelines', label: 'Savdo varonkalari', icon: Filter, show: !!access && 'deals.read' in access.permissions },
     { id: 'org', label: 'Korxona', icon: Building, show: !!access },
   ].filter((t) => t.show);
 
@@ -48,6 +50,7 @@ export function SettingsPage() {
           {access && !access.mfaBlocked && tab === 'members' && <MembersTab access={access} />}
           {access && !access.mfaBlocked && tab === 'roles' && <RolesTab access={access} />}
           {access && !access.mfaBlocked && tab === 'teams' && <TeamsTab access={access} />}
+          {access && !access.mfaBlocked && tab === 'pipelines' && <PipelinesTab access={access} />}
           {access && !access.mfaBlocked && tab === 'org' && <OrganizationTab access={access} />}
         </div>
       </div>

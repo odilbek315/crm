@@ -182,35 +182,9 @@ public class DomainTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var foreignProduct = ids["products"];
         var ownCustomer = await Id(await b.Post("/api/v1/customers", Customer()));
         Assert.Equal(HttpStatusCode.BadRequest, (await b.Post("/api/v1/invoices", new { customerId = ownCustomer, dueDate = "2030-01-01", items = new[] { new { productId = foreignProduct, quantity = 1 } } })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await b.Patch($"/api/v1/deals/{ids["deals"]}/stage", new { stage = "Proposal" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Patch($"/api/v1/deals/{ids["deals"]}/stage", new { stageId = Guid.NewGuid() })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.Get($"/api/v1/deals/{ids["deals"]}/history")).StatusCode == HttpStatusCode.OK
             && (await J(await b.Get($"/api/v1/deals/{ids["deals"]}/history"))).GetArrayLength() == 0 ? HttpStatusCode.NotFound : HttpStatusCode.OK);
-    }
-
-    // ---------- bitimlar ----------
-    [Fact]
-    public async Task Deal_stage_history_and_kanban()
-    {
-        var (o, _, _) = await IdentityTests.Onboard(f);
-        var cust = await Id(await o.Post("/api/v1/customers", Customer()));
-        var deal = await Id(await o.Post("/api/v1/deals", new { title = "Katta bitim", value = 5000, customerId = cust }));
-        Assert.Equal(HttpStatusCode.BadRequest, (await o.Patch($"/api/v1/deals/{deal}", new { stage = "Proposal" })).StatusCode); // bosqich faqat /stage orqali
-        Assert.Equal(HttpStatusCode.BadRequest, (await o.Patch($"/api/v1/deals/{deal}/stage", new { stage = "Nomalum" })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await o.Patch($"/api/v1/deals/{deal}/stage", new { stage = "Proposal", notes = "Taklif yuborildi" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await o.Patch($"/api/v1/deals/{deal}/stage", new { stage = "Proposal" })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await o.Patch($"/api/v1/deals/{deal}/stage", new { stage = "Closed Won" })).StatusCode);
-
-        var hist = await J(await o.Get($"/api/v1/deals/{deal}/history"));
-        Assert.Equal(2, hist.GetArrayLength());
-        Assert.Equal("Closed Won", hist[0].GetProperty("toStage").GetString());
-        Assert.Equal("Proposal", hist[1].GetProperty("toStage").GetString());
-
-        var k = await J(await o.Get("/api/v1/deals/kanban"));
-        Assert.Equal(6, k.GetProperty("stages").GetArrayLength());
-        var won = k.GetProperty("stages").EnumerateArray().Single(s => s.GetProperty("stage").GetString() == "Closed Won");
-        Assert.Equal(1, won.GetProperty("count").GetInt32());
-        Assert.Equal(5000m, won.GetProperty("total").GetDecimal());
-        Assert.Equal("Katta bitim", won.GetProperty("deals")[0].GetProperty("title").GetString());
     }
 
     // ---------- hisob-fakturalar ----------

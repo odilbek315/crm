@@ -4,6 +4,8 @@ import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { api } from '../lib/api';
 import { useDealHistory } from '../frontend/hooks/useDeals';
+import { useAuth } from '../lib/core/auth/AuthContext';
+import { usePipelines } from '../frontend/hooks/usePipelines';
 import { ChevronLeft, Target, Building2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 
@@ -20,6 +22,8 @@ export function DealDetailPage() {
     queryFn: async () => (await api.get(`/customers/${deal.customerId}`)).data,
   });
   const { data: history = [] } = useDealHistory(id ?? null);
+  const { activeOrgId } = useAuth();
+  const { data: pipelines = [] } = usePipelines(activeOrgId);
   const [activeTab, setActiveTab] = useState('Overview');
 
   if (isLoading) return <p className="text-white/50 p-6">Yuklanmoqda…</p>;
@@ -34,8 +38,10 @@ export function DealDetailPage() {
 
   const tabs = ['Overview', 'Stage History'];
 
-  const dealStages = ['Prospecting', 'Qualification', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'];
-  const currentStageIndex = dealStages.findIndex(s => s === deal.stage) !== -1 ? dealStages.findIndex(s => s === deal.stage) : 0;
+  const pipeline = pipelines.find((p) => p.id === deal.pipelineId);
+  const dealStages = pipeline?.stages ?? [];
+  const currentStageIndex = Math.max(0, dealStages.findIndex((s) => s.id === deal.stageId));
+  const lost = deal.outcome === 'lost';
 
   return (
     <div className="space-y-6 flex flex-col h-full">
@@ -58,18 +64,18 @@ export function DealDetailPage() {
            <p className="text-xs text-white/40 uppercase tracking-wider mb-4 font-semibold">Deal Pipeline Stage</p>
            <div className="relative pt-4 pb-2">
               <div className="absolute top-1/2 left-0 w-full h-1 bg-white/10 -translate-y-1/2 rounded-full z-0" />
-              <div className="absolute top-1/2 left-0 h-1 bg-emerald-500 -translate-y-1/2 rounded-full z-0 transition-all duration-1000" style={{ width: `${(currentStageIndex / (dealStages.length - 1)) * 100}%` }} />
+              <div className={`absolute top-1/2 left-0 h-1 ${lost ? 'bg-red-500' : 'bg-emerald-500'} -translate-y-1/2 rounded-full z-0 transition-all duration-1000`} style={{ width: `${(currentStageIndex / Math.max(1, dealStages.length - 1)) * 100}%` }} />
               
               <div className="relative z-10 flex justify-between">
                 {dealStages.map((stage, idx) => (
-                  <div key={stage} className="flex flex-col items-center gap-2 max-w-[80px]">
+                  <div key={stage.id} className="flex flex-col items-center gap-2 max-w-[80px]">
                     <div className={`size-4 rounded-full border-2 transition-colors ${
                       idx <= currentStageIndex 
                         ? 'bg-emerald-500 border-black shadow-[0_0_10px_rgba(16,185,129,0.5)]' 
                         : 'bg-black border-white/20'
                     }`} />
                     <span className={`text-[10px] font-medium text-center ${idx <= currentStageIndex ? 'text-white' : 'text-white/40'}`}>
-                      {stage}
+                      {stage.name}
                     </span>
                   </div>
                 ))}

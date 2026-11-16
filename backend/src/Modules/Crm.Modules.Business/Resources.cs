@@ -2,8 +2,6 @@ namespace Crm.Modules.Business;
 
 public static class Resources
 {
-    public static readonly string[] DealStages = ["Prospecting", "Qualification", "Proposal", "Negotiation", "Closed Won", "Closed Lost"];
-
     public static readonly ResourceDef Customers = new()
     {
         Route = "customers",
@@ -48,12 +46,14 @@ public static class Resources
         Entity = "deal",
         Search = ["title"],
         ExtraJoin = "left join customers c on c.id = t.customer_id and c.org_id = t.org_id",
-        ExtraSelect = "c.name as \"customerName\"",
+        ExtraSelect = "c.name as \"customerName\", t.stage as \"stage\", t.outcome as \"outcome\", t.lost_reason_id as \"lostReasonId\", t.lost_note as \"lostNote\", t.closed_at as \"closedAt\"",
         Fields =
         [
             new("title", "title", FieldType.Text, Required: true, MaxLength: 200),
             new("value", "value", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
-            new("stage", "stage", FieldType.Text, Allowed: Resources.DealStages, Update: false, Filter: true), // keyingi o'zgarish /stage orqali (tarix yoziladi)
+            // Bosqich/varonka yaratishda beriladi (bo'lmasa standart varonkaning birinchi bosqichi); keyin faqat /stage orqali (tarix yoziladi)
+            new("pipelineId", "pipeline_id", FieldType.Guid, Update: false, Filter: true),
+            new("stageId", "stage_id", FieldType.Guid, Update: false, Filter: true),
             new("expectedClose", "expected_close", FieldType.Date),
             new("customerId", "customer_id", FieldType.Guid, Filter: true),
         ],

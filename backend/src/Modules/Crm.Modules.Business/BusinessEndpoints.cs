@@ -18,6 +18,7 @@ public static class BusinessServiceExtensions
     {
         s.AddSingleton<ResourceEngine>();
         s.AddSingleton<BusinessStore>();
+        s.AddSingleton<PipelineStore>();
         return s;
     }
 }
@@ -29,8 +30,8 @@ public static class BusinessEndpoints
         foreach (var d in Resources.All) MapResource(api, d);
 
         // Bitimlar: bosqich o'zgartirish (tarix bilan), kanban, tarix
-        api.MapGet("/deals/kanban", (HttpContext h, BusinessStore s, CancellationToken ct) => s.Kanban(h, ct)).RequirePermission("deals.read");
-        api.MapPatch("/deals/{id:guid}/stage", (Guid id, StageRequest req, HttpContext h, BusinessStore s, CancellationToken ct) => s.ChangeStage(id, req, h, ct)).RequirePermission("deals.write");
+        api.MapGet("/deals/kanban", (Guid? pipelineId, HttpContext h, PipelineStore s, CancellationToken ct) => s.Kanban(pipelineId, h, ct)).RequirePermission("deals.read");
+        api.MapPatch("/deals/{id:guid}/stage", (Guid id, DealStageRequest req, HttpContext h, PipelineStore s, CancellationToken ct) => s.ChangeStage(id, req, h, ct)).RequirePermission("deals.write");
         api.MapGet("/deals/{id:guid}/history", (Guid id, HttpContext h, BusinessStore s, CancellationToken ct) => s.DealHistory(id, h, ct)).RequirePermission("deals.read");
 
         // Hisob-faktura: qatorlar bilan yaratish, to'lash, bitta faktura
@@ -40,6 +41,21 @@ public static class BusinessEndpoints
 
         // Tasdiqlash: qaror (so'rovchi o'zinikini tasdiqlay olmaydi)
         api.MapPost("/approvals/{id:guid}/decision", (Guid id, DecisionRequest req, HttpContext h, BusinessStore s, CancellationToken ct) => s.Decide(id, req, h, ct)).RequirePermission("approvals.decide");
+
+        // Savdo varonkalari va yo'qotish sabablari (o'qish: deals.read, boshqarish: pipelines.manage)
+        api.MapGet("/pipelines", (HttpContext h, PipelineStore s, CancellationToken ct) => s.List(h, ct)).RequirePermission("deals.read");
+        api.MapPost("/pipelines", (PipelineCreate r, HttpContext h, PipelineStore s, CancellationToken ct) => s.CreatePipeline(r, h, ct)).RequirePermission("pipelines.manage");
+        api.MapPatch("/pipelines/{id:guid}", (Guid id, PipelineUpdate r, HttpContext h, PipelineStore s, CancellationToken ct) => s.UpdatePipeline(id, r, h, ct)).RequirePermission("pipelines.manage");
+        api.MapDelete("/pipelines/{id:guid}", (Guid id, HttpContext h, PipelineStore s, CancellationToken ct) => s.ArchivePipeline(id, h, ct)).RequirePermission("pipelines.manage");
+        api.MapPost("/pipelines/{id:guid}/stages", (Guid id, StageCreate r, HttpContext h, PipelineStore s, CancellationToken ct) => s.CreateStage(id, r, h, ct)).RequirePermission("pipelines.manage");
+        api.MapPut("/pipelines/{id:guid}/stages/order", (Guid id, StageOrder r, HttpContext h, PipelineStore s, CancellationToken ct) => s.ReorderStages(id, r, h, ct)).RequirePermission("pipelines.manage");
+        api.MapPatch("/pipelines/{id:guid}/stages/{stageId:guid}", (Guid id, Guid stageId, StageUpdate r, HttpContext h, PipelineStore s, CancellationToken ct) => s.UpdateStage(id, stageId, r, h, ct)).RequirePermission("pipelines.manage");
+        api.MapDelete("/pipelines/{id:guid}/stages/{stageId:guid}", (Guid id, Guid stageId, HttpContext h, PipelineStore s, CancellationToken ct) => s.DeleteStage(id, stageId, h, ct)).RequirePermission("pipelines.manage");
+        api.MapGet("/loss-reasons", (HttpContext h, PipelineStore s, CancellationToken ct) => s.LossReasons(h, ct)).RequirePermission("deals.read");
+        api.MapPost("/loss-reasons", (LossReasonRequest r, HttpContext h, PipelineStore s, CancellationToken ct) => s.CreateLossReason(r, h, ct)).RequirePermission("pipelines.manage");
+        api.MapPatch("/loss-reasons/{id:guid}", (Guid id, LossReasonRequest r, HttpContext h, PipelineStore s, CancellationToken ct) => s.UpdateLossReason(id, r, h, ct)).RequirePermission("pipelines.manage");
+        api.MapDelete("/loss-reasons/{id:guid}", (Guid id, HttpContext h, PipelineStore s, CancellationToken ct) => s.ArchiveLossReason(id, h, ct)).RequirePermission("pipelines.manage");
+        api.MapGet("/analytics/funnel", (Guid? pipelineId, int? days, HttpContext h, PipelineStore s, CancellationToken ct) => s.Funnel(pipelineId, days, h, ct)).RequirePermission("deals.read");
 
         // Barcha korxonalardagi menga berilgan vazifalar
         api.MapGet("/me/tasks", (ClaimsPrincipal u, BusinessStore s, CancellationToken ct) => s.MyTasks(u, ct)).RequireAuthorization();
@@ -60,7 +76,6 @@ public static class BusinessEndpoints
     }
 }
 
-public sealed record StageRequest(string Stage, string? Notes);
 public sealed record InvoiceItemRequest(Guid? ProductId, string? Description, decimal Quantity, decimal? UnitPrice);
 public sealed record InvoiceRequest(Guid CustomerId, string DueDate, List<InvoiceItemRequest> Items);
 public sealed record DecisionRequest(string Status);

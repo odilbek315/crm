@@ -21,31 +21,6 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl)
         OrgScopedConnection.OpenAsync(ds, new TenantContext(a.OrgId, a.UserId), ct);
 
     // ---------- bitimlar ----------
-    public async Task<IResult> ChangeStage(Guid id, StageRequest req, HttpContext h, CancellationToken ct)
-    {
-        var a = h.Access(); var grant = a.Grant("deals.write");
-        if (!Resources.DealStages.Contains(req.Stage ?? "")) return Problem(400, "Bosqich noto'g'ri");
-        var notes = req.Notes?.Trim(); if (notes is { Length: > 2000 }) return Problem(400, "Izoh juda uzun");
-        var (c, tx) = await Open(a, ct);
-        await using var _ = c; await using var __ = tx;
-        string? prev;
-        await using (var q = new NpgsqlCommand($"select stage from deals t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")} for update", c, tx))
-        { q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant); prev = (string?)await q.ExecuteScalarAsync(ct); }
-        if (prev is null) return Problem(404, "Topilmadi");
-        if (prev == req.Stage) return Problem(409, "Bitim allaqachon shu bosqichda");
-        await using (var u = new NpgsqlCommand("update deals set stage=@s, updated_at=now(), row_version=row_version+1 where id=@id", c, tx))
-        { u.Parameters.AddWithValue("s", req.Stage!); u.Parameters.AddWithValue("id", id); await u.ExecuteNonQueryAsync(ct); }
-        await using (var hst = new NpgsqlCommand("insert into deal_stage_history(org_id,deal_id,from_stage,to_stage,notes,changed_by) values (@o,@d,@f,@t,@n,@u)", c, tx))
-        {
-            hst.Parameters.AddWithValue("o", a.OrgId); hst.Parameters.AddWithValue("d", id); hst.Parameters.AddWithValue("f", prev);
-            hst.Parameters.AddWithValue("t", req.Stage!); hst.Parameters.AddWithValue("n", (object?)notes ?? DBNull.Value); hst.Parameters.AddWithValue("u", a.UserId);
-            await hst.ExecuteNonQueryAsync(ct);
-        }
-        await AuditLog.Append(c, tx, "deal.stage_changed", "deal", id.ToString(), new { from = prev, to = req.Stage }, Ip(h), ct);
-        await tx.CommitAsync(ct);
-        return Results.Ok(new { id, stage = req.Stage, previousStage = prev });
-    }
-
     public async Task<IResult> DealHistory(Guid id, HttpContext h, CancellationToken ct)
     {
         var a = h.Access(); var grant = a.Grant("deals.read");
@@ -53,39 +28,13 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl)
         await using var _ = c; await using var __ = tx;
         await using var q = new NpgsqlCommand($"""
             select coalesce(jsonb_agg(to_jsonb(r) order by r."changedAt" desc), '[]'::jsonb)::text from (
-              select s.from_stage as "fromStage", s.to_stage as "toStage", s.notes, s.changed_at as "changedAt", u.name as "changedByName"
-              from deal_stage_history s left join users u on u.id = s.changed_by
+              select s.from_stage as "fromStage", s.to_stage as "toStage", s.notes, s.changed_at as "changedAt", u.name as "changedByName", lr.name as "lostReason"
+              from deal_stage_history s left join users u on u.id = s.changed_by left join loss_reasons lr on lr.id = s.lost_reason_id and lr.org_id = s.org_id
               where s.deal_id = @id and exists (select 1 from deals t where t.id = s.deal_id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")})
             ) r
             """, c, tx);
         q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
         return Json((string)(await q.ExecuteScalarAsync(ct))!);
-    }
-
-    public async Task<IResult> Kanban(HttpContext h, CancellationToken ct)
-    {
-        var a = h.Access(); var grant = a.Grant("deals.read");
-        var scope = ScopeFilter.Where(grant, "d");
-        var (c, tx) = await Open(a, ct);
-        await using var _ = c; await using var __ = tx;
-        await using var q = new NpgsqlCommand($"""
-            select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb)::text from (
-              select stage, count(*) as count, coalesce(sum(value),0) as total,
-                coalesce((select jsonb_agg(to_jsonb(x)) from (
-                   select d2.id, d2.title, d2.value, d2.stage, d2.expected_close as "expectedClose", d2.customer_id as "customerId", cu.name as "customerName"
-                   from deals d2 left join customers cu on cu.id = d2.customer_id and cu.org_id = d2.org_id
-                   where d2.deleted_at is null and d2.stage = d.stage and {scope.Replace("d.", "d2.")}
-                   order by d2.updated_at desc limit 50) x), '[]'::jsonb) as deals
-              from deals d where d.deleted_at is null and {scope} group by stage
-            ) r
-            """, c, tx);
-        ScopeFilter.Bind(q, grant);
-        var arr = JsonDocument.Parse((string)(await q.ExecuteScalarAsync(ct))!).RootElement;
-        var byStage = arr.EnumerateArray().ToDictionary(x => x.GetProperty("stage").GetString()!);
-        var sb = new StringBuilder("{\"stages\":[");
-        sb.Append(string.Join(",", Resources.DealStages.Select(s => byStage.TryGetValue(s, out var e)
-            ? e.GetRawText() : $"{{\"stage\":{JsonSerializer.Serialize(s)},\"count\":0,\"total\":0,\"deals\":[]}}")));
-        return Json(sb.Append("]}").ToString());
     }
 
     // ---------- hisob-fakturalar ----------
@@ -299,7 +248,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl)
         if (a.Can("deals.read"))
         {
             var g = a.Grant("deals.read");
-            result["deals"] = Raw(await Q($"select jsonb_build_object('open', count(*) filter (where stage not like 'Closed%'), 'openValue', coalesce(sum(value) filter (where stage not like 'Closed%'),0), 'wonValue', coalesce(sum(value) filter (where stage='Closed Won'),0))::text from deals t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+            result["deals"] = Raw(await Q($"select jsonb_build_object('open', count(*) filter (where outcome='open'), 'openValue', coalesce(sum(value) filter (where outcome='open'),0), 'wonValue', coalesce(sum(value) filter (where outcome='won'),0), 'lostCount', count(*) filter (where outcome='lost'))::text from deals t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
         }
         if (a.Can("tasks.read"))
         {

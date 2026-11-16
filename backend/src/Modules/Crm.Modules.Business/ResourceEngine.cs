@@ -96,6 +96,7 @@ public sealed class ResourceEngine(NpgsqlDataSource ds)
     {
         PostgresErrorCodes.UniqueViolation => Problem(409, "Bunday yozuv allaqachon mavjud", "duplicate"),
         PostgresErrorCodes.ForeignKeyViolation => Problem(400, "Bog'langan yozuv topilmadi", "bad_reference"),
+        PostgresErrorCodes.RaiseException => Problem(400, e.MessageText),
         PostgresErrorCodes.CheckViolation => Problem(400, "Qiymat ruxsat etilgan chegaradan tashqarida"),
         _ => null,
     };
