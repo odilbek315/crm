@@ -471,16 +471,6 @@ export function DashboardPage() {
                   )}
                </div>
             </div>
-
-            <div className="glass-card p-6 flex flex-col lg:col-span-2">
-               <h3 className="text-lg font-semibold text-white mb-4">Sales Heatmap (Simulated)</h3>
-               <div className="flex-1 grid grid-cols-7 gap-1">
-                  {Array.from({length: 35}).map((_, i) => (
-                    <div key={i} className={`rounded-sm bg-emerald-500/${(Math.floor(Math.random() * 8) + 1) * 10} flex items-center justify-center`}>
-                    </div>
-                  ))}
-               </div>
-            </div>
          </div>
 
          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

@@ -1,21 +1,41 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
-import { mockDeals, mockCustomers } from '../data/mockData';
-import { ChevronLeft, Target, Briefcase, Calendar, Building2, CheckSquare } from 'lucide-react';
+import { api } from '../lib/api';
+import { useDealHistory } from '../frontend/hooks/useDeals';
+import { ChevronLeft, Target, Building2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import { Badge } from '../components/ui/badge';
 
 export function DealDetailPage() {
   const { id } = useParams();
-  const deal = mockDeals.find(d => d.id === id) || mockDeals[0];
-  const customer = mockCustomers.find(c => c.id === deal.customerId);
+  const { data: deal, isLoading, isError } = useQuery({
+    queryKey: ['deals', 'detail', id],
+    enabled: !!id,
+    queryFn: async () => (await api.get(`/deals/${id}`)).data,
+  });
+  const { data: customer } = useQuery({
+    queryKey: ['customers', 'detail', deal?.customerId],
+    enabled: !!deal?.customerId,
+    queryFn: async () => (await api.get(`/customers/${deal.customerId}`)).data,
+  });
+  const { data: history = [] } = useDealHistory(id ?? null);
   const [activeTab, setActiveTab] = useState('Overview');
 
-  const tabs = ['Overview', 'Stage History', 'Activities', 'Tasks', 'Documents'];
+  if (isLoading) return <p className="text-white/50 p-6">Yuklanmoqda…</p>;
+  if (isError || !deal) {
+    return (
+      <div className="p-6 space-y-3">
+        <p className="text-white/70">Bitim topilmadi yoki unga ruxsat yo'q.</p>
+        <Link to="/sales" className="text-sky-400 text-sm">← Savdoga qaytish</Link>
+      </div>
+    );
+  }
 
-  const dealStages = ['Prospecting', 'Meeting Scheduled', 'Needs Analysis', 'Proposal Sent', 'Negotiation', 'Won', 'Lost'];
-  const currentStageIndex = dealStages.findIndex(s => s === deal.stage) !== -1 ? dealStages.findIndex(s => s === deal.stage) : 2;
+  const tabs = ['Overview', 'Stage History'];
+
+  const dealStages = ['Prospecting', 'Qualification', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'];
+  const currentStageIndex = dealStages.findIndex(s => s === deal.stage) !== -1 ? dealStages.findIndex(s => s === deal.stage) : 0;
 
   return (
     <div className="space-y-6 flex flex-col h-full">
@@ -28,7 +48,7 @@ export function DealDetailPage() {
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{deal.title}</h1>
           <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Building2 className="size-4" /> {customer?.name || 'Unknown Customer'} • Expected Close: {new Date(deal.expectedCloseDate).toLocaleDateString()}
+            <Building2 className="size-4" /> {customer?.name || 'Unknown Customer'} • Expected Close: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
           </p>
         </div>
       </div>
@@ -59,11 +79,7 @@ export function DealDetailPage() {
 
         <Card className="glass-card border-white/10 p-6 flex flex-col justify-center items-center text-center">
            <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">Deal Value</p>
-           <p className="text-4xl font-display font-bold text-white glow-text">${deal.value.toLocaleString()}</p>
-           <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium">
-             <Target className="size-3" />
-             {deal.probability}% Probability
-           </div>
+           <p className="text-4xl font-display font-bold text-white glow-text">${Number(deal.value ?? 0).toLocaleString()}</p>
         </Card>
       </div>
 
@@ -92,16 +108,12 @@ export function DealDetailPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Expected Revenue</span>
-                   <span className="text-sm font-mono text-emerald-400">${deal.expectedRevenue.toLocaleString()}</span>
+                   <span className="text-sm text-white/50">Stage</span>
+                   <span className="text-sm font-medium text-white">{deal.stage}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
                    <span className="text-sm text-white/50">Created Date</span>
                    <span className="text-sm font-medium text-white">{new Date(deal.createdAt).toLocaleDateString()}</span>
-                 </div>
-                 <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Assigned Owner</span>
-                   <span className="text-sm font-medium text-white">{deal.assignedTo}</span>
                  </div>
               </CardContent>
             </Card>
@@ -119,7 +131,7 @@ export function DealDetailPage() {
                        </div>
                        <div>
                          <p className="font-medium text-white">{customer.name}</p>
-                         <p className="text-sm text-white/50">{customer.industry}</p>
+                         <p className="text-sm text-white/50">{customer.company ?? customer.email}</p>
                        </div>
                      </div>
                      <Link to={`/customers/${customer.id}`}>
@@ -134,6 +146,19 @@ export function DealDetailPage() {
               </CardContent>
             </Card>
           </div>
+        )}
+        {activeTab === 'Stage History' && (
+          <Card className="glass-card border-white/10">
+            <CardContent className="space-y-3 pt-6">
+              {history.length === 0 && <p className="text-sm text-white/40">Bosqich o'zgarishlari hali yo'q.</p>}
+              {history.map((h) => (
+                <div key={h.id} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 text-sm">
+                  <span className="text-white">{h.changes?.previousStage || '—'} → {h.changes?.newStage}</span>
+                  <span className="text-white/40">{h.userId} · {new Date(h.timestamp).toLocaleString()}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         )}
       </div>
     </div>

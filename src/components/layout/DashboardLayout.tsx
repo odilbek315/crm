@@ -47,7 +47,8 @@ import {
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-import { mockNotifications, mockDeals, mockCustomers, mockLeads } from '../../data/mockData';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../lib/api';
 import { languages, useI18n, type Language } from '../../lib/i18n';
 
 // Soxta ma'lumotli demo sahifalar (digital-twin, war-room, marketplace va b.) sidebardan yashirilgan; marshrutlar/fayllar saqlangan.
@@ -132,25 +133,33 @@ export function DashboardLayout() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const unreadCount = mockNotifications.filter(n => !n.read).length;
+  // Bildirishnomalar backendda hali yo'q — soxta ro'yxat ko'rsatilmaydi.
+  const unreadCount = 0;
 
-  const performSearch = () => {
-    if (!searchQuery) return [];
-    const q = searchQuery.toLowerCase();
-    
-    const leads = mockLeads.filter(l => l.companyName.toLowerCase().includes(q) || l.contactName.toLowerCase().includes(q))
-      .map(l => ({ type: 'Lead', id: l.id, title: l.companyName, url: `/leads/${l.id}` }));
-      
-    const customers = mockCustomers.filter(c => c.name.toLowerCase().includes(q) || (c.email && c.email.toLowerCase().includes(q)))
-      .map(c => ({ type: 'Customer', id: c.id, title: c.name, url: `/customers/${c.id}` }));
-      
-    const deals = mockDeals.filter(d => d.title.toLowerCase().includes(q))
-      .map(d => ({ type: 'Deal', id: d.id, title: d.title, url: `/deals/${d.id}` }));
+  // Global qidiruv: har resurs serverda (RLS + ko'lam) qidiriladi, faqat 2+ belgidan keyin va kechiktirib.
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 250);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
 
-    return [...leads, ...customers, ...deals].slice(0, 10);
-  };
+  const { data: searchResults = [] } = useQuery({
+    queryKey: ['global-search', debouncedQuery],
+    enabled: debouncedQuery.length >= 2,
+    staleTime: 15000,
+    queryFn: async () => {
+      const q = debouncedQuery;
+      const get = (path: string) => api.get(path, { params: { q, limit: 4 } }).then((r) => r.data.items ?? []).catch(() => []);
+      const [leads, customers, deals] = await Promise.all([get('/leads'), get('/customers'), get('/deals')]);
+      return [
+        ...leads.map((l: any) => ({ type: 'Lead', id: l.id, title: l.company || l.name, url: `/leads/${l.id}` })),
+        ...customers.map((c: any) => ({ type: 'Customer', id: c.id, title: c.name, url: `/customers/${c.id}` })),
+        ...deals.map((d: any) => ({ type: 'Deal', id: d.id, title: d.title, url: `/deals/${d.id}` })),
+      ].slice(0, 10) as { type: string; id: string; title: string; url: string }[];
+    },
+  });
 
-  const results = performSearch();
+  const results = searchQuery.trim().length >= 2 ? searchResults : [];
   const currentLanguage = languages.find((item) => item.code === language) ?? languages[0];
   const displayName = user?.name || 'Admin User';
   const avatarInitial = displayName.trim()[0]?.toUpperCase() || 'A';
@@ -305,19 +314,7 @@ export function DashboardLayout() {
                   <button className="text-[10px] text-white/50 hover:text-white transition-colors uppercase tracking-wider font-semibold">{t('notifications.markAllRead')}</button>
                 </div>
                 <div className="max-h-[350px] overflow-y-auto custom-scrollbar">
-                   {mockNotifications.map(n => (
-                     <div key={n.id} className={`p-4 border-b border-white/5 hover:bg-white/5 transition-colors cursor-pointer ${n.read ? 'opacity-50' : 'opacity-100'}`}>
-                        <div className="flex justify-between items-start mb-1.5">
-                          <span className="text-sm font-medium text-white tracking-wide">{n.title}</span>
-                          {!n.read && <span className="size-2 bg-sky-500 rounded-full shrink-0 shadow-[0_0_8px_rgba(14,165,233,0.8)]" />}
-                        </div>
-                        <p className="text-xs text-white/60 mb-3 leading-relaxed">{n.description}</p>
-                        <div className="flex justify-between items-center text-[10px] text-white/40 font-medium tracking-wide">
-                          <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/10">{n.type}</span>
-                          <span>{n.timestamp}</span>
-                        </div>
-                     </div>
-                   ))}
+                   <p className="p-6 text-center text-xs text-white/40">Hozircha bildirishnomalar yo'q.</p>
                 </div>
                 <div className="p-3 border-t border-white/10 text-center">
                   <button className="text-xs text-sky-400 font-medium hover:text-sky-300 transition-colors">{t('notifications.viewAll')}</button>
