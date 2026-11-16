@@ -5,17 +5,16 @@ import { Mail, Phone, Clock, Target, Trophy, Flame, Loader2, ChevronLeft } from 
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useLeadDetail } from '../frontend/hooks/useLeads';
-import { useAuditLogs } from '../frontend/hooks/useAuditLogs';
+import { Timeline } from '../components/Timeline';
 
 export function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [activeTab, setActiveTab] = useState('Profile');
+  const [activeTab, setActiveTab] = useState('Profil');
 
   // Fetch lead details and audit log
   const { data: lead, isLoading, error } = useLeadDetail(id);
-  const { data: auditLogs = [] } = useAuditLogs();
 
-  const tabs = ['Profile', 'Timeline'];
+  const tabs = ['Profil', 'Faoliyat va tarix'];
 
   const workflowStages = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'];
   const currentStageIndex = lead ? workflowStages.findIndex(s => s === lead.status) : 0;
@@ -38,8 +37,6 @@ export function LeadDetailPage() {
       </div>
     );
   }
-
-  const leadActivities = auditLogs.filter(log => log.entityId === id && log.entityType === 'Lead');
 
   return (
     <div className="space-y-6 flex flex-col h-full">
@@ -120,7 +117,7 @@ export function LeadDetailPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar pb-10">
-        {activeTab === 'Profile' && (
+        {activeTab === 'Profil' && (
           <div className="grid md:grid-cols-2 gap-6">
             <Card className="glass-card border-white/10">
               <CardHeader>
@@ -160,31 +157,7 @@ export function LeadDetailPage() {
           </div>
         )}
 
-        {activeTab === 'Timeline' && (
-           <Card className="glass-card border-white/10 p-6">
-             <div className="space-y-8 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-white/10 before:to-transparent">
-               {leadActivities.map((activity) => (
-                 <div key={activity.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
-                   <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white/10 bg-black/80 text-sky-400 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10 box-border">
-                     <Clock className="size-4" />
-                   </div>
-                   <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border border-white/10 bg-white/[0.02] backdrop-blur-md">
-                     <div className="flex items-center justify-between mb-1">
-                       <span className="font-semibold text-white">{activity.action.replace(/_/g, ' ')}</span>
-                       <span className="text-xs text-white/50">{new Date(activity.timestamp).toLocaleDateString()}</span>
-                     </div>
-                     <p className="text-sm text-white/70">
-                       {activity.action === 'CREATE_LEAD' ? "Lead was created in the system." : `Lead field was modified. Details: ${JSON.stringify(activity.changes)}`}
-                     </p>
-                   </div>
-                 </div>
-               ))}
-               {leadActivities.length === 0 && (
-                 <p className="text-sm text-white/40 text-center py-4">Hozircha faolliklar tarixi mavjud emas.</p>
-               )}
-             </div>
-           </Card>
-        )}
+        {activeTab === 'Faoliyat va tarix' && <Timeline entity="leads" id={id} />}
       </div>
     </div>
   );

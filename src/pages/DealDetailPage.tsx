@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { api } from '../lib/api';
-import { useDealHistory } from '../frontend/hooks/useDeals';
+import { Timeline } from '../components/Timeline';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { usePipelines } from '../frontend/hooks/usePipelines';
 import { ChevronLeft, Target, Building2 } from 'lucide-react';
@@ -21,10 +21,9 @@ export function DealDetailPage() {
     enabled: !!deal?.customerId,
     queryFn: async () => (await api.get(`/customers/${deal.customerId}`)).data,
   });
-  const { data: history = [] } = useDealHistory(id ?? null);
   const { activeOrgId } = useAuth();
   const { data: pipelines = [] } = usePipelines(activeOrgId);
-  const [activeTab, setActiveTab] = useState('Overview');
+  const [activeTab, setActiveTab] = useState('Umumiy');
 
   if (isLoading) return <p className="text-white/50 p-6">Yuklanmoqda…</p>;
   if (isError || !deal) {
@@ -36,7 +35,7 @@ export function DealDetailPage() {
     );
   }
 
-  const tabs = ['Overview', 'Stage History'];
+  const tabs = ['Umumiy', 'Faoliyat va tarix'];
 
   const pipeline = pipelines.find((p) => p.id === deal.pipelineId);
   const dealStages = pipeline?.stages ?? [];
@@ -54,14 +53,14 @@ export function DealDetailPage() {
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{deal.title}</h1>
           <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Building2 className="size-4" /> {customer?.name || 'Unknown Customer'} • Expected Close: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
+            <Building2 className="size-4" /> {customer?.name || "Mijoz ko'rsatilmagan"} • Kutilayotgan yopilish: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
           </p>
         </div>
       </div>
 
       <div className="grid md:grid-cols-4 gap-6 shrink-0">
         <Card className="glass-card border-white/10 p-6 md:col-span-3">
-           <p className="text-xs text-white/40 uppercase tracking-wider mb-4 font-semibold">Deal Pipeline Stage</p>
+           <p className="text-xs text-white/40 uppercase tracking-wider mb-4 font-semibold">Varonka bosqichi</p>
            <div className="relative pt-4 pb-2">
               <div className="absolute top-1/2 left-0 w-full h-1 bg-white/10 -translate-y-1/2 rounded-full z-0" />
               <div className={`absolute top-1/2 left-0 h-1 ${lost ? 'bg-red-500' : 'bg-emerald-500'} -translate-y-1/2 rounded-full z-0 transition-all duration-1000`} style={{ width: `${(currentStageIndex / Math.max(1, dealStages.length - 1)) * 100}%` }} />
@@ -84,7 +83,7 @@ export function DealDetailPage() {
         </Card>
 
         <Card className="glass-card border-white/10 p-6 flex flex-col justify-center items-center text-center">
-           <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">Deal Value</p>
+           <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">Bitim qiymati</p>
            <p className="text-4xl font-display font-bold text-white glow-text">${Number(deal.value ?? 0).toLocaleString()}</p>
         </Card>
       </div>
@@ -106,19 +105,19 @@ export function DealDetailPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar pb-10">
-        {activeTab === 'Overview' && (
+        {activeTab === 'Umumiy' && (
           <div className="grid md:grid-cols-2 gap-6">
             <Card className="glass-card border-white/10">
               <CardHeader>
-                <CardTitle className="text-lg text-white">Deal Details</CardTitle>
+                <CardTitle className="text-lg text-white">Bitim ma'lumotlari</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Stage</span>
+                   <span className="text-sm text-white/50">Bosqich</span>
                    <span className="text-sm font-medium text-white">{deal.stage}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Created Date</span>
+                   <span className="text-sm text-white/50">Yaratilgan sana</span>
                    <span className="text-sm font-medium text-white">{new Date(deal.createdAt).toLocaleDateString()}</span>
                  </div>
               </CardContent>
@@ -126,7 +125,7 @@ export function DealDetailPage() {
 
             <Card className="glass-card border-white/10">
               <CardHeader>
-                <CardTitle className="text-lg text-white">Related Customer Profile</CardTitle>
+                <CardTitle className="text-lg text-white">Bog'langan mijoz</CardTitle>
               </CardHeader>
               <CardContent>
                 {customer ? (
@@ -142,30 +141,18 @@ export function DealDetailPage() {
                      </div>
                      <Link to={`/customers/${customer.id}`}>
                        <Button variant="outline" className="w-full mt-4 bg-transparent border-white/10 text-white/70 hover:text-white hover:bg-white/5">
-                         View Full Profile
+                         To'liq profil
                        </Button>
                      </Link>
                   </div>
                 ) : (
-                  <p className="text-white/40 text-sm">Customer data not available.</p>
+                  <p className="text-white/40 text-sm">Mijoz ma'lumoti yo'q.</p>
                 )}
               </CardContent>
             </Card>
           </div>
         )}
-        {activeTab === 'Stage History' && (
-          <Card className="glass-card border-white/10">
-            <CardContent className="space-y-3 pt-6">
-              {history.length === 0 && <p className="text-sm text-white/40">Bosqich o'zgarishlari hali yo'q.</p>}
-              {history.map((h) => (
-                <div key={h.id} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 text-sm">
-                  <span className="text-white">{h.changes?.previousStage || '—'} → {h.changes?.newStage}</span>
-                  <span className="text-white/40">{h.userId} · {new Date(h.timestamp).toLocaleString()}</span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        )}
+        {activeTab === 'Faoliyat va tarix' && <Timeline entity="deals" id={id} />}
       </div>
     </div>
   );

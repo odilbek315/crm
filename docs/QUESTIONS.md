@@ -52,3 +52,10 @@ Har bandda: savol, mening hozirgi tanlovim (o'sha bilan davom etaman) va qaytari
 2. **AI (majburiy).** Taklif ketma-ketligi: (1) bitim/lid ballari (yutish ehtimoli) — dastlab tushuntiriladigan qoidalar, keyin model; (2) bitim va mijoz bo'yicha AI xulosa va keyingi qadam tavsiyasi; (3) hujjat/bilimlar bo'yicha qidiruv (RAG); (4) chat va izohlarni xulosalash. Savollar: qaysi model/provayder (Claude API)? Mijoz ma'lumoti tashqi API'ga ketishi mumkinmi (maxfiylik, har korxona siyosati bilan o'chirish)? AI narxi tarifga qanday kiradi?
 3. **Valyuta.** Hozir interfeysda hamma joyda «$». Har korxonada valyuta (UZS/USD) sozlamasi kerak.
 4. **Bildirishnomalar** backendi (jadval + WebSocket orqali real vaqt + email).
+
+## 2026-11-17 qarorlari
+- AI: hozircha Gemini bepul API (test davri), sozlamalarda o'chirish mumkin, sukut bo'yicha YOQILGAN. Provayder keyin almashtirilishi mumkin (adapter orqali).
+- Hujjat fayllarini saqlash (MinIO/S3) va elektron imzo: hozir shart emas, keyinroq.
+- 15 ta backendi noaniq sahifa: oxirida hal qilinadi (hozircha yashirin).
+- Qilindi: o'zgarishlar tarixi (DB trigger, `record_changes`), Faoliyat lentasi (`activities`, izoh versiyalari), bitim/mijoz/lid sahifalarida "Faoliyat va tarix".
+- Keyin: vazifa/hujjat/hisob-fakturani mijoz va bitimga bog'lash (tab'lar uchun), bildirishnomalar, AI.

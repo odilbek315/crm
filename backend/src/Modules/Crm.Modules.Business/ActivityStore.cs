@@ -138,6 +138,8 @@ public sealed class ActivityStore(NpgsqlDataSource ds)
         var grant = GrantOrNull(a, e.Prefix + ".read");
         if (grant is null || !await Visible(c, tx, e.Table, act.Value.EntityId, grant, ct)) return Problem(404, "Topilmadi");
         if (act.Value.Author != a.UserId) return Problem(403, "Faqat muallif tahrirlay oladi");
+        var wgrant = GrantOrNull(a, e.Prefix + ".write");
+        if (wgrant is null || !await Visible(c, tx, e.Table, act.Value.EntityId, wgrant, ct)) return Problem(403, "Ruxsat yo'q");
         await using var cmd = new NpgsqlCommand("update activities set title=@t, body=@b, occurred_at=coalesce(@at, occurred_at) where id=@id", c, tx);
         cmd.Parameters.AddWithValue("t", (object?)title ?? DBNull.Value); cmd.Parameters.AddWithValue("b", (object?)body ?? DBNull.Value); cmd.Parameters.AddWithValue("id", id);
         cmd.Parameters.Add(new NpgsqlParameter("at", NpgsqlTypes.NpgsqlDbType.TimestampTz) { Value = (object?)r.OccurredAt?.ToUniversalTime() ?? DBNull.Value });
@@ -158,7 +160,12 @@ public sealed class ActivityStore(NpgsqlDataSource ds)
         var e = Entities[act.Value.Entity];
         var grant = GrantOrNull(a, e.Prefix + ".read");
         if (grant is null || !await Visible(c, tx, e.Table, act.Value.EntityId, grant, ct)) return Problem(404, "Topilmadi");
-        if (act.Value.Author != a.UserId && !a.Permissions.ContainsKey(e.Prefix + ".delete")) return Problem(403, "Ruxsat yo'q");
+        if (act.Value.Author != a.UserId)
+        {
+            // Boshqa birovning yozuvini o'chirish: ota yozuv bo'yicha .delete huquqi va uning ko'lami talab qilinadi
+            var del = GrantOrNull(a, e.Prefix + ".delete");
+            if (del is null || !await Visible(c, tx, e.Table, act.Value.EntityId, del, ct)) return Problem(403, "Ruxsat yo'q");
+        }
         await using var cmd = new NpgsqlCommand("update activities set deleted_at = now() where id=@id", c, tx);
         cmd.Parameters.AddWithValue("id", id); await cmd.ExecuteNonQueryAsync(ct);
         await AuditLog.Append(c, tx, "activity.deleted", "activity", id.ToString(), null, Ip(h), ct);

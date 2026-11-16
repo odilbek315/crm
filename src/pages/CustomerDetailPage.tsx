@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import { Timeline } from '../components/Timeline';
 
 export function CustomerDetailPage() {
   const { id } = useParams();
@@ -18,12 +19,16 @@ export function CustomerDetailPage() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState('Overview');
+  const [activeTab, setActiveTab] = useState('Umumiy');
 
-  const tabs = ['Overview', 'Timeline', 'Deals', 'Tasks', 'Documents', 'Invoices', 'Notes', 'Activity'];
+  const tabs = ['Umumiy', 'Faoliyat va tarix', 'Bitimlar'];
+  const { data: deals = [] } = useQuery({
+    queryKey: ['deals', 'by-customer', id], enabled: activeTab === 'Bitimlar',
+    queryFn: async () => (await api.get('/deals', { params: { customerId: id, limit: 100 } })).data.items ?? [],
+  });
 
   if (isLoading) return <div className="flex h-full items-center justify-center"><Loader2 className="size-8 animate-spin text-white/50" /></div>;
-  if (error || !customer) return <div className="p-12 text-center text-red-400">Failed to load customer</div>;
+  if (error || !customer) return <div className="p-12 text-center text-red-400">Mijozni yuklab bo'lmadi</div>;
 
   return (
     <div className="space-y-6 flex flex-col h-full">
@@ -36,14 +41,8 @@ export function CustomerDetailPage() {
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{customer.name}</h1>
           <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Building2 className="size-4" /> {customer.company || 'N/A'} • ID: {customer.id}
+            <Building2 className="size-4" /> {customer.company || '—'} • ID: {customer.id}
           </p>
-        </div>
-        <div className="ml-auto flex gap-3">
-          <Button className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)]">
-            <Plus className="size-4 mr-2" />
-            Add Entity
-          </Button>
         </div>
       </div>
 
@@ -64,7 +63,7 @@ export function CustomerDetailPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar pb-10">
-        {activeTab === 'Overview' && (
+        {activeTab === 'Umumiy' && (
           <div className="grid md:grid-cols-3 gap-6">
             <Card className="md:col-span-1 glass-card border-white/10 h-max">
               <CardContent className="p-6">
@@ -74,13 +73,13 @@ export function CustomerDetailPage() {
                 
                 <div className="space-y-4">
                   <div>
-                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">Status</p>
+                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">Holat</p>
                     <Badge className={customer.status === 'Active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}>
                       {customer.status}
                     </Badge>
                   </div>
                   <div>
-                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">Total Revenue</p>
+                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">Jami daromad</p>
                     <p className="text-xl font-mono text-white glow-text">${(customer.value || 0).toLocaleString()}</p>
                   </div>
                   <div className="pt-4 border-t border-white/10 space-y-3">
@@ -90,35 +89,35 @@ export function CustomerDetailPage() {
                     </div>
                     <div className="flex items-center gap-3 text-sm text-white/70">
                       <Phone className="size-4 text-white/40" />
-                      {customer.phone || 'N/A'}
+                      {customer.phone || '—'}
                     </div>
                     <div className="flex items-center gap-3 text-sm text-white/70">
                       <Calendar className="size-4 text-white/40" />
-                      Since {new Date(customer.createdAt).toLocaleDateString()}
+                      Mijoz bo'lgan sana: {new Date(customer.createdAt).toLocaleDateString()}
                     </div>
                   </div>
                 </div>
               </CardContent>
             </Card>
 
-            <div className="md:col-span-2 space-y-6">
-              <Card className="glass-card border-white/10">
-                <CardHeader>
-                  <CardTitle className="text-lg text-white">Notice</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-white/50">Deal and Activity mock data has been cleared. This module now serves strictly production data.</p>
-                </CardContent>
-              </Card>
-            </div>
+            <div className="md:col-span-2"><Timeline entity="customers" id={id} /></div>
           </div>
         )}
 
-        {activeTab !== 'Overview' && (
-          <div className="flex flex-col items-center justify-center h-64 text-white/30 border border-dashed border-white/10 rounded-xl">
-             <Target className="size-10 mb-4 opacity-50" />
-             <p>Data for {activeTab} is currently being synchronized.</p>
-          </div>
+        {activeTab === 'Faoliyat va tarix' && <Timeline entity="customers" id={id} />}
+
+        {activeTab === 'Bitimlar' && (
+          <Card className="glass-card border-white/10">
+            <CardContent className="p-4 space-y-2">
+              {deals.length === 0 && <p className="text-sm text-white/40">Bu mijozda hali bitim yo'q.</p>}
+              {deals.map((d: any) => (
+                <Link key={d.id} to={`/deals/${d.id}`} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 hover:bg-white/5 text-sm">
+                  <span className="text-white">{d.title}</span>
+                  <span className="text-white/50">{d.stage} · {Number(d.value ?? 0).toLocaleString()}</span>
+                </Link>
+              ))}
+            </CardContent>
+          </Card>
         )}
 
       </div>
