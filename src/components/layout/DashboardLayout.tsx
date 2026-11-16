@@ -15,6 +15,7 @@ import {
   Star,
   ChevronDown,
   Moon,
+  Sun,
   Target,
   FileText,
   PieChart,
@@ -50,6 +51,7 @@ import { Input } from '../ui/input';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { languages, useI18n, type Language } from '../../lib/i18n';
+import { useTheme } from '../../lib/theme';
 
 // Soxta ma'lumotli demo sahifalar (digital-twin, war-room, marketplace va b.) sidebardan yashirilgan; marshrutlar/fayllar saqlangan.
 const navGroups = [
@@ -99,6 +101,7 @@ export function DashboardLayout() {
   const { user, logout } = useAuth();
   const { currentTenant, availableTenants, setCurrentTenant } = useTenant();
   const { language, setLanguage, t } = useI18n();
+  const { setPrefs, resolved } = useTheme();
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -433,9 +436,10 @@ export function DashboardLayout() {
           </nav>
 
           <div className="p-4 relative z-10">
-            <Button variant="ghost" className="w-full justify-start text-white/50 hover:text-white hover:bg-white/5 rounded-xl border border-transparent">
-              <Moon className="size-4 mr-3 shrink-0" />
-              <span className={cn("truncate transition-all", !sidebarOpen && "hidden")}>{t('theme.dark')}</span>
+            <Button variant="ghost" onClick={() => setPrefs({ mode: resolved === 'dark' ? 'light' : 'dark' })}
+              className="w-full justify-start text-white/50 hover:text-white hover:bg-white/5 rounded-xl border border-transparent">
+              {resolved === 'dark' ? <Moon className="size-4 mr-3 shrink-0" /> : <Sun className="size-4 mr-3 shrink-0" />}
+              <span className={cn("truncate transition-all", !sidebarOpen && "hidden")}>{resolved === 'dark' ? t('ap.mode.dark') : t('ap.mode.light')}</span>
             </Button>
           </div>
         </aside>

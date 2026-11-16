@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Shield, Users, KeyRound, Network, Building, Filter } from 'lucide-react';
+import { Shield, Users, KeyRound, Network, Building, Filter, Palette } from 'lucide-react';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
 import { SecurityTab } from './settings/SecurityTab';
@@ -8,15 +8,19 @@ import { RolesTab } from './settings/RolesTab';
 import { TeamsTab } from './settings/TeamsTab';
 import { OrganizationTab } from './settings/OrganizationTab';
 import { PipelinesTab } from './settings/PipelinesTab';
+import { AppearanceTab } from './settings/AppearanceTab';
+import { useI18n } from '../lib/i18n';
 
 /** Sozlamalar: faqat haqiqiy (backendga ulangan) bo'limlar. Tugmalar huquqqa qarab ko'rinadi; asosiy tekshiruv serverda. */
 export function SettingsPage() {
   const { activeOrgId, organizations } = useAuth();
   const { data: access, isLoading } = useMyAccess(activeOrgId);
+  const { t: tr } = useI18n();
   const [tab, setTab] = useState('security');
   const orgName = organizations.find((o) => o.id === activeOrgId)?.name;
 
   const tabs = [
+    { id: 'appearance', label: tr('settings.appearance'), icon: Palette, show: true },
     { id: 'security', label: 'Xavfsizlik', icon: Shield, show: true },
     { id: 'members', label: "A'zolar", icon: Users, show: !!access && 'members.read' in access.permissions },
     { id: 'roles', label: 'Rollar', icon: KeyRound, show: !!access && 'members.read' in access.permissions },
@@ -45,6 +49,7 @@ export function SettingsPage() {
           ))}
         </nav>
         <div className="xl:col-span-9">
+          {tab === 'appearance' && <AppearanceTab />}
           {tab === 'security' && <SecurityTab />}
           {isLoading && tab !== 'security' && <p className="text-white/50 text-sm">Yuklanmoqda…</p>}
           {access && !access.mfaBlocked && tab === 'members' && <MembersTab access={access} />}

@@ -59,3 +59,9 @@ Har bandda: savol, mening hozirgi tanlovim (o'sha bilan davom etaman) va qaytari
 - 15 ta backendi noaniq sahifa: oxirida hal qilinadi (hozircha yashirin).
 - Qilindi: o'zgarishlar tarixi (DB trigger, `record_changes`), Faoliyat lentasi (`activities`, izoh versiyalari), bitim/mijoz/lid sahifalarida "Faoliyat va tarix".
 - Keyin: vazifa/hujjat/hisob-fakturani mijoz va bitimga bog'lash (tab'lar uchun), bildirishnomalar, AI.
+
+## 2026-11-17: Ko'rinish tizimi (theme + til)
+- Theme: `data-theme` (light/dark/system), `data-preset` (7 rang), `data-style` (solid/liquid), `data-radius`, `data-scale` — ERP'dagi kabi data-atributlar (`src/lib/theme.tsx`, `src/themes.css`). Yengil rejimda Tailwind oq/qora ranglari almashtiriladi, shuning uchun mavjud sahifalar avtomatik moslashadi. Yangi rang: `PRESETS` + themes.css'ga qoida.
+- Tillar: uz (lotin), uz-Cyrl (lotindan avtomatik: `src/lib/translit.ts`, tuzatishlar `uzCyrlOverrides`), ru, en. Yangi matnlar `src/lib/i18n-extra.ts` ga.
+- QOLGAN ISH: ko'pchilik sahifalardagi qattiq yozilgan o'zbekcha matnlar (Savdo, Sozlamalar, Mijozlar, ...) hali `t()` kalitlariga ko'chirilmagan; faqat navigatsiya/chrome, faoliyat lentasi, AI paneli, bog'langan ro'yxatlar, Ko'rinish sahifasi to'liq 4 tilda.
+- Yengil rejimda ba'zi sahifalarda kontrast qo'lda tekshirilishi kerak (faqat Bitim, Sozlamalar ko'rildi).

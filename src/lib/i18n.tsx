@@ -1,16 +1,20 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
-export type Language = 'uz' | 'ru' | 'en';
+import { latinToCyrillicUz } from './translit';
+import { extraEn, extraRu, extraUz, uzCyrlOverrides } from './i18n-extra';
+
+export type Language = 'uz' | 'uz-Cyrl' | 'ru' | 'en';
 
 type Dictionary = Record<string, string>;
 
 export const languages: Array<{ code: Language; label: string; shortLabel: string }> = [
-  { code: 'uz', label: "O'zbek", shortLabel: 'UZ' },
+  { code: 'uz', label: "O'zbekcha", shortLabel: 'UZ' },
+  { code: 'uz-Cyrl', label: 'Ўзбекча', shortLabel: 'ЎЗ' },
   { code: 'ru', label: 'Русский', shortLabel: 'RU' },
   { code: 'en', label: 'English', shortLabel: 'EN' },
 ];
 
-const dictionaries: Record<Language, Dictionary> = {
+const baseDictionaries: Record<'uz' | 'ru' | 'en', Dictionary> = {
   uz: {
     'app.enterprise': 'Enterprise',
     'search.placeholder': 'Qidirish yoki komanda kiritish...',
@@ -424,10 +428,18 @@ const dictionaries: Record<Language, Dictionary> = {
   },
 };
 
+const withExtra = (base: Dictionary, extra: Dictionary): Dictionary => ({ ...base, ...extra });
+const uzFull = withExtra(baseDictionaries.uz, extraUz);
+// Kirill varianti lotin lug'atdan avtomatik; qo'lda tuzatishlar ustun
+const uzCyrl: Dictionary = { ...Object.fromEntries(Object.entries(uzFull).map(([k, v]) => [k, latinToCyrillicUz(v)])), ...uzCyrlOverrides };
+const dictionaries: Record<Language, Dictionary> = {
+  uz: uzFull, 'uz-Cyrl': uzCyrl, ru: withExtra(baseDictionaries.ru, extraRu), en: withExtra(baseDictionaries.en, extraEn),
+};
+
 interface I18nContextType {
   language: Language;
   setLanguage: (language: Language) => void;
-  t: (key: string) => string;
+  t: (key: string, params?: Record<string, string | number>) => string;
 }
 
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
@@ -440,13 +452,16 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     localStorage.setItem('crm-language', language);
-    document.documentElement.lang = language;
+    document.documentElement.lang = language === 'uz-Cyrl' ? 'uz-Cyrl' : language;
   }, [language]);
 
   const value = useMemo<I18nContextType>(() => ({
     language,
     setLanguage: setLanguageState,
-    t: (key: string) => dictionaries[language][key] ?? dictionaries.en[key] ?? key,
+    t: (key: string, params?: Record<string, string | number>) => {
+      const raw = dictionaries[language][key] ?? dictionaries.en[key] ?? dictionaries.uz[key] ?? key;
+      return params ? raw.replace(/\{(\w+)\}/g, (_, n) => String(params[n] ?? `{${n}}`)) : raw;
+    },
   }), [language]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

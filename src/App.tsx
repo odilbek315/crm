@@ -5,6 +5,7 @@ import { AuthProvider } from './lib/core/auth/AuthContext';
 import { TenantProvider } from './lib/core/tenant/TenantContext';
 import { ProtectedRoute } from './lib/core/security/Guards';
 import { I18nProvider } from './lib/i18n';
+import { ThemeProvider } from './lib/theme';
 import { AuthLayout } from './pages/auth/AuthLayout';
 
 const queryClient = new QueryClient();
@@ -76,6 +77,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
+          <ThemeProvider>
           <I18nProvider>
             <TenantProvider>
             <Suspense fallback={<GlobalLoader />}>
@@ -134,6 +136,7 @@ export default function App() {
           </Suspense>
             </TenantProvider>
           </I18nProvider>
+          </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>
     </QueryClientProvider>
