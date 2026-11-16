@@ -1,5 +1,20 @@
 # CRM backend (.NET 10) — implementatsiya rejasi
 
+## Holat (2026-11-16 tun)
+| Bosqich | Holat |
+|---|---|
+| 1 Poydevor | ✅ tayyor |
+| 2 Identifikatsiya | ✅ tayyor (CAPTCHA provayderi savol sifatida ochiq) |
+| 3 Ruxsat va audit | ✅ tayyor |
+| 4 Asosiy domen | ✅ tayyor (hujjat fayl yuklash va hisob-faktura→ombor yozuvi keyinga) |
+| 5 Frontend ulash | ✅ tayyor, eski server olib tashlangan; bitta commit `6799706` |
+| Settings UI (xavfsizlik, a'zolar, rollar, jamoalar, korxona) | ✅ commitdan keyin, lokal |
+| 6 Chat | ✅ backend + interfeys (Telegram uslubi); fayl biriktirish va E2E ochiq |
+| 7 Integratsiya API / platforma / obuna | ⏸ ERP savdo qismi tugagach (foydalanuvchi qarori 2026-11-16); platforma admin va tarif alohida |
+| 8 Xavfsizlik testi, yuklama, ishga tushirish | ⏳ |
+
+Eslatma: Access moduli poydevor moduli sifatida boshqa modullar (Business, Chat) tomonidan `RequirePermission` uchun ishlatiladi; Identity va Access o'zaro bog'lanmaydi (arxitektura testi bilan majburlanadi).
+
 Manba: `docs/ARCHITECTURE.md`. Reja `ecc:planner` yordamida tuzilgan va tahrirlangan.
 
 ## 0. Ish qoidalari

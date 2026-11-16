@@ -50,38 +50,20 @@ import { Input } from '../ui/input';
 import { mockNotifications, mockDeals, mockCustomers, mockLeads } from '../../data/mockData';
 import { languages, useI18n, type Language } from '../../lib/i18n';
 
+// Soxta ma'lumotli demo sahifalar (digital-twin, war-room, marketplace va b.) sidebardan yashirilgan; marshrutlar/fayllar saqlangan.
 const navGroups = [
-  {
-    titleKey: 'nav.group.self',
-    items: [
-      { icon: Globe, labelKey: 'nav.digitalTwin', href: '/digital-twin' },
-      { icon: HeartPulse, labelKey: 'nav.orgHealth', href: '/org-health' },
-      { icon: PieChart, labelKey: 'nav.adoption', href: '/adoption' },
-    ]
-  },
-  {
-    titleKey: 'nav.group.autonomous',
-    items: [
-      { icon: Lightbulb, labelKey: 'nav.decisionEngine', href: '/decisions' },
-      { icon: Network, labelKey: 'nav.businessGraph', href: '/graph' },
-      { icon: Heart, labelKey: 'nav.customerSuccess', href: '/success' },
-    ]
-  },
   {
     titleKey: 'nav.group.executive',
     items: [
       { icon: Home, labelKey: 'nav.dashboard', href: '/' },
-      { icon: Presentation, labelKey: 'nav.warRoom', href: '/war-room' },
       { icon: BarChart3, labelKey: 'nav.analytics', href: '/analytics' },
     ]
   },
   {
     titleKey: 'nav.group.intelligence',
     items: [
-      { icon: Sparkles, labelKey: 'nav.aiCenter', href: '/intelligence' },
-      { icon: BookOpen, labelKey: 'nav.knowledge', href: '/knowledge' },
-      { icon: HeartPulse, labelKey: 'nav.systemHealth', href: '/system-health' },
       { icon: Activity, labelKey: 'nav.activity', href: '/activity' },
+      { icon: MessageSquare, labelKey: 'nav.chat', href: '/chat' },
       { icon: CheckCircle, labelKey: 'nav.approvals', href: '/approvals' },
     ]
   },
@@ -101,17 +83,12 @@ const navGroups = [
   {
     titleKey: 'nav.group.ecosystem',
     items: [
-      { icon: Store, labelKey: 'nav.marketplace', href: '/marketplace' },
-      { icon: Code, labelKey: 'nav.developer', href: '/developer' },
-      { icon: Blocks, labelKey: 'nav.builder', href: '/builder' },
       { icon: Settings, labelKey: 'nav.settings', href: '/settings' },
     ]
   },
   {
     titleKey: 'nav.group.infrastructure',
     items: [
-      { icon: Server, labelKey: 'nav.observability', href: '/observability' },
-      { icon: Shield, labelKey: 'nav.security', href: '/security' },
       { icon: Shield, labelKey: 'nav.audit', href: '/audit' },
     ]
   }
