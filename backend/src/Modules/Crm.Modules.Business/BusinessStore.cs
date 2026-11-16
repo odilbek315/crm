@@ -1,0 +1,316 @@
+using System.Globalization;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using Crm.Infrastructure;
+using Crm.Modules.Access;
+using Crm.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Crm.Modules.Business;
+
+/// <summary>Resurs qatlamiga sig'maydigan biznes amallar.</summary>
+public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl)
+{
+    private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
+    private static IResult Json(string json, int status = 200) => Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, status);
+    private static string? Ip(HttpContext h) => h.Connection.RemoteIpAddress?.ToString();
+    private Task<(NpgsqlConnection, NpgsqlTransaction)> Open(EffectiveAccess a, CancellationToken ct) =>
+        OrgScopedConnection.OpenAsync(ds, new TenantContext(a.OrgId, a.UserId), ct);
+
+    // ---------- bitimlar ----------
+    public async Task<IResult> ChangeStage(Guid id, StageRequest req, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("deals.write");
+        if (!Resources.DealStages.Contains(req.Stage ?? "")) return Problem(400, "Bosqich noto'g'ri");
+        var notes = req.Notes?.Trim(); if (notes is { Length: > 2000 }) return Problem(400, "Izoh juda uzun");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        string? prev;
+        await using (var q = new NpgsqlCommand($"select stage from deals t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")} for update", c, tx))
+        { q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant); prev = (string?)await q.ExecuteScalarAsync(ct); }
+        if (prev is null) return Problem(404, "Topilmadi");
+        if (prev == req.Stage) return Problem(409, "Bitim allaqachon shu bosqichda");
+        await using (var u = new NpgsqlCommand("update deals set stage=@s, updated_at=now(), row_version=row_version+1 where id=@id", c, tx))
+        { u.Parameters.AddWithValue("s", req.Stage!); u.Parameters.AddWithValue("id", id); await u.ExecuteNonQueryAsync(ct); }
+        await using (var hst = new NpgsqlCommand("insert into deal_stage_history(org_id,deal_id,from_stage,to_stage,notes,changed_by) values (@o,@d,@f,@t,@n,@u)", c, tx))
+        {
+            hst.Parameters.AddWithValue("o", a.OrgId); hst.Parameters.AddWithValue("d", id); hst.Parameters.AddWithValue("f", prev);
+            hst.Parameters.AddWithValue("t", req.Stage!); hst.Parameters.AddWithValue("n", (object?)notes ?? DBNull.Value); hst.Parameters.AddWithValue("u", a.UserId);
+            await hst.ExecuteNonQueryAsync(ct);
+        }
+        await AuditLog.Append(c, tx, "deal.stage_changed", "deal", id.ToString(), new { from = prev, to = req.Stage }, Ip(h), ct);
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { id, stage = req.Stage, previousStage = prev });
+    }
+
+    public async Task<IResult> DealHistory(Guid id, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("deals.read");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        await using var q = new NpgsqlCommand($"""
+            select coalesce(jsonb_agg(to_jsonb(r) order by r."changedAt" desc), '[]'::jsonb)::text from (
+              select s.from_stage as "fromStage", s.to_stage as "toStage", s.notes, s.changed_at as "changedAt", u.name as "changedByName"
+              from deal_stage_history s left join users u on u.id = s.changed_by
+              where s.deal_id = @id and exists (select 1 from deals t where t.id = s.deal_id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")})
+            ) r
+            """, c, tx);
+        q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+        return Json((string)(await q.ExecuteScalarAsync(ct))!);
+    }
+
+    public async Task<IResult> Kanban(HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("deals.read");
+        var scope = ScopeFilter.Where(grant, "d");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        await using var q = new NpgsqlCommand($"""
+            select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb)::text from (
+              select stage, count(*) as count, coalesce(sum(value),0) as total,
+                coalesce((select jsonb_agg(to_jsonb(x)) from (
+                   select d2.id, d2.title, d2.value, d2.stage, d2.expected_close as "expectedClose", d2.customer_id as "customerId", cu.name as "customerName"
+                   from deals d2 left join customers cu on cu.id = d2.customer_id and cu.org_id = d2.org_id
+                   where d2.deleted_at is null and d2.stage = d.stage and {scope.Replace("d.", "d2.")}
+                   order by d2.updated_at desc limit 50) x), '[]'::jsonb) as deals
+              from deals d where d.deleted_at is null and {scope} group by stage
+            ) r
+            """, c, tx);
+        ScopeFilter.Bind(q, grant);
+        var arr = JsonDocument.Parse((string)(await q.ExecuteScalarAsync(ct))!).RootElement;
+        var byStage = arr.EnumerateArray().ToDictionary(x => x.GetProperty("stage").GetString()!);
+        var sb = new StringBuilder("{\"stages\":[");
+        sb.Append(string.Join(",", Resources.DealStages.Select(s => byStage.TryGetValue(s, out var e)
+            ? e.GetRawText() : $"{{\"stage\":{JsonSerializer.Serialize(s)},\"count\":0,\"total\":0,\"deals\":[]}}")));
+        return Json(sb.Append("]}").ToString());
+    }
+
+    // ---------- hisob-fakturalar ----------
+    public async Task<IResult> CreateInvoice(InvoiceRequest req, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access();
+        if (!DateOnly.TryParseExact(req.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)) return Problem(400, "dueDate YYYY-MM-DD bo'lishi kerak");
+        if (req.Items is null || req.Items.Count is < 1 or > 200) return Problem(400, "Hisob-fakturada 1–200 qator bo'lishi kerak");
+        if (req.Items.Any(i => i.Quantity <= 0 || i.Quantity > 1_000_000 || i.UnitPrice is < 0 or > 1_000_000_000_000m)) return Problem(400, "Miqdor yoki narx noto'g'ri");
+        if (req.Items.Any(i => i.ProductId is null && string.IsNullOrWhiteSpace(i.Description))) return Problem(400, "Mahsulotsiz qatorda tavsif kerak");
+        if (req.Items.Any(i => i.ProductId is null && i.UnitPrice is null)) return Problem(400, "Mahsulotsiz qatorda narx kerak");
+        if (req.Items.Any(i => i.Description is { Length: > 500 })) return Problem(400, "Tavsif juda uzun");
+
+        var id = Guid.NewGuid();
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        try
+        {
+            await using (var ins = new NpgsqlCommand("insert into invoices(id,org_id,owner_user_id,team_id,customer_id,due_date) values (@id,@o,@u,@t,@c,@d)", c, tx))
+            {
+                ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("o", a.OrgId); ins.Parameters.AddWithValue("u", a.UserId);
+                ins.Parameters.AddWithValue("t", (object?)a.TeamId ?? DBNull.Value); ins.Parameters.AddWithValue("c", req.CustomerId); ins.Parameters.AddWithValue("d", due);
+                await ins.ExecuteNonQueryAsync(ct);
+            }
+            foreach (var it in req.Items)
+            {
+                // Mahsulot ko'rsatilsa, narx va tavsif bazadan olinadi (mijoz yuborgan narxga ishonmaymiz, lekin aniq narx berilsa ruxsat)
+                await using var line = new NpgsqlCommand("""
+                    insert into invoice_items(org_id, invoice_id, product_id, description, quantity, unit_price)
+                    select @o, @i, p.id, coalesce(nullif(@desc,''), p.name), @q, coalesce(@price, p.price) from products p where p.id=@p and p.org_id=@o and p.deleted_at is null
+                    """, c, tx);
+                if (it.ProductId is null)
+                    line.CommandText = "insert into invoice_items(org_id, invoice_id, product_id, description, quantity, unit_price) values (@o,@i,null,@desc,@q,@price)";
+                line.Parameters.AddWithValue("o", a.OrgId); line.Parameters.AddWithValue("i", id);
+                line.Parameters.AddWithValue("desc", (object?)it.Description?.Trim() ?? "");
+                line.Parameters.AddWithValue("q", it.Quantity);
+                line.Parameters.AddWithValue("price", (object?)it.UnitPrice ?? DBNull.Value);
+                if (it.ProductId is { } pid) line.Parameters.AddWithValue("p", pid);
+                if (await line.ExecuteNonQueryAsync(ct) == 0) return Problem(400, "Mahsulot topilmadi", "bad_reference");
+            }
+            await using (var total = new NpgsqlCommand("update invoices set amount=(select coalesce(sum(round(quantity*unit_price,2)),0) from invoice_items where invoice_id=@i) where id=@i", c, tx))
+            { total.Parameters.AddWithValue("i", id); await total.ExecuteNonQueryAsync(ct); }
+            await AuditLog.Append(c, tx, "invoice.created", "invoice", id.ToString(), new { items = req.Items.Count, customerId = req.CustomerId }, Ip(h), ct);
+            await tx.CommitAsync(ct);
+            return Json(JsonSerializer.Serialize(new { id }), 201);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return Problem(400, "Mijoz topilmadi", "bad_reference"); // boshqa korxona mijozi ham shu yerga tushadi
+        }
+    }
+
+    public async Task<IResult> InvoiceItems(Guid id, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("invoices.read");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        await using var q = new NpgsqlCommand($"""
+            select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb)::text from (
+              select i.id, i.product_id as "productId", i.description, i.quantity, i.unit_price as "unitPrice", round(i.quantity*i.unit_price,2) as "lineTotal"
+              from invoice_items i where i.invoice_id=@id
+                and exists (select 1 from invoices t where t.id=i.invoice_id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")})
+            ) r
+            """, c, tx);
+        q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+        return Json((string)(await q.ExecuteScalarAsync(ct))!);
+    }
+
+    public async Task<IResult> PayInvoice(Guid id, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("invoices.write");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        var scope = ScopeFilter.Where(grant, "t");
+        await using var u = new NpgsqlCommand($"update invoices t set status='Paid', paid_at=now(), updated_at=now(), row_version=row_version+1 where t.id=@id and t.deleted_at is null and t.status='Unpaid' and {scope}", c, tx);
+        u.Parameters.AddWithValue("id", id); ScopeFilter.Bind(u, grant);
+        if (await u.ExecuteNonQueryAsync(ct) == 0)
+        {
+            await using var chk = new NpgsqlCommand($"select exists(select 1 from invoices t where t.id=@id and t.deleted_at is null and {scope})", c, tx);
+            chk.Parameters.AddWithValue("id", id); ScopeFilter.Bind(chk, grant);
+            return (bool)(await chk.ExecuteScalarAsync(ct))! ? Problem(409, "Hisob-faktura allaqachon to'langan") : Problem(404, "Topilmadi");
+        }
+        await AuditLog.Append(c, tx, "invoice.paid", "invoice", id.ToString(), null, Ip(h), ct);
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    // ---------- tasdiqlash ----------
+    public async Task<IResult> Decide(Guid id, DecisionRequest req, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("approvals.decide");
+        if (req.Status is not ("Approved" or "Rejected")) return Problem(400, "Status Approved yoki Rejected bo'lishi kerak");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        var scope = ScopeFilter.Where(grant, "t");
+        Guid? requester; string? status;
+        await using (var q = new NpgsqlCommand($"select owner_user_id, status from approvals t where t.id=@id and t.deleted_at is null and {scope} for update", c, tx))
+        {
+            q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return Problem(404, "Topilmadi");
+            requester = r.IsDBNull(0) ? null : r.GetGuid(0); status = r.GetString(1);
+        }
+        if (requester == a.UserId) return Problem(403, "O'z so'rovingizni o'zingiz tasdiqlay olmaysiz", "self_approval");
+        if (status != "Pending") return Problem(409, "Qaror allaqachon qabul qilingan");
+        await using (var u = new NpgsqlCommand("update approvals set status=@s, decided_by=@u, decided_at=now(), updated_at=now(), row_version=row_version+1 where id=@id", c, tx))
+        { u.Parameters.AddWithValue("s", req.Status); u.Parameters.AddWithValue("u", a.UserId); u.Parameters.AddWithValue("id", id); await u.ExecuteNonQueryAsync(ct); }
+        await AuditLog.Append(c, tx, "approval.decided", "approval", id.ToString(), new { status = req.Status }, Ip(h), ct);
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    // ---------- barcha korxonalardagi vazifalar ----------
+    /// <summary>
+    /// Har a'zolik bo'yicha ALOHIDA tranzaksiya, o'sha korxonaning ruxsati va sozlamasi bilan; natija faqat ko'rsatishda birlashtiriladi.
+    /// Ma'lumot ko'chirilmaydi, korxonalar chegarasi buzilmaydi.
+    /// </summary>
+    public async Task<IResult> MyTasks(ClaimsPrincipal u, CancellationToken ct)
+    {
+        if (!Guid.TryParse(u.FindFirstValue("sub"), out var uid)) return Problem(401, "Autentifikatsiya kerak");
+        // a'zoliklar ro'yxati (foydalanuvchi kontekstida)
+        var orgs = new List<(Guid Id, string Name, bool Enabled)>();
+        var (c0, t0) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(null, uid), ct);
+        await using (c0) await using (t0)
+        {
+            await using var q = new NpgsqlCommand("select m.org_id, o.name, coalesce((o.settings->>'cross_org_tasks_enabled')::boolean, true) from memberships m join organizations o on o.id=m.org_id where m.user_id=@u and m.status='active' and o.deleted_at is null order by o.name", c0, t0);
+            q.Parameters.AddWithValue("u", uid);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) orgs.Add((r.GetGuid(0), r.GetString(1), r.GetBoolean(2)));
+        }
+        var parts = new List<string>();
+        foreach (var (orgId, orgName, enabled) in orgs.Where(o => o.Enabled))
+        {
+            var a = await acl.Get(orgId, uid, ct);
+            if (a is null || !a.Can("tasks.read")) continue;
+            var (c, tx) = await Open(a, ct);
+            await using var _ = c; await using var __ = tx;
+            await using var q = new NpgsqlCommand("""
+                select coalesce(jsonb_agg(to_jsonb(r) order by r."dueDate" nulls last), '[]'::jsonb)::text from (
+                  select t.id, t.title, t.status, t.priority, t.due_date as "dueDate", @org::text as "orgId", @orgName as "orgName"
+                  from tasks t where t.deleted_at is null and t.assignee_user_id = @me and t.status <> 'DONE'
+                  order by t.due_date nulls last limit 200) r
+                """, c, tx);
+            q.Parameters.AddWithValue("me", uid); q.Parameters.AddWithValue("org", orgId.ToString()); q.Parameters.AddWithValue("orgName", orgName);
+            var arr = (string)(await q.ExecuteScalarAsync(ct))!;
+            foreach (var el in JsonDocument.Parse(arr).RootElement.EnumerateArray()) parts.Add(el.GetRawText());
+        }
+        return Json("{\"items\":[" + string.Join(",", parts) + "]}");
+    }
+
+    // ---------- moliyaviy statistika ----------
+    public async Task<IResult> FinanceStats(HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var g = a.Grant("invoices.read");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        var scope = ScopeFilter.Where(g, "t");
+        await using var q = new NpgsqlCommand($"""
+            select jsonb_build_object(
+              'totalRevenue', coalesce(sum(amount) filter (where status='Paid'),0),
+              'outstandingReceivables', coalesce(sum(amount) filter (where status='Unpaid'),0),
+              'paidCount', count(*) filter (where status='Paid'),
+              'unpaidCount', count(*) filter (where status='Unpaid'),
+              'overdueCount', count(*) filter (where status='Unpaid' and due_date < current_date),
+              'totalInvoicesCount', count(*),
+              'paidRatio', case when count(*) = 0 then 0 else round(100.0 * count(*) filter (where status='Paid') / count(*), 1) end,
+              'cashFlow', coalesce((select jsonb_agg(jsonb_build_object('month', to_char(m, 'YYYY-MM'), 'income',
+                  coalesce((select sum(i.amount) from invoices i where i.deleted_at is null and i.status='Paid' and date_trunc('month', i.paid_at) = m and {ScopeFilter.Where(g, "i")}), 0), 'expense', 0) order by m)
+                  from generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m), '[]'::jsonb)
+            )::text from invoices t where t.deleted_at is null and {scope}
+            """, c, tx);
+        ScopeFilter.Bind(q, g);
+        var stats = JsonDocument.Parse((string)(await q.ExecuteScalarAsync(ct))!).RootElement;
+        decimal valuation = 0;
+        if (a.Can("products.read"))
+        {
+            await using var p = new NpgsqlCommand("select coalesce(sum(cost * stock),0) from products where deleted_at is null", c, tx);
+            valuation = (decimal)(await p.ExecuteScalarAsync(ct))!;
+        }
+        var d = new Dictionary<string, object?>();
+        foreach (var pr in stats.EnumerateObject()) d[pr.Name] = pr.Value.Clone();
+        d["inventoryValuation"] = valuation;
+        return Results.Ok(d);
+    }
+
+    // ---------- analitika ----------
+    public async Task<IResult> Dashboard(HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access();
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        var result = new Dictionary<string, object?>();
+
+        async Task<string> Q(string sql, AccessGrant g)
+        {
+            await using var q = new NpgsqlCommand(sql, c, tx); ScopeFilter.Bind(q, g);
+            return (string)(await q.ExecuteScalarAsync(ct))!;
+        }
+        object? Raw(string s) => JsonDocument.Parse(s).RootElement.Clone();
+
+        if (a.Can("customers.read"))
+        {
+            var g = a.Grant("customers.read");
+            result["customers"] = Raw(await Q($"select jsonb_build_object('count', count(*), 'totalValue', coalesce(sum(value),0))::text from customers t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+        }
+        if (a.Can("leads.read"))
+        {
+            var g = a.Grant("leads.read");
+            result["leads"] = Raw(await Q($"select coalesce(jsonb_object_agg(status, n), '{{}}'::jsonb)::text from (select status, count(*) n from leads t where t.deleted_at is null and {ScopeFilter.Where(g, "t")} group by status) x", g));
+        }
+        if (a.Can("deals.read"))
+        {
+            var g = a.Grant("deals.read");
+            result["deals"] = Raw(await Q($"select jsonb_build_object('open', count(*) filter (where stage not like 'Closed%'), 'openValue', coalesce(sum(value) filter (where stage not like 'Closed%'),0), 'wonValue', coalesce(sum(value) filter (where stage='Closed Won'),0))::text from deals t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+        }
+        if (a.Can("tasks.read"))
+        {
+            var g = a.Grant("tasks.read");
+            result["tasks"] = Raw(await Q($"select coalesce(jsonb_object_agg(status, n), '{{}}'::jsonb)::text from (select status, count(*) n from tasks t where t.deleted_at is null and ({ScopeFilter.Where(g, "t", "t.assignee_user_id = @sc_user")}) group by status) x", g));
+        }
+        if (a.Can("invoices.read"))
+        {
+            var g = a.Grant("invoices.read");
+            result["invoices"] = Raw(await Q($"select jsonb_build_object('paid', coalesce(sum(amount) filter (where status='Paid'),0), 'unpaid', coalesce(sum(amount) filter (where status='Unpaid'),0), 'overdue', count(*) filter (where status='Unpaid' and due_date < current_date))::text from invoices t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+        }
+        return Results.Ok(result);
+    }
+}

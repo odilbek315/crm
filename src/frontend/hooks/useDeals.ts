@@ -1,6 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
+function mapDeal(d: any): DealData {
+  return {
+    ...d,
+    deletedAt: null,
+    customer: d.customerId ? { id: d.customerId, name: d.customerName ?? '', email: '', company: null, status: '' } : null,
+  };
+}
+
 export interface DealData {
   id: string;
   title: string;
@@ -35,11 +43,9 @@ export interface DealHistoryItem {
 }
 
 export interface StageUpdateResponse {
-  deal: DealData;
-  aiForecast: {
-    winProbability: number;
-    recommendations: string[];
-  };
+  id: string;
+  stage: string;
+  previousStage: string;
 }
 
 // Hook to load all deals for the Kanban board
@@ -47,8 +53,9 @@ export function useDealsKanban() {
   return useQuery<DealData[]>({
     queryKey: ['deals', 'kanban'],
     queryFn: async () => {
+      // Server bosqichlar bo'yicha guruhlangan javob qaytaradi; eski sahifa tekis ro'yxat kutadi
       const res = await api.get('/deals/kanban');
-      return res.data;
+      return res.data.stages.flatMap((s: any) => s.deals).map(mapDeal);
     },
     staleTime: 10000, // 10 seconds stale time
   });
@@ -61,7 +68,13 @@ export function useDealHistory(dealId: string | null) {
     queryFn: async () => {
       if (!dealId) return [];
       const res = await api.get(`/deals/${dealId}/history`);
-      return res.data;
+      return res.data.map((h: any, i: number) => ({
+        id: `${dealId}-${i}`,
+        userId: h.changedByName ?? '',
+        timestamp: h.changedAt,
+        action: 'UPDATE_DEAL_STAGE',
+        changes: { previousStage: h.fromStage ?? '', newStage: h.toStage, notes: h.notes ?? '', dealTitle: '', dealValue: 0 },
+      }));
     },
     enabled: !!dealId, // Only fetch when dealId is provided
     staleTime: 5000,

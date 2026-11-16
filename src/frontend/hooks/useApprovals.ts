@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, listAll } from '../../lib/api';
 
 export interface ApprovalData {
   id?: string;
@@ -20,8 +20,12 @@ export function useApprovals() {
   return useQuery<ApprovalData[]>({
     queryKey: ['approvals'],
     queryFn: async () => {
-      const res = await api.get('/approvals');
-      return res.data;
+      const items = await listAll<any>('/approvals');
+      return items.map((a) => ({
+        ...a,
+        requesterId: a.ownerUserId,
+        requester: { name: a.requesterName ?? '', role: '', email: a.requesterEmail ?? '' },
+      }));
     }
   });
 }
@@ -30,7 +34,8 @@ export function useCreateApproval() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: ApprovalData) => {
-      const res = await api.post('/approvals', data);
+      const { title, type, amount } = data;
+      const res = await api.post('/approvals', { title, type, amount });
       return res.data;
     },
     onSuccess: () => {
@@ -39,12 +44,12 @@ export function useCreateApproval() {
   });
 }
 
+/** Qaror: o'z so'rovini o'zi tasdiqlay olmaydi (server 403 qaytaradi). */
 export function useUpdateApprovalStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, status }: { id: string; status: 'Approved' | 'Rejected' }) => {
-      const res = await api.patch(`/approvals/${id}`, { status });
-      return res.data;
+      await api.post(`/approvals/${id}/decision`, { status });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['approvals'] });

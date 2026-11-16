@@ -1,0 +1,366 @@
+using System.Net.Mail;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using Crm.SharedKernel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
+
+namespace Crm.Modules.Identity;
+
+public sealed record RegisterRequest(string Email, string Password, string Name, string OrganizationName);
+public sealed record LoginRequest(string Email, string Password, string? Code);
+public sealed record SwitchOrgRequest(Guid OrgId);
+public sealed record TokenRequest(string Token);
+public sealed record EmailRequest(string Email);
+public sealed record ResetPasswordRequest(string Token, string Password);
+public sealed record CodeRequest(string Code);
+public sealed record DisableMfaRequest(string Password, string Code);
+public sealed record InviteRequest(string Email, Guid RoleId);
+public sealed record AcceptInviteRequest(string Token, string? Name, string? Password);
+
+public static class IdentityEndpoints
+{
+    public static void MapIdentity(this IEndpointRouteBuilder api)
+    {
+        var g = api.MapGroup("/auth");
+
+        g.MapGet("/csrf", (HttpContext ctx) =>
+        {
+            var token = TokenService.Base64Url(RandomNumberGenerator.GetBytes(32));
+            ctx.Response.Cookies.Append(Cookies.Csrf, token, new CookieOptions
+            { HttpOnly = false, Secure = true, SameSite = SameSiteMode.Strict, Path = "/", MaxAge = TimeSpan.FromDays(1) });
+            return Results.Ok(new { token });
+        });
+
+        g.MapPost("/register", Register).RequireRateLimiting("auth");
+        g.MapPost("/verify-email", VerifyEmail).RequireRateLimiting("auth");
+        g.MapPost("/resend-verification", ResendVerification).RequireRateLimiting("auth");
+        g.MapPost("/forgot-password", ForgotPassword).RequireRateLimiting("auth");
+        g.MapPost("/reset-password", ResetPassword).RequireRateLimiting("auth");
+        g.MapPost("/login", Login).RequireRateLimiting("auth");
+        g.MapPost("/refresh", Refresh).RequireRateLimiting("auth");
+        g.MapPost("/accept-invite", AcceptInvite).RequireRateLimiting("auth");
+        g.MapPost("/logout", Logout);
+        g.MapPost("/logout-all", LogoutAll).RequireAuthorization();
+        g.MapGet("/sessions", Sessions).RequireAuthorization();
+        g.MapDelete("/sessions/{id:guid}", RevokeSession).RequireAuthorization();
+        g.MapGet("/me", Me).RequireAuthorization();
+        g.MapPost("/switch-org", SwitchOrg).RequireAuthorization();
+        g.MapPost("/mfa/setup", MfaSetup).RequireAuthorization();
+        g.MapPost("/mfa/enable", MfaEnable).RequireAuthorization();
+        g.MapPost("/mfa/disable", MfaDisable).RequireAuthorization();
+
+        api.MapPost("/orgs/current/invites", CreateInvite).RequireAuthorization();
+    }
+
+    // ---------- yordamchilar ----------
+    private static bool ValidEmail(string e) =>
+        e.Length is > 3 and <= 254 && MailAddress.TryCreate(e, out var m) && m.Address == e;
+
+    private static bool ValidPassword(string? p) => p is { Length: >= 10 and <= 128 };
+
+    private static Guid? Claim(ClaimsPrincipal u, string t) => Guid.TryParse(u.FindFirstValue(t), out var g) ? g : null;
+
+    private static IResult Problem(int status, string title, string? code = null) =>
+        Results.Json(new { title, status, code }, statusCode: status);
+
+    private static void SetAccessCookie(HttpContext ctx, AuthOptions o, string access) =>
+        ctx.Response.Cookies.Append(Cookies.Access, access, new CookieOptions
+        { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/", MaxAge = TimeSpan.FromMinutes(o.AccessMinutes) });
+
+    private static async Task IssueSession(HttpContext ctx, IdentityStore store, TokenService tokens, AuthOptions o,
+        Guid userId, Guid? orgId, Guid? family, CancellationToken ct)
+    {
+        var (rt, rtHash) = TokenService.NewRefreshToken();
+        var sid = await store.CreateSession(userId, family ?? Guid.NewGuid(), orgId, rtHash, o.RefreshDays,
+            ctx.Connection.RemoteIpAddress?.ToString(), ctx.Request.Headers.UserAgent.ToString(), ct);
+        SetAccessCookie(ctx, o, tokens.CreateAccessToken(userId, sid, orgId));
+        ctx.Response.Cookies.Append(Cookies.Refresh, rt, new CookieOptions
+        { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = Cookies.RefreshPath, MaxAge = TimeSpan.FromDays(o.RefreshDays) });
+    }
+
+    private static void ClearCookies(HttpContext ctx)
+    {
+        ctx.Response.Cookies.Delete(Cookies.Access, new CookieOptions { Secure = true, SameSite = SameSiteMode.Strict, Path = "/" });
+        ctx.Response.Cookies.Delete(Cookies.Refresh, new CookieOptions { Secure = true, SameSite = SameSiteMode.Strict, Path = Cookies.RefreshPath });
+    }
+
+    /// <summary>Email tokenini yaratib, havola bilan xat yuboradi (cooldown ichida jimgina o'tkazib yuboradi).</summary>
+    private static async Task SendToken(IdentityStore store, IEmailSender mail, AuthOptions o, UserRow u,
+        string purpose, int minutes, string path, string subject, string intro, CancellationToken ct)
+    {
+        var raw = TokenService.Base64Url(RandomNumberGenerator.GetBytes(32));
+        if (!await store.CreateEmailToken(u.Id, purpose, TokenService.Hash(raw), minutes, ct)) return;
+        await mail.Send(u.Email, subject, $"{intro}\n\n{o.AppBaseUrl}{path}?token={raw}\n\nAgar bu so'rovni siz yubormagan bo'lsangiz, xatni e'tiborsiz qoldiring.", ct);
+    }
+
+    // ---------- ro'yxatdan o'tish va email ----------
+    /// <summary>Javob har doim bir xil (202): email mavjudligi oshkor bo'lmaydi.</summary>
+    private static async Task<IResult> Register(RegisterRequest req, IdentityStore store, PasswordHasher hasher,
+        IEmailSender mail, AuthOptions o, CancellationToken ct)
+    {
+        var email = (req.Email ?? "").Trim();
+        var name = (req.Name ?? "").Trim();
+        var org = (req.OrganizationName ?? "").Trim();
+        if (!ValidEmail(email) || name.Length is < 1 or > 100 || org.Length is < 1 or > 100 || !ValidPassword(req.Password))
+            return Problem(400, "Ma'lumotlar noto'g'ri (parol kamida 10 belgi)");
+
+        var created = await store.Register(email, name, hasher.Hash(req.Password), org, ct);
+        if (created is null)
+        {
+            // Email band: egasiga xabar beramiz, holat o'zgarmaydi
+            var existing = await store.FindUserByEmail(email, ct);
+            if (existing is not null)
+                await mail.Send(existing.Email, "CRM: hisob allaqachon mavjud",
+                    $"Bu email bilan ro'yxatdan o'tishga urinish bo'ldi, lekin hisob allaqachon mavjud. Parolni unutgan bo'lsangiz, tiklang: {o.AppBaseUrl}/auth/forgot-password", ct);
+        }
+        else
+        {
+            var u = await store.GetUser(created.Value.UserId, ct);
+            if (u is not null)
+                await SendToken(store, mail, o, u, "verify", 24 * 60, "/auth/verify-email", "CRM: emailni tasdiqlang", "Emailingizni tasdiqlash uchun havolani bosing:", ct);
+        }
+        return Results.Accepted(value: new { message = "Agar ma'lumotlar to'g'ri bo'lsa, emailingizga xat yuboriladi" });
+    }
+
+    private static async Task<IResult> VerifyEmail(TokenRequest req, IdentityStore store, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Havola yaroqsiz");
+        var uid = await store.ConsumeEmailToken(TokenService.Hash(req.Token), "verify", ct);
+        if (uid is null) return Problem(400, "Havola yaroqsiz yoki muddati tugagan");
+        await store.MarkEmailVerified(uid.Value, ct);
+        return Results.NoContent();
+    }
+
+    private static readonly IResult Generic = Results.Accepted(value: new { message = "Agar hisob mavjud bo'lsa, emailingizga xat yuboriladi" });
+
+    private static async Task<IResult> ResendVerification(EmailRequest req, IdentityStore store, IEmailSender mail, AuthOptions o, CancellationToken ct)
+    {
+        var u = await store.FindUserByEmail((req.Email ?? "").Trim(), ct);
+        if (u is { EmailVerified: false, Status: "active" })
+            await SendToken(store, mail, o, u, "verify", 24 * 60, "/auth/verify-email", "CRM: emailni tasdiqlang", "Emailingizni tasdiqlash uchun havolani bosing:", ct);
+        return Generic;
+    }
+
+    private static async Task<IResult> ForgotPassword(EmailRequest req, IdentityStore store, IEmailSender mail, AuthOptions o, CancellationToken ct)
+    {
+        var u = await store.FindUserByEmail((req.Email ?? "").Trim(), ct);
+        if (u is { Status: "active" })
+            await SendToken(store, mail, o, u, "reset", 60, "/auth/reset-password", "CRM: parolni tiklash", "Parolni tiklash uchun havolani bosing (1 soat amal qiladi):", ct);
+        return Generic;
+    }
+
+    private static async Task<IResult> ResetPassword(ResetPasswordRequest req, IdentityStore store, PasswordHasher hasher, CancellationToken ct)
+    {
+        if (!ValidPassword(req.Password)) return Problem(400, "Parol kamida 10 belgi bo'lishi kerak");
+        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Havola yaroqsiz");
+        var uid = await store.ConsumeEmailToken(TokenService.Hash(req.Token), "reset", ct);
+        if (uid is null) return Problem(400, "Havola yaroqsiz yoki muddati tugagan");
+        await store.SetPassword(uid.Value, hasher.Hash(req.Password), ct);
+        await store.MarkEmailVerified(uid.Value, ct); // havola emailga kelgan: egalik isbotlangan
+        await store.RevokeAllForUser(uid.Value, ct);  // parol o'zgardi: barcha qurilmalardan chiqariladi
+        return Results.NoContent();
+    }
+
+    // ---------- login ----------
+    private static string? _dummy;
+
+    private static async Task<bool> CheckSecondFactor(IdentityStore store, DataProtector dp, UserRow user, string code, CancellationToken ct)
+    {
+        var (enc, _) = await store.GetTotp(user.Id, ct);
+        if (enc is not null)
+        {
+            var step = Totp.Verify(dp.Unprotect(enc), code, DateTimeOffset.UtcNow);
+            if (step is { } s && await store.UseTotpStep(user.Id, s, ct)) return true;
+        }
+        return await store.UseRecoveryCode(user.Id, TokenService.Hash(code.Trim().ToUpperInvariant()), ct);
+    }
+
+    private static async Task<IResult> Login(LoginRequest req, HttpContext ctx, IdentityStore store,
+        PasswordHasher hasher, TokenService tokens, DataProtector dp, AuthOptions o, CancellationToken ct)
+    {
+        _dummy ??= hasher.Hash("dummy-password-for-timing");
+        var email = (req.Email ?? "").Trim();
+        var user = email.Length is > 0 and <= 254 ? await store.FindUserByEmail(email, ct) : null;
+        // Foydalanuvchi bo'lmasa ham hash hisoblanadi: vaqt farqi orqali email aniqlab bo'lmaydi
+        var passwordOk = hasher.Verify(req.Password ?? "", user?.PasswordHash ?? _dummy);
+        var locked = user?.LockedUntil is { } lu && lu > DateTimeOffset.UtcNow;
+        if (user is null || user.Status != "active" || locked) return Problem(401, "Email yoki parol noto'g'ri");
+        if (!passwordOk)
+        {
+            await store.RecordFailure(user.Id, o.MaxFailedLogins, o.LockMinutes, ct);
+            return Problem(401, "Email yoki parol noto'g'ri");
+        }
+        if (user.TotpEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(req.Code)) return Problem(401, "Ikki bosqichli kod kerak", "mfa_required");
+            if (!await CheckSecondFactor(store, dp, user, req.Code, ct))
+            {
+                await store.RecordFailure(user.Id, o.MaxFailedLogins, o.LockMinutes, ct);
+                return Problem(401, "Kod noto'g'ri", "mfa_invalid");
+            }
+        }
+        if (!user.EmailVerified) return Problem(403, "Email tasdiqlanmagan", "email_not_verified");
+        await store.ResetFailures(user.Id, ct);
+        var orgs = await store.Memberships(user.Id, ct);
+        // MFA majburiy korxonaga MFAsiz foydalanuvchi o'z-o'zidan tushmaydi (siyosat faqat o'sha korxonaga tegishli)
+        var first = orgs.FirstOrDefault(m => !m.MfaRequired || user.TotpEnabled);
+        await IssueSession(ctx, store, tokens, o, user.Id, first?.OrgId, null, ct);
+        return Results.Ok(new { userId = user.Id });
+    }
+
+    private static async Task<IResult> Refresh(HttpContext ctx, IdentityStore store, TokenService tokens, AuthOptions o, CancellationToken ct)
+    {
+        var rt = ctx.Request.Cookies[Cookies.Refresh];
+        if (string.IsNullOrEmpty(rt) || rt.Length > 200) return Problem(401, "Sessiya yo'q");
+        var (status, old) = await store.ConsumeRefresh(TokenService.Hash(rt), ct);
+        if (status != RotateStatus.Ok || old is null)
+        {
+            ClearCookies(ctx);
+            return Problem(401, "Sessiya yaroqsiz");
+        }
+        var user = await store.GetUser(old.UserId, ct);
+        if (user is null || user.Status != "active") { await store.RevokeFamily(old.FamilyId, ct); ClearCookies(ctx); return Problem(401, "Sessiya yaroqsiz"); }
+        // A'zolik va MFA siyosati hali amalda ekanini qayta tekshiramiz
+        var orgId = old.OrgId is { } oid && (await store.Memberships(user.Id, ct)).Any(m => m.OrgId == oid && (!m.MfaRequired || user.TotpEnabled)) ? oid : (Guid?)null;
+        await IssueSession(ctx, store, tokens, o, user.Id, orgId, old.FamilyId, ct);
+        return Results.Ok(new { userId = user.Id });
+    }
+
+    private static async Task<IResult> Logout(HttpContext ctx, IdentityStore store, CancellationToken ct)
+    {
+        var rt = ctx.Request.Cookies[Cookies.Refresh];
+        if (!string.IsNullOrEmpty(rt) && rt.Length <= 200) await store.RevokeByHash(TokenService.Hash(rt), ct);
+        ClearCookies(ctx);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> LogoutAll(ClaimsPrincipal u, HttpContext ctx, IdentityStore store, CancellationToken ct)
+    {
+        await store.RevokeAllForUser(Claim(u, "sub")!.Value, ct);
+        ClearCookies(ctx);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Sessions(ClaimsPrincipal u, IdentityStore store, CancellationToken ct)
+    {
+        var sid = Claim(u, "sid");
+        var list = await store.ActiveSessions(Claim(u, "sub")!.Value, ct);
+        return Results.Ok(list.Select(s => new { s.Id, s.Ip, device = s.UserAgent, lastActive = s.LastActive, current = s.Id == sid }));
+    }
+
+    private static async Task<IResult> RevokeSession(Guid id, ClaimsPrincipal u, IdentityStore store, CancellationToken ct) =>
+        await store.RevokeSessionOfUser(id, Claim(u, "sub")!.Value, ct) ? Results.NoContent() : Problem(404, "Sessiya topilmadi");
+
+    private static async Task<IResult> Me(ClaimsPrincipal u, IdentityStore store, CancellationToken ct)
+    {
+        var uid = Claim(u, "sub"); if (uid is null) return Problem(401, "Autentifikatsiya kerak");
+        var user = await store.GetUser(uid.Value, ct); if (user is null) return Problem(401, "Autentifikatsiya kerak");
+        var orgs = await store.Memberships(user.Id, ct);
+        return Results.Ok(new
+        {
+            user = new { user.Id, user.Email, user.Name, mfaEnabled = user.TotpEnabled },
+            activeOrgId = Claim(u, "org"),
+            organizations = orgs.Select(m => new { id = m.OrgId, name = m.OrgName, role = m.Role, mfaRequired = m.MfaRequired }),
+        });
+    }
+
+    /// <summary>Korxona almashtirish: a'zolik serverda tekshiriladi, token faqat shu korxona uchun beriladi.</summary>
+    private static async Task<IResult> SwitchOrg(SwitchOrgRequest req, ClaimsPrincipal u, HttpContext ctx,
+        IdentityStore store, TokenService tokens, AuthOptions o, CancellationToken ct)
+    {
+        var uid = Claim(u, "sub"); var sid = Claim(u, "sid");
+        if (uid is null || sid is null) return Problem(401, "Autentifikatsiya kerak");
+        var user = await store.GetUser(uid.Value, ct);
+        var target = (await store.Memberships(uid.Value, ct)).FirstOrDefault(m => m.OrgId == req.OrgId);
+        if (user is null || target is null) return Problem(403, "Bu korxonaga a'zo emassiz");
+        if (target.MfaRequired && !user.TotpEnabled)
+            return Problem(403, "Bu korxona ikki bosqichli kirishni talab qiladi", "mfa_enrollment_required");
+        await store.SetSessionOrg(sid.Value, req.OrgId, ct);
+        SetAccessCookie(ctx, o, tokens.CreateAccessToken(uid.Value, sid.Value, req.OrgId));
+        return Results.Ok(new { activeOrgId = req.OrgId });
+    }
+
+    // ---------- MFA ----------
+    private static async Task<IResult> MfaSetup(ClaimsPrincipal u, IdentityStore store, DataProtector dp, CancellationToken ct)
+    {
+        var user = await store.GetUser(Claim(u, "sub")!.Value, ct);
+        if (user is null) return Problem(401, "Autentifikatsiya kerak");
+        if (user.TotpEnabled) return Problem(409, "Ikki bosqichli kirish allaqachon yoqilgan");
+        var secret = Totp.NewSecret();
+        await store.SetTotpSecret(user.Id, dp.Protect(secret), ct);
+        return Results.Ok(new { secret = Totp.Base32(secret), otpauthUri = Totp.OtpAuthUri("CRM", user.Email, secret) });
+    }
+
+    private static async Task<IResult> MfaEnable(CodeRequest req, ClaimsPrincipal u, IdentityStore store, DataProtector dp, CancellationToken ct)
+    {
+        var uid = Claim(u, "sub")!.Value;
+        var (enc, enabled) = await store.GetTotp(uid, ct);
+        if (enc is null || enabled) return Problem(409, "Avval sozlashni boshlang");
+        var step = Totp.Verify(dp.Unprotect(enc), req.Code ?? "", DateTimeOffset.UtcNow);
+        if (step is null || !await store.UseTotpStep(uid, step.Value, ct)) return Problem(400, "Kod noto'g'ri");
+        var codes = Enumerable.Range(0, 10).Select(_ => TokenService.Base64Url(RandomNumberGenerator.GetBytes(8)).ToUpperInvariant()).ToList();
+        await store.EnableTotp(uid, codes.Select(c => TokenService.Hash(c)), ct);
+        return Results.Ok(new { recoveryCodes = codes }); // faqat bir marta ko'rsatiladi
+    }
+
+    private static async Task<IResult> MfaDisable(DisableMfaRequest req, ClaimsPrincipal u, IdentityStore store,
+        PasswordHasher hasher, DataProtector dp, AuthOptions o, CancellationToken ct)
+    {
+        var user = await store.GetUser(Claim(u, "sub")!.Value, ct);
+        if (user is null || !user.TotpEnabled) return Problem(409, "Ikki bosqichli kirish yoqilmagan");
+        // O'chirish uchun parol ham, kod ham kerak (sessiya o'g'irlangan taqdirda ham himoya)
+        if (!hasher.Verify(req.Password ?? "", user.PasswordHash) || !await CheckSecondFactor(store, dp, user, req.Code ?? "", ct))
+        {
+            await store.RecordFailure(user.Id, o.MaxFailedLogins, o.LockMinutes, ct);
+            return Problem(403, "Parol yoki kod noto'g'ri");
+        }
+        await store.DisableTotp(user.Id, ct);
+        return Results.NoContent();
+    }
+
+    // ---------- takliflar ----------
+    private static async Task<IResult> CreateInvite(InviteRequest req, ClaimsPrincipal u, HttpContext ctx, IdentityStore store,
+        IAccessService acl, IEmailSender mail, AuthOptions o, CancellationToken ct)
+    {
+        var uid = Claim(u, "sub")!.Value; var org = Claim(u, "org");
+        if (org is null) return Problem(403, "Korxona tanlanmagan");
+        var actor = await acl.Get(org.Value, uid, ct);
+        if (actor is null || !actor.Can("members.invite")) return Problem(403, "Taklif qilish huquqi yo'q");
+        var email = (req.Email ?? "").Trim();
+        if (!ValidEmail(email)) return Problem(400, "Email noto'g'ri");
+        // Rol ko'rinadimi, Owner emasmi, ruxsatlari o'zinikidan oshmaydimi, Adminni faqat Owner beradimi
+        if (!await acl.CanAssignRole(actor, req.RoleId, ct)) return Problem(403, "Bu rolni berishga huquqingiz yo'q");
+        var raw = TokenService.Base64Url(RandomNumberGenerator.GetBytes(32));
+        await store.CreateInvite(org.Value, uid, email, req.RoleId, TokenService.Hash(raw), 7, ctx.Connection.RemoteIpAddress?.ToString(), ct);
+        await mail.Send(email, "CRM: sizni jamoaga taklif qilishdi",
+            $"Taklifni qabul qilish uchun (7 kun amal qiladi): {o.AppBaseUrl}/auth/accept-invite?token={raw}", ct);
+        return Results.Accepted(value: new { message = "Taklif yuborildi" });
+    }
+
+    private static async Task<IResult> AcceptInvite(AcceptInviteRequest req, ClaimsPrincipal u, HttpContext ctx,
+        IdentityStore store, PasswordHasher hasher, TokenService tokens, AuthOptions o, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Taklif yaroqsiz");
+        Guid? existing = u.Identity?.IsAuthenticated == true ? Claim(u, "sub") : null;
+        (string, string)? newUser = null;
+        if (existing is null)
+        {
+            var name = (req.Name ?? "").Trim();
+            if (name.Length is < 1 or > 100 || !ValidPassword(req.Password)) return Problem(400, "Ism va parol (kamida 10 belgi) kerak");
+            newUser = (name, hasher.Hash(req.Password!));
+        }
+        var (status, userId, orgId) = await store.AcceptInvite(TokenService.Hash(req.Token), existing, newUser, ct);
+        switch (status)
+        {
+            case AcceptStatus.InvalidInvite: return Problem(400, "Taklif yaroqsiz yoki muddati tugagan");
+            case AcceptStatus.EmailMismatch: return Problem(403, "Taklif boshqa email uchun yuborilgan");
+            case AcceptStatus.UserExists: return Problem(409, "Bu email bilan hisob mavjud: avval tizimga kiring", "login_required");
+            case AcceptStatus.AlreadyMember: return Problem(409, "Siz allaqachon a'zosiz");
+        }
+        if (existing is null) await IssueSession(ctx, store, tokens, o, userId, orgId, null, ct);
+        return Results.Ok(new { orgId });
+    }
+}

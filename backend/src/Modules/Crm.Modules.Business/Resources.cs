@@ -1,0 +1,181 @@
+namespace Crm.Modules.Business;
+
+public static class Resources
+{
+    public static readonly string[] DealStages = ["Prospecting", "Qualification", "Proposal", "Negotiation", "Closed Won", "Closed Lost"];
+
+    public static readonly ResourceDef Customers = new()
+    {
+        Route = "customers",
+        Table = "customers",
+        Prefix = "customers",
+        Entity = "customer",
+        Search = ["name", "email", "company"],
+        Fields =
+        [
+            new("name", "name", FieldType.Text, Required: true, MaxLength: 200),
+            new("email", "email", FieldType.Email, Required: true),
+            new("phone", "phone", FieldType.Text, MaxLength: 50),
+            new("company", "company", FieldType.Text, MaxLength: 200),
+            new("status", "status", FieldType.Text, Allowed: ["Active", "Inactive", "Lead", "Churned"], Filter: true),
+            new("value", "value", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
+        ],
+    };
+
+    public static readonly ResourceDef Leads = new()
+    {
+        Route = "leads",
+        Table = "leads",
+        Prefix = "leads",
+        Entity = "lead",
+        Search = ["name", "email", "company"],
+        Fields =
+        [
+            new("name", "name", FieldType.Text, Required: true, MaxLength: 200),
+            new("email", "email", FieldType.Email, Required: true),
+            new("company", "company", FieldType.Text, MaxLength: 200),
+            new("source", "source", FieldType.Text, MaxLength: 100, Filter: true),
+            new("status", "status", FieldType.Text, Allowed: ["New", "Contacted", "Qualified", "Proposal Sent", "Negotiation", "Won", "Lost", "Unqualified", "Converted"], Filter: true),
+            new("score", "score", FieldType.Int, Min: 0, Max: 100),
+        ],
+    };
+
+    public static readonly ResourceDef Deals = new()
+    {
+        Route = "deals",
+        Table = "deals",
+        Prefix = "deals",
+        Entity = "deal",
+        Search = ["title"],
+        ExtraJoin = "left join customers c on c.id = t.customer_id and c.org_id = t.org_id",
+        ExtraSelect = "c.name as \"customerName\"",
+        Fields =
+        [
+            new("title", "title", FieldType.Text, Required: true, MaxLength: 200),
+            new("value", "value", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
+            new("stage", "stage", FieldType.Text, Allowed: Resources.DealStages, Update: false, Filter: true), // keyingi o'zgarish /stage orqali (tarix yoziladi)
+            new("expectedClose", "expected_close", FieldType.Date),
+            new("customerId", "customer_id", FieldType.Guid, Filter: true),
+        ],
+    };
+
+    public static readonly ResourceDef Tasks = new()
+    {
+        Route = "tasks",
+        Table = "tasks",
+        Prefix = "tasks",
+        Entity = "task",
+        Search = ["title", "description"],
+        ExtraOwn = "t.assignee_user_id = @sc_user", // ijrochi o'z vazifasini ko'radi
+        Fields =
+        [
+            new("title", "title", FieldType.Text, Required: true, MaxLength: 300),
+            new("description", "description", FieldType.Text, MaxLength: 5000),
+            new("status", "status", FieldType.Text, Allowed: ["TODO", "IN_PROGRESS", "REVIEW", "DONE"], Filter: true),
+            new("priority", "priority", FieldType.Text, Allowed: ["LOW", "MEDIUM", "HIGH"], Filter: true),
+            new("dueDate", "due_date", FieldType.Timestamp),
+            new("assigneeUserId", "assignee_user_id", FieldType.Guid, Filter: true, MemberRef: true),
+        ],
+    };
+
+    public static readonly ResourceDef Products = new()
+    {
+        Route = "products",
+        Table = "products",
+        Prefix = "products",
+        Entity = "product",
+        Search = ["name", "sku", "brand"],
+        Fields =
+        [
+            new("name", "name", FieldType.Text, Required: true, MaxLength: 200),
+            new("sku", "sku", FieldType.Text, Required: true, MaxLength: 100),
+            new("category", "category", FieldType.Text, Required: true, MaxLength: 100, Filter: true),
+            new("price", "price", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
+            new("cost", "cost", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
+            new("stock", "stock", FieldType.Int, Min: 0, Max: 1_000_000_000),
+            new("status", "status", FieldType.Text, Allowed: ["In Stock", "Low Stock", "Out of Stock"], Filter: true),
+            new("brand", "brand", FieldType.Text, MaxLength: 100),
+        ],
+    };
+
+    public static readonly ResourceDef Employees = new()
+    {
+        Route = "employees",
+        Table = "employees",
+        Prefix = "employees",
+        Entity = "employee",
+        Search = ["name", "email", "department"],
+        Fields =
+        [
+            new("name", "name", FieldType.Text, Required: true, MaxLength: 200),
+            new("email", "email", FieldType.Email, Required: true),
+            new("department", "department", FieldType.Text, MaxLength: 100, Filter: true),
+            new("role", "role", FieldType.Text, MaxLength: 100),
+            new("status", "status", FieldType.Text, Allowed: ["Active", "On Leave", "Terminated"], Filter: true),
+        ],
+    };
+
+    public static readonly ResourceDef Documents = new()
+    {
+        Route = "documents",
+        Table = "documents",
+        Prefix = "documents",
+        Entity = "document",
+        Search = ["title"],
+        Fields =
+        [
+            new("title", "title", FieldType.Text, Required: true, MaxLength: 300),
+            new("type", "type", FieldType.Text, MaxLength: 30, Filter: true),
+            new("size", "size", FieldType.Int, Min: 0, Max: int.MaxValue),
+            new("url", "url", FieldType.Text, MaxLength: 2000, HttpUrl: true), // faqat http/https: javascript: kabi sxemalar XSS beradi
+            new("status", "status", FieldType.Text, Allowed: ["Active", "Archived"], Filter: true),
+        ],
+    };
+
+    public static readonly ResourceDef Approvals = new()
+    {
+        Route = "approvals",
+        Table = "approvals",
+        Prefix = "approvals",
+        Entity = "approval",
+        WritePermission = "approvals.write",
+        Search = ["title"],
+        ExtraJoin = "left join users ru on ru.id = t.owner_user_id",
+        ExtraSelect = "ru.name as \"requesterName\", ru.email as \"requesterEmail\"",
+        AllowDelete = false,
+        Fields =
+        [
+            new("title", "title", FieldType.Text, Required: true, MaxLength: 300, Update: false),
+            new("type", "type", FieldType.Text, MaxLength: 50, Update: false, Filter: true),
+            new("amount", "amount", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m, Update: false),
+            new("status", "status", FieldType.Text, Create: false, Update: false, Filter: true),   // faqat /decision orqali o'zgaradi
+            new("decidedBy", "decided_by", FieldType.Guid, Create: false, Update: false),
+            new("decidedAt", "decided_at", FieldType.Timestamp, Create: false, Update: false),
+        ],
+    };
+
+    // Hisob-faktura: yaratish maxsus endpoint orqali (qatorlar bilan, summa serverda hisoblanadi)
+    public static readonly ResourceDef Invoices = new()
+    {
+        Route = "invoices",
+        Table = "invoices",
+        Prefix = "invoices",
+        Entity = "invoice",
+        AllowCreate = false,
+        ExtraJoin = "left join customers c on c.id = t.customer_id and c.org_id = t.org_id",
+        ExtraSelect = "c.name as \"customerName\"",
+        DeleteGuardSql = "t.status <> 'Paid'",
+        DeleteGuardMessage = "To'langan hisob-fakturani o'chirib bo'lmaydi",
+        Search = [],
+        Fields =
+        [
+            new("customerId", "customer_id", FieldType.Guid, Create: false, Update: false, Filter: true),
+            new("amount", "amount", FieldType.Decimal, Create: false, Update: false),
+            new("dueDate", "due_date", FieldType.Date),
+            new("status", "status", FieldType.Text, Create: false, Update: false, Filter: true),
+            new("paidAt", "paid_at", FieldType.Timestamp, Create: false, Update: false),
+        ],
+    };
+
+    public static readonly ResourceDef[] All = [Customers, Leads, Deals, Tasks, Products, Employees, Documents, Approvals, Invoices];
+}

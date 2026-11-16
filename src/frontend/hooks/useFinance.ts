@@ -1,5 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, listAll } from '../../lib/api';
+
+function mapInvoice(i: any): InvoiceData {
+  return {
+    id: i.id, amount: Number(i.amount), dueDate: i.dueDate, status: i.status, customerId: i.customerId,
+    customer: i.customerId ? { id: i.customerId, name: i.customerName ?? '', email: '', company: null } : undefined,
+    organizationId: '', createdAt: i.createdAt,
+  };
+}
 
 export interface ProductData {
   id: string;
@@ -75,7 +83,7 @@ export function useFinanceStats() {
   return useQuery<FinanceStatsResponse>({
     queryKey: ['finance', 'stats'],
     queryFn: async () => {
-      const res = await api.get('/finance/dashboard');
+      const res = await api.get('/analytics/finance');
       return res.data;
     },
     staleTime: 5000, // Refresh every 5 seconds or keep fresh
@@ -90,10 +98,8 @@ export function useInvoices(page: number, limit = 10) {
   return useQuery<PaginatedInvoicesResponse>({
     queryKey: ['invoices', page, limit],
     queryFn: async () => {
-      const res = await api.get('/finance/invoices', {
-        params: { page, limit }
-      });
-      return res.data;
+      const res = await api.get('/invoices', { params: { page, limit } });
+      return { data: res.data.items.map(mapInvoice), meta: res.data.meta };
     },
     staleTime: 5000,
   });
@@ -104,8 +110,7 @@ export function useProducts() {
   return useQuery<ProductData[]>({
     queryKey: ['products'],
     queryFn: async () => {
-      const res = await api.get('/finance/products');
-      return res.data;
+      return listAll<ProductData>('/products');
     },
     staleTime: 10000,
   });
@@ -116,7 +121,7 @@ export function useCreateInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CreateInvoicePayload) => {
-      const res = await api.post('/finance/invoices', payload);
+      const res = await api.post('/invoices', payload);
       return res.data;
     },
     onSuccess: () => {
@@ -133,14 +138,11 @@ export function usePayInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await api.patch(`/finance/invoices/${id}/pay`);
-      return res.data;
+      await api.post(`/invoices/${id}/pay`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['finance'] });
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      // Invalidate workflow logs so that the "Automation Activity Logs" timeline refreshes with the execution log!
-      queryClient.invalidateQueries({ queryKey: ['workflows'] });
     }
   });
 }

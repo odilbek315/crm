@@ -1,43 +1,5 @@
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { api } from '../../lib/api';
-
-export interface ProcessMiningResponse {
-  customerToDealDays: string;
-  dealToInvoiceDays: string;
-  totalCycleDays: string;
-  bottlenecksDetected: number;
-}
-
-export interface ChatMessage {
-  role: 'user' | 'model';
-  text: string;
-}
-
-export interface CopilotResponse {
-  reply: string;
-}
-
-// Hook to fetch live process mining metrics from the backend audit logs
-export function useProcessMining() {
-  return useQuery<ProcessMiningResponse>({
-    queryKey: ['analytics', 'process-mining'],
-    queryFn: async () => {
-      const res = await api.get('/analytics/process-mining');
-      return res.data;
-    },
-    staleTime: 10000, // Keep fresh for 10 seconds
-  });
-}
-
-// Mutation to execute multi-turn, context-aware chat with the virtual executive copilot
-export function useCopilotChat() {
-  return useMutation<CopilotResponse, Error, { query: string; history?: ChatMessage[] }>({
-    mutationFn: async (payload) => {
-      const res = await api.post('/ai/copilot', payload);
-      return res.data;
-    }
-  });
-}
+import { useQuery } from '@tanstack/react-query';
+import { api, listAll } from '../../lib/api';
 
 export interface DashboardSummaryResponse {
   totalCustomers: number;
@@ -53,14 +15,37 @@ export interface DashboardSummaryResponse {
   pendingTasks: any[];
 }
 
+/** Ruxsat yo'q bo'limlar (403) bo'sh qoladi: dashboard foydalanuvchining huquqiga qarab to'ldiriladi. */
+async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
+  try { return await p; } catch { return fallback; }
+}
+
 export function useDashboardSummary() {
   return useQuery<DashboardSummaryResponse>({
     queryKey: ['analytics', 'dashboard-summary'],
     queryFn: async () => {
-      const res = await api.get('/analytics/dashboard-summary');
-      return res.data;
+      const [sum, approvals, tasks, customers, audit] = await Promise.all([
+        api.get('/analytics/dashboard-summary').then((r) => r.data),
+        safe(listAll<any>('/approvals', { status: 'Pending', limit: 5 }), []),
+        safe(listAll<any>('/tasks', { limit: 20 }), []),
+        safe(listAll<any>('/customers', { limit: 50 }), []),
+        safe(api.get('/audit-logs', { params: { limit: 10 } }).then((r) => r.data as any[]), []),
+      ]);
+      const leads = sum.leads ?? {};
+      return {
+        totalCustomers: sum.customers?.count ?? 0,
+        totalDeals: sum.deals?.open ?? 0,
+        newLeadsCount: leads.New ?? 0,
+        inProgressLeadsCount: (leads.Contacted ?? 0) + (leads.Qualified ?? 0),
+        todayTasksCount: (sum.tasks?.TODO ?? 0) + (sum.tasks?.IN_PROGRESS ?? 0),
+        monthlyRevenue: sum.invoices?.paid ?? 0,
+        topEmployees: [],
+        topCustomers: [...customers].sort((a, b) => Number(b.value) - Number(a.value)).slice(0, 5),
+        activityFeed: audit.map((a) => ({ id: String(a.id), action: a.action, entityType: a.entityType, timestamp: a.at })),
+        approvalQueue: approvals.map((a) => ({ ...a, requester: { name: a.requesterName ?? '', email: a.requesterEmail ?? '', role: '' } })),
+        pendingTasks: tasks.filter((t) => t.status !== 'DONE').slice(0, 5),
+      };
     },
-    refetchInterval: 30000 // Refetch every 30 seconds
+    refetchInterval: 30000,
   });
 }
-

@@ -1,73 +1,96 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { api } from '../../../lib/api';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '../../api';
+
+export interface OrgMembership {
+  id: string;
+  name: string;
+  role: string;
+  mfaRequired: boolean;
+}
 
 export interface AuthUser {
   id: string;
   email: string;
   name: string;
+  mfaEnabled: boolean;
+  /** Joriy korxonadagi rol kaliti (owner/admin/...) yoki maxsus rol nomi */
   role: string;
 }
 
 interface AuthContextType {
   user: AuthUser | null;
+  organizations: OrgMembership[];
+  activeOrgId: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** MFA yoqilgan bo'lsa `code` kerak; kod yetishmasa xato `mfa_required` kodi bilan qaytadi */
+  login: (email: string, password: string, code?: string) => Promise<void>;
+  /** Ro'yxatdan o'tish: server har doim bir xil javob beradi; emailni tasdiqlash kerak */
   register: (name: string, email: string, password: string, organizationName: string) => Promise<void>;
-  logout: () => void;
-  token: string | null;
+  logout: () => Promise<void>;
+  switchOrg: (orgId: string) => Promise<void>;
+  refreshMe: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [organizations, setOrganizations] = useState<OrgMembership[]>([]);
+  const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    const storedToken = localStorage.getItem('token');
-    if (storedToken) {
-      try {
-        const payload = JSON.parse(atob(storedToken.split('.')[1]));
-        setToken(storedToken);
-        setUser({
-          id: payload.userId,
-          email: payload.email || 'user',
-          name: payload.name || 'User',
-          role: payload.role
-        });
-      } catch (e) {
-        localStorage.removeItem('token');
-      }
-    }
-    setIsLoading(false);
-  }, []);
+  const clear = useCallback(() => {
+    setUser(null);
+    setOrganizations([]);
+    setActiveOrgId(null);
+    queryClient.clear();
+  }, [queryClient]);
 
-  const login = async (email: string, password: string) => {
-    const res = await api.post('/auth/login', { email, password });
-    const { token, user } = res.data;
-    localStorage.setItem('token', token);
-    setToken(token);
-    setUser(user);
+  const refreshMe = useCallback(async () => {
+    try {
+      const { data } = await api.get('/auth/me');
+      const orgs: OrgMembership[] = data.organizations;
+      setOrganizations(orgs);
+      setActiveOrgId(data.activeOrgId);
+      const role = orgs.find((o) => o.id === data.activeOrgId)?.role ?? '';
+      setUser({ id: data.user.id, email: data.user.email, name: data.user.name, mfaEnabled: data.user.mfaEnabled, role });
+    } catch {
+      clear();
+    }
+  }, [clear]);
+
+  useEffect(() => {
+    refreshMe().finally(() => setIsLoading(false));
+    const onExpired = () => clear();
+    window.addEventListener('auth:expired', onExpired);
+    return () => window.removeEventListener('auth:expired', onExpired);
+  }, [refreshMe, clear]);
+
+  const login = async (email: string, password: string, code?: string) => {
+    await api.post('/auth/login', { email, password, code: code || null });
+    await refreshMe();
   };
 
   const register = async (name: string, email: string, password: string, organizationName: string) => {
-    const res = await api.post('/auth/register', { name, email, password, organizationName });
-    const { token, user } = res.data;
-    localStorage.setItem('token', token);
-    setToken(token);
-    setUser(user);
+    await api.post('/auth/register', { name, email, password, organizationName });
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    try { await api.post('/auth/logout'); } finally { clear(); }
+  };
+
+  /** Korxona almashtirish: server a'zolikni tekshiradi; keshdagi barcha ma'lumot tozalanadi (boshqa korxona ma'lumoti aralashmasligi uchun). */
+  const switchOrg = async (orgId: string) => {
+    await api.post('/auth/switch-org', { orgId });
+    queryClient.clear();
+    await refreshMe();
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, login, register, logout, token }}>
+    <AuthContext.Provider value={{ user, organizations, activeOrgId, isAuthenticated: !!user, isLoading, login, register, logout, switchOrg, refreshMe }}>
       {children}
     </AuthContext.Provider>
   );
@@ -75,8 +98,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (context === undefined) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };

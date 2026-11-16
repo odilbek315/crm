@@ -33,12 +33,6 @@ export function SalesPage() {
   // Update stage mutation
   const updateStageMutation = useUpdateDealStage();
 
-  // Local state to store latest AI forecast after update
-  const [latestAiForecast, setLatestAiForecast] = useState<{
-    winProbability: number;
-    recommendations: string[];
-    dealId: string;
-  } | null>(null);
 
   const selectedDeal = deals.find(d => d.id === selectedDealId);
 
@@ -73,14 +67,7 @@ export function SalesPage() {
       stage: dropTarget.stage,
       notes: transitionNotes
     }, {
-      onSuccess: (data) => {
-        // Store latest forecast result in local state
-        setLatestAiForecast({
-          winProbability: data.aiForecast.winProbability,
-          recommendations: data.aiForecast.recommendations,
-          dealId: dropTarget.id
-        });
-        
+      onSuccess: () => {
         // Auto open the copilot sidebar to showcase insights
         setSelectedDealId(dropTarget.id);
         setIsCopilotOpen(true);
@@ -105,7 +92,7 @@ export function SalesPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Sales Pipeline</h1>
-          <p className="text-white/60 mt-1 text-sm">Track deals, opportunities, and AI-powered revenue forecasting.</p>
+          <p className="text-white/60 mt-1 text-sm">Bitimlar va imkoniyatlarni kuzating.</p>
         </div>
       </div>
 
@@ -160,7 +147,6 @@ export function SalesPage() {
                   {/* Cards Lane */}
                   <div className="flex flex-col gap-3 overflow-y-auto custom-scrollbar flex-1 pr-1 min-h-[400px]">
                     {stageDeals.map(deal => {
-                      const hasForecast = latestAiForecast && latestAiForecast.dealId === deal.id;
                       return (
                         <div 
                           key={deal.id} 
@@ -178,19 +164,6 @@ export function SalesPage() {
                             {deal.customer?.name || 'Noma\'lum mijoz'}
                           </p>
                           
-                          {/* AI Mini Badge */}
-                          {hasForecast ? (
-                            <div className="inline-flex items-center gap-1 text-[10px] bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full mb-3">
-                              <Sparkles className="size-2.5" />
-                              {latestAiForecast.winProbability}% Win Prob
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1 text-[10px] bg-white/5 border border-white/10 text-white/40 px-2 py-0.5 rounded-full mb-3">
-                              <BrainCircuit className="size-2.5" />
-                              AI Analyze Ready
-                            </div>
-                          )}
-
                           <div className="flex items-center justify-between mt-2 pt-3 border-t border-white/5">
                             <div className="font-mono text-sm font-medium text-emerald-400/90">
                               ${deal.value.toLocaleString()}
@@ -288,48 +261,6 @@ export function SalesPage() {
                     <span className="text-sm font-medium text-white block truncate">{selectedDeal.stage}</span>
                   </div>
                 </div>
-              </div>
-
-              {/* Gemini Forecasting Section */}
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="size-4 text-indigo-400" />
-                  <h4 className="text-sm font-semibold text-white">AI Sales Forecast</h4>
-                </div>
-                
-                <Card className="glass-card border-indigo-500/20 bg-indigo-500/5 p-4 rounded-xl space-y-4">
-                  {/* Win Probability gauge */}
-                  <div>
-                    <div className="flex justify-between items-center mb-1.5">
-                      <span className="text-xs text-white/70">Muvaffaqiyat ehtimoli (Win Prob)</span>
-                      <span className="text-sm font-mono font-bold text-indigo-300">
-                        {latestAiForecast && latestAiForecast.dealId === selectedDeal.id ? latestAiForecast.winProbability : 50}%
-                      </span>
-                    </div>
-                    <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden border border-white/5">
-                      <div 
-                        className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-1000" 
-                        style={{ width: `${latestAiForecast && latestAiForecast.dealId === selectedDeal.id ? latestAiForecast.winProbability : 50}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Recommendations */}
-                  <div className="space-y-2">
-                    <span className="text-xs text-white/50 block font-medium">Tavsiyalar (Action Items):</span>
-                    <ul className="space-y-2 text-xs text-white/80">
-                      {(latestAiForecast && latestAiForecast.dealId === selectedDeal.id ? latestAiForecast.recommendations : [
-                        "Mijozning ehtiyojlarini chuqurroq o'rganing va ularga moslashtirilgan yechim taklif qiling.",
-                        "Keyingi uchrashuv sanasini aniqlashtiring va muzokaralarni rasmiylashtiring."
-                      ]).map((rec, i) => (
-                        <li key={i} className="flex gap-2 p-2 rounded-lg bg-black/30 border border-white/5">
-                          <span className="text-indigo-400 font-bold font-mono">0{i+1}.</span>
-                          <span>{rec}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </Card>
               </div>
 
               {/* Transition History Section */}

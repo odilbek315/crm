@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, listAll, pick } from '../../lib/api';
 
 export interface LeadData {
   id?: string;
@@ -17,8 +17,7 @@ export function useLeads() {
   return useQuery<LeadData[]>({
     queryKey: ['leads'],
     queryFn: async () => {
-      const res = await api.get('/leads');
-      return res.data;
+      return listAll('/leads');
     }
   });
 }
@@ -38,7 +37,7 @@ export function useCreateLead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: LeadData) => {
-      const res = await api.post('/leads', data);
+      const res = await api.post('/leads', pick(data as any, ['name','email','company','source','status','score']));
       return res.data;
     },
     onSuccess: () => {
@@ -51,7 +50,7 @@ export function useUpdateLead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<LeadData> }) => {
-      const res = await api.patch(`/leads/${id}`, data);
+      const res = await api.patch(`/leads/${id}`, pick(data as any, ['name','email','company','source','status','score']));
       return res.data;
     },
     onSuccess: (_, variables) => {

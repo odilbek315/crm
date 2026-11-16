@@ -1,49 +1,34 @@
 # B2B CRM
 
-A premium, modern Customer Relationship Management (CRM) platform designed to streamline business operations, automate workflows, and provide real-time analytical insights.
+SaaS CRM: ko'p korxonali (multi-tenant), xavfsiz chat (reja), ERP va boshqa dasturlar bilan REST API orqali integratsiya (reja).
 
-## Features
+- **Backend:** ASP.NET Core (.NET 10), PostgreSQL 16 (Row-Level Security), Redis — `backend/`
+- **Frontend:** React 19, Vite, Tailwind 4, TanStack Query — `src/`
+- Arxitektura: `docs/ARCHITECTURE.md`, reja: `docs/PLAN.md`, ochiq savollar: `docs/QUESTIONS.md`
 
-- **Dashboard Layout:** Rich statistics, activity overview, and system status metrics.
-- **Customer & Lead Management:** Comprehensive database of customers, deals pipeline, and action-oriented detail pages.
-- **AI-Powered Insights:** Interactive Decision Engine, Executive Copilot, and process mining tools.
-- **Workflow & Automation:** Visual ecosystem builder and process workflow automation system.
-- **Security & Observability:** Real-time system monitoring, audit logs, and security center.
+## Lokal ishga tushirish
 
-## Getting Started
+Talab: Docker, .NET 10 SDK (yoki `~/.local/bench-tools/dotnet`), Node 20+.
 
-### Prerequisites
+```bash
+# 1) Backend (PostgreSQL, Redis, Mailpit konteynerlari + migratsiya + API: http://127.0.0.1:5000)
+backend/scripts/dev.sh
 
-- [Node.js](https://nodejs.org/) (v18 or higher recommended)
-- [Prisma](https://www.prisma.io/) database setup
+# 2) Frontend (http://localhost:5173, /api ni backendga proksi qiladi)
+npm install
+npm run dev
+```
 
-### Installation
+Brauzerda **http://localhost:5173** (aynan `localhost`) oching: cookie'lar `Secure`/`__Host-` bo'lgani uchun.
+Yuborilgan xatlar (tasdiqlash, parol tiklash, taklif) Mailpit'da: http://localhost:8025
 
-1. Clone the repository and navigate to the project directory:
-   ```bash
-   git clone https://github.com/odilbek315/crm.git
-   cd crm
-   ```
+## Tekshiruvlar
 
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
+```bash
+backend/scripts/ci.sh      # build (ogohlantirishlar xato), format, barcha testlar (haqiqiy PostgreSQL bilan), zaif paketlar
+npx tsc --noEmit           # frontend turlari
+```
 
-3. Set up your environment variables:
-   Copy the example environment file:
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Initialize the Prisma database:
-   ```bash
-   npx prisma db push
-   ```
-
-5. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-The application will be running locally at `http://localhost:3000`.
+## Xavfsizlik asoslari
+Tokenlar HttpOnly cookie'larda (JavaScript ko'rmaydi), CSRF (double-submit + Origin allowlist), aylanuvchi refresh token va qayta ishlatishni aniqlash,
+Argon2id, TOTP, bazadagi RLS (tenant izolyatsiyasi), markaziy ko'lam filtri (own/team/org), hash zanjirli o'zgarmas audit.

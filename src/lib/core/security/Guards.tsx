@@ -23,7 +23,7 @@ export function ProtectedRoute() {
 export function PermissionGuard({ requiredRole, children }: { requiredRole: string; children: React.ReactNode }) {
   const { user } = useAuth();
   
-  if (!user || (user.role !== 'Administrator' && user.role !== requiredRole)) {
+  if (!user || (user.role !== 'owner' && user.role !== 'admin' && user.role !== requiredRole)) {
     return null; // Don't render content if unauthorized
   }
 

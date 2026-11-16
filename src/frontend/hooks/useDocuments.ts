@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, listAll, pick } from '../../lib/api';
 
 export interface DocumentData {
   id?: string;
@@ -15,8 +15,7 @@ export function useDocuments() {
   return useQuery<DocumentData[]>({
     queryKey: ['documents'],
     queryFn: async () => {
-      const res = await api.get('/documents');
-      return res.data;
+      return listAll('/documents');
     }
   });
 }
@@ -25,7 +24,7 @@ export function useCreateDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: DocumentData) => {
-      const res = await api.post('/documents', data);
+      const res = await api.post('/documents', pick(data as any, ['title','type','size','url','status']));
       return res.data;
     },
     onSuccess: () => {

@@ -1,0 +1,387 @@
+using Crm.Infrastructure;
+using Crm.SharedKernel;
+using Npgsql;
+
+namespace Crm.Modules.Identity;
+
+public sealed record UserRow(Guid Id, string Email, string Name, string PasswordHash, string Status, DateTimeOffset? LockedUntil,
+    bool EmailVerified, bool TotpEnabled);
+public sealed record MembershipRow(Guid OrgId, string OrgName, string Role, bool MfaRequired);
+public sealed record SessionRow(Guid Id, Guid UserId, Guid FamilyId, Guid? OrgId);
+public sealed record SessionInfo(Guid Id, string? Ip, string? UserAgent, DateTimeOffset LastActive, DateTimeOffset ExpiresAt);
+public sealed record InviteRow(Guid Id, Guid OrgId, string Email, Guid RoleId, Guid? TeamId);
+public enum RotateStatus { Ok, Invalid, Reuse }
+public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, AlreadyMember }
+
+public sealed class IdentityStore(NpgsqlDataSource ds)
+{
+    private static NpgsqlCommand Cmd(string sql, NpgsqlConnection c, NpgsqlTransaction? t = null) => new(sql, c, t);
+    private const string UserCols = "id,email,name,password_hash,status,locked_until,email_verified_at is not null,totp_enabled";
+
+    // ---------- foydalanuvchi ----------
+    public async Task<UserRow?> FindUserByEmail(string email, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd($"select {UserCols} from users where email=@e", c);
+        cmd.Parameters.AddWithValue("e", email);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? ReadUser(r) : null;
+    }
+
+    public async Task<UserRow?> GetUser(Guid id, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd($"select {UserCols} from users where id=@i", c);
+        cmd.Parameters.AddWithValue("i", id);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? ReadUser(r) : null;
+    }
+
+    private static UserRow ReadUser(NpgsqlDataReader r) =>
+        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
+            r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetBoolean(6), r.GetBoolean(7));
+
+    /// <summary>Korxona + foydalanuvchi + Owner a'zoligi bitta tranzaksiyada. Email band bo'lsa null.</summary>
+    public async Task<(Guid UserId, Guid OrgId)?> Register(string email, string name, string hash, string orgName, CancellationToken ct)
+    {
+        var orgId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, userId), ct);
+        await using var _ = conn; await using var __ = tx;
+        try
+        {
+            await using (var o = Cmd("insert into organizations(id,name) values (@i,@n)", conn, tx))
+            { o.Parameters.AddWithValue("i", orgId); o.Parameters.AddWithValue("n", orgName); await o.ExecuteNonQueryAsync(ct); }
+            await using (var u = Cmd("insert into users(id,email,name,password_hash) values (@i,@e,@n,@h)", conn, tx))
+            {
+                u.Parameters.AddWithValue("i", userId); u.Parameters.AddWithValue("e", email);
+                u.Parameters.AddWithValue("n", name); u.Parameters.AddWithValue("h", hash);
+                await u.ExecuteNonQueryAsync(ct);
+            }
+            await using (var m = Cmd("insert into memberships(org_id,user_id,role_id,is_owner) values (@o,@u,'00000000-0000-0000-0000-0000000000a1',true)", conn, tx))
+            { m.Parameters.AddWithValue("o", orgId); m.Parameters.AddWithValue("u", userId); await m.ExecuteNonQueryAsync(ct); }
+            await AuditLog.Append(conn, tx, "org.created", "organization", orgId.ToString(), new { name = orgName }, null, ct);
+            await tx.CommitAsync(ct);
+            return (userId, orgId);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return null; }
+    }
+
+    public async Task RecordFailure(Guid userId, int max, int lockMinutes, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("""
+            update users set failed_logins = failed_logins + 1,
+              locked_until = case when failed_logins + 1 >= @m then now() + make_interval(mins => @l) else locked_until end
+            where id=@i
+            """, c);
+        cmd.Parameters.AddWithValue("m", max); cmd.Parameters.AddWithValue("l", lockMinutes); cmd.Parameters.AddWithValue("i", userId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task ResetFailures(Guid userId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update users set failed_logins=0, locked_until=null where id=@i and (failed_logins<>0 or locked_until is not null)", c);
+        cmd.Parameters.AddWithValue("i", userId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task SetPassword(Guid userId, string hash, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update users set password_hash=@h, failed_logins=0, locked_until=null where id=@i", c);
+        cmd.Parameters.AddWithValue("h", hash); cmd.Parameters.AddWithValue("i", userId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    // ---------- email tokenlari ----------
+    /// <summary>Token yaratadi; 60 soniya ichida ikkinchisi yaratilmaydi (pochta bombasi himoyasi). Yaratilmasa false.</summary>
+    public async Task<bool> CreateEmailToken(Guid userId, string purpose, byte[] hash, int minutes, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("""
+            insert into email_tokens(user_id,purpose,token_hash,expires_at)
+            select @u,@p,@h, now() + make_interval(mins => @m)
+            where not exists (select 1 from email_tokens where user_id=@u and purpose=@p and created_at > now() - interval '60 seconds')
+            """, c);
+        cmd.Parameters.AddWithValue("u", userId); cmd.Parameters.AddWithValue("p", purpose);
+        cmd.Parameters.AddWithValue("h", hash); cmd.Parameters.AddWithValue("m", minutes);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    /// <summary>Tokenni bir martalik sarflaydi. Egasining id'sini qaytaradi.</summary>
+    public async Task<Guid?> ConsumeEmailToken(byte[] hash, string purpose, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update email_tokens set used_at=now() where token_hash=@h and purpose=@p and used_at is null and expires_at>now() returning user_id", c);
+        cmd.Parameters.AddWithValue("h", hash); cmd.Parameters.AddWithValue("p", purpose);
+        return (Guid?)await cmd.ExecuteScalarAsync(ct);
+    }
+
+    public async Task MarkEmailVerified(Guid userId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update users set email_verified_at=coalesce(email_verified_at, now()) where id=@i", c);
+        cmd.Parameters.AddWithValue("i", userId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    // ---------- a'zolik ----------
+    public async Task<List<MembershipRow>> Memberships(Guid userId, CancellationToken ct)
+    {
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(null, userId), ct);
+        await using var _ = conn; await using var __ = tx;
+        await using var cmd = Cmd("""
+            select m.org_id, o.name, coalesce(r.key, r.name), coalesce((o.settings->>'mfa_required')::boolean,false)
+            from memberships m join organizations o on o.id=m.org_id join roles r on r.id=m.role_id
+            where m.user_id=@u and m.status='active' and o.deleted_at is null order by m.created_at
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("u", userId);
+        var list = new List<MembershipRow>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add(new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3)));
+        return list;
+    }
+
+    // ---------- sessiyalar ----------
+    public async Task<Guid> CreateSession(Guid userId, Guid familyId, Guid? orgId, byte[] refreshHash, int days, string? ip, string? ua, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("""
+            insert into sessions(user_id,family_id,org_id,refresh_hash,expires_at,ip,user_agent)
+            values (@u,@f,@o,@h, now() + make_interval(days => @d), @ip::inet, @ua) returning id
+            """, c);
+        cmd.Parameters.AddWithValue("u", userId); cmd.Parameters.AddWithValue("f", familyId);
+        cmd.Parameters.AddWithValue("o", (object?)orgId ?? DBNull.Value); cmd.Parameters.AddWithValue("h", refreshHash);
+        cmd.Parameters.AddWithValue("d", days);
+        cmd.Parameters.AddWithValue("ip", (object?)ip ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("ua", (object?)(ua is { Length: > 300 } ? ua[..300] : ua) ?? DBNull.Value);
+        return (Guid)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Refresh tokenni bir martalik ishlatish. Allaqachon ishlatilgan token qayta kelsa, butun oila bekor qilinadi.</summary>
+    public async Task<(RotateStatus Status, SessionRow? Old)> ConsumeRefresh(byte[] hash, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using (var upd = Cmd("""
+            update sessions set revoked_at=now() where refresh_hash=@h and revoked_at is null and expires_at>now()
+            returning id,user_id,family_id,org_id
+            """, c))
+        {
+            upd.Parameters.AddWithValue("h", hash);
+            await using var r = await upd.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct))
+                return (RotateStatus.Ok, new SessionRow(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.IsDBNull(3) ? null : r.GetGuid(3)));
+        }
+        await using var sel = Cmd("select family_id, revoked_at is not null from sessions where refresh_hash=@h", c);
+        sel.Parameters.AddWithValue("h", hash);
+        Guid? family = null; var revoked = false;
+        await using (var r = await sel.ExecuteReaderAsync(ct))
+            if (await r.ReadAsync(ct)) { family = r.GetGuid(0); revoked = r.GetBoolean(1); }
+        if (family is null || !revoked) return (RotateStatus.Invalid, null);
+        await RevokeFamily(family.Value, ct);
+        return (RotateStatus.Reuse, null);
+    }
+
+    public async Task RevokeFamily(Guid family, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update sessions set revoked_at=now() where family_id=@f and revoked_at is null", c);
+        cmd.Parameters.AddWithValue("f", family);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task RevokeByHash(byte[] hash, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update sessions set revoked_at=now() where family_id=(select family_id from sessions where refresh_hash=@h) and revoked_at is null", c);
+        cmd.Parameters.AddWithValue("h", hash);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task RevokeAllForUser(Guid userId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update sessions set revoked_at=now() where user_id=@u and revoked_at is null", c);
+        cmd.Parameters.AddWithValue("u", userId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Faqat o'zining sessiyasini bekor qila oladi.</summary>
+    public async Task<bool> RevokeSessionOfUser(Guid sessionId, Guid userId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("""
+            update sessions set revoked_at=now()
+            where family_id=(select family_id from sessions where id=@i and user_id=@u) and revoked_at is null
+            """, c);
+        cmd.Parameters.AddWithValue("i", sessionId); cmd.Parameters.AddWithValue("u", userId);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    public async Task<List<SessionInfo>> ActiveSessions(Guid userId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("select id, host(ip), user_agent, created_at, expires_at from sessions where user_id=@u and revoked_at is null and expires_at>now() order by created_at desc", c);
+        cmd.Parameters.AddWithValue("u", userId);
+        var l = new List<SessionInfo>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            l.Add(new(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
+                r.GetFieldValue<DateTimeOffset>(3), r.GetFieldValue<DateTimeOffset>(4)));
+        return l;
+    }
+
+    public async Task<bool> SessionActive(Guid sessionId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("select exists(select 1 from sessions s join users u on u.id=s.user_id where s.id=@i and s.revoked_at is null and s.expires_at>now() and u.status='active')", c);
+        cmd.Parameters.AddWithValue("i", sessionId);
+        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task SetSessionOrg(Guid sessionId, Guid orgId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update sessions set org_id=@o where id=@i", c);
+        cmd.Parameters.AddWithValue("o", orgId); cmd.Parameters.AddWithValue("i", sessionId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    // ---------- MFA ----------
+    public async Task<(byte[]? SecretEnc, bool Enabled)> GetTotp(Guid userId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("select totp_secret_enc, totp_enabled from users where id=@i", c);
+        cmd.Parameters.AddWithValue("i", userId);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.IsDBNull(0) ? null : (byte[])r[0], r.GetBoolean(1));
+    }
+
+    public async Task SetTotpSecret(Guid userId, byte[] enc, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update users set totp_secret_enc=@s, totp_enabled=false, totp_last_step=0 where id=@i and totp_enabled=false", c);
+        cmd.Parameters.AddWithValue("s", enc); cmd.Parameters.AddWithValue("i", userId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Bir qadam faqat bir marta qabul qilinadi (replay himoyasi). true = qabul qilindi.</summary>
+    public async Task<bool> UseTotpStep(Guid userId, long step, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update users set totp_last_step=@s where id=@i and totp_last_step<@s", c);
+        cmd.Parameters.AddWithValue("s", step); cmd.Parameters.AddWithValue("i", userId);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task EnableTotp(Guid userId, IEnumerable<byte[]> recoveryHashes, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        await using (var u = Cmd("update users set totp_enabled=true where id=@i", c, tx))
+        { u.Parameters.AddWithValue("i", userId); await u.ExecuteNonQueryAsync(ct); }
+        await using (var d = Cmd("delete from recovery_codes where user_id=@i", c, tx))
+        { d.Parameters.AddWithValue("i", userId); await d.ExecuteNonQueryAsync(ct); }
+        foreach (var h in recoveryHashes)
+        {
+            await using var ins = Cmd("insert into recovery_codes(user_id,code_hash) values (@u,@h)", c, tx);
+            ins.Parameters.AddWithValue("u", userId); ins.Parameters.AddWithValue("h", h);
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task DisableTotp(Guid userId, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        await using (var u = Cmd("update users set totp_enabled=false, totp_secret_enc=null, totp_last_step=0 where id=@i", c, tx))
+        { u.Parameters.AddWithValue("i", userId); await u.ExecuteNonQueryAsync(ct); }
+        await using (var d = Cmd("delete from recovery_codes where user_id=@i", c, tx))
+        { d.Parameters.AddWithValue("i", userId); await d.ExecuteNonQueryAsync(ct); }
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task<bool> UseRecoveryCode(Guid userId, byte[] hash, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("update recovery_codes set used_at=now() where user_id=@u and code_hash=@h and used_at is null", c);
+        cmd.Parameters.AddWithValue("u", userId); cmd.Parameters.AddWithValue("h", hash);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    // ---------- takliflar ----------
+    public async Task CreateInvite(Guid orgId, Guid invitedBy, string email, Guid roleId, byte[] hash, int days, string? ip, CancellationToken ct)
+    {
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, invitedBy), ct);
+        await using var _ = conn; await using var __ = tx;
+        await using var cmd = Cmd("""
+            insert into invites(org_id,email,role_id,token_hash,expires_at,invited_by)
+            values (@o,@e,@r,@h, now() + make_interval(days => @d), @b)
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("o", orgId); cmd.Parameters.AddWithValue("e", email); cmd.Parameters.AddWithValue("r", roleId);
+        cmd.Parameters.AddWithValue("h", hash); cmd.Parameters.AddWithValue("d", days); cmd.Parameters.AddWithValue("b", invitedBy);
+        await cmd.ExecuteNonQueryAsync(ct);
+        await AuditLog.Append(conn, tx, "member.invited", "invite", null, new { email, roleId }, ip, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>Taklifni qabul qilish: bitta tranzaksiyada. Mavjud foydalanuvchi (email mos bo'lsa) yoki yangi foydalanuvchi.</summary>
+    public async Task<(AcceptStatus Status, Guid UserId, Guid OrgId)> AcceptInvite(
+        byte[] tokenHash, Guid? existingUserId, (string Name, string PasswordHash)? newUser, CancellationToken ct)
+    {
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(null, null), ct);
+        await using var _ = conn; await using var __ = tx;
+        await using (var s = Cmd("select set_config('app.invite_hash', @h, true)", conn, tx))
+        { s.Parameters.AddWithValue("h", Convert.ToHexString(tokenHash).ToLowerInvariant()); await s.ExecuteNonQueryAsync(ct); }
+
+        InviteRow? inv = null;
+        await using (var q = Cmd("select id,org_id,email,role_id,team_id from invites where token_hash=@h and accepted_at is null and expires_at>now()", conn, tx))
+        {
+            q.Parameters.AddWithValue("h", tokenHash);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct)) inv = new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4));
+        }
+        if (inv is null) return (AcceptStatus.InvalidInvite, Guid.Empty, Guid.Empty);
+
+        await using (var s = Cmd("select set_config('app.org_id', @o, true)", conn, tx))
+        { s.Parameters.AddWithValue("o", inv.OrgId.ToString()); await s.ExecuteNonQueryAsync(ct); }
+
+        Guid userId;
+        if (existingUserId is { } eu)
+        {
+            await using var chk = Cmd("select exists(select 1 from users where id=@i and email=@e)", conn, tx);
+            chk.Parameters.AddWithValue("i", eu); chk.Parameters.AddWithValue("e", inv.Email);
+            if (!(bool)(await chk.ExecuteScalarAsync(ct))!) return (AcceptStatus.EmailMismatch, Guid.Empty, Guid.Empty);
+            userId = eu;
+        }
+        else
+        {
+            userId = Guid.NewGuid();
+            try
+            {
+                await using var u = Cmd("insert into users(id,email,name,password_hash,email_verified_at) values (@i,@e,@n,@h,now())", conn, tx);
+                u.Parameters.AddWithValue("i", userId); u.Parameters.AddWithValue("e", inv.Email);
+                u.Parameters.AddWithValue("n", newUser!.Value.Name); u.Parameters.AddWithValue("h", newUser.Value.PasswordHash);
+                await u.ExecuteNonQueryAsync(ct);
+            }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return (AcceptStatus.UserExists, Guid.Empty, Guid.Empty); }
+        }
+        try
+        {
+            await using var m = Cmd("insert into memberships(org_id,user_id,role_id,team_id) values (@o,@u,@r,@t)", conn, tx);
+            m.Parameters.AddWithValue("o", inv.OrgId); m.Parameters.AddWithValue("u", userId); m.Parameters.AddWithValue("r", inv.RoleId); m.Parameters.AddWithValue("t", (object?)inv.TeamId ?? DBNull.Value);
+            await m.ExecuteNonQueryAsync(ct);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation) { return (AcceptStatus.AlreadyMember, Guid.Empty, Guid.Empty); }
+        await using (var us = Cmd("select set_config('app.user_id', @u, true)", conn, tx)) { us.Parameters.AddWithValue("u", userId.ToString()); await us.ExecuteNonQueryAsync(ct); }
+        await AuditLog.Append(conn, tx, "member.joined", "user", userId.ToString(), new { inviteId = inv.Id }, null, ct);
+        await using (var a = Cmd("update invites set accepted_at=now() where id=@i", conn, tx))
+        { a.Parameters.AddWithValue("i", inv.Id); await a.ExecuteNonQueryAsync(ct); }
+        await tx.CommitAsync(ct);
+        return (AcceptStatus.Ok, userId, inv.OrgId);
+    }
+}

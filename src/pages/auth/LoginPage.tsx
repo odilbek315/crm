@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
 import { useAuth } from '../../lib/core/auth/AuthContext';
-import { ArrowRight, Mail, Lock } from 'lucide-react';
+import { ArrowRight, Mail, Lock, ShieldCheck } from 'lucide-react';
+import { AuthField, AuthMessage, authButtonClass } from './AuthField';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [needCode, setNeedCode] = useState(false);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -15,11 +18,16 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
     try {
-      await login(email, password);
+      await login(email, password, needCode ? code : undefined);
       navigate('/');
-    } catch (error) {
-       console.error("Login failed");
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data?.code === 'mfa_required') { setNeedCode(true); }
+      else if (data?.code === 'email_not_verified') setError('Emailingiz tasdiqlanmagan. Pochtangizdagi havolani oching.');
+      else if (err?.response?.status === 429) setError("Juda ko'p urinish. Birozdan so'ng qayta urinib ko'ring.");
+      else setError(data?.title ?? 'Kirib bo\'lmadi');
     } finally {
       setLoading(false);
     }
@@ -30,67 +38,42 @@ export default function LoginPage() {
       <div className="mb-8 text-center sm:text-left">
         <h2 className="text-3xl font-display font-bold text-white tracking-tight glow-text">Xush kelibsiz</h2>
         <p className="mt-2 text-sm text-white/60">
-          Tizimga kirish uchun elektron pochta va parolingizni kiriting.
+          {needCode ? 'Autentifikator ilovasidagi 6 xonali kodni yoki tiklash kodingizni kiriting.' : 'Tizimga kirish uchun elektron pochta va parolingizni kiriting.'}
         </p>
       </div>
 
-      <div className="mt-8">
-        <form onSubmit={handleLogin} className="space-y-6">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-white/70 uppercase tracking-wider">Elektron Pochta</label>
-              <div className="relative">
-                <Input 
-                  type="email" 
-                  autoComplete="email" 
-                  required 
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  className="pl-10 bg-black/50 border-white/10 text-white placeholder:text-white/20 focus:border-sky-500/50 focus:ring-2 focus:ring-sky-500/10 focus:bg-black/80 transition-all duration-300"
-                  placeholder="alex@b2b-crm.uz"
-                />
-                <Mail className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+      <form onSubmit={handleLogin} className="mt-8 space-y-6">
+        {error && <AuthMessage kind="error">{error}</AuthMessage>}
+        <div className="space-y-4">
+          {!needCode ? (
+            <>
+              <AuthField label="Elektron Pochta" icon={<Mail />} type="email" autoComplete="email" required
+                value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alex@b2b-crm.uz" />
+              <div>
+                <AuthField label="Parol" icon={<Lock />} type="password" autoComplete="current-password" required
+                  value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••" />
+                <div className="mt-2 text-right">
+                  <Link to="/auth/forgot-password" className="text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors">
+                    Parolni unutdingizmi?
+                  </Link>
+                </div>
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-white/70 uppercase tracking-wider">Parol</label>
-                <Link to="/auth/forgot-password" className="text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors">
-                  Parolni unutdingizmi?
-                </Link>
-              </div>
-              <div className="relative">
-                <Input 
-                  type="password" 
-                  autoComplete="current-password" 
-                  required 
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  className="pl-10 bg-black/50 border-white/10 text-white placeholder:text-white/20 focus:border-sky-500/50 focus:ring-2 focus:ring-sky-500/10 focus:bg-black/80 transition-all duration-300"
-                  placeholder="••••••••"
-                />
-                <Lock className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
-              </div>
-            </div>
-          </div>
-
-          <Button 
-            type="submit" 
-            className="w-full bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/35 shadow-[0_0_20px_rgba(14,165,233,0.15)] flex justify-between items-center px-4 py-2.5 cursor-pointer rounded-xl transition-all duration-300 hover:scale-[1.01]"
-            disabled={loading}
-          >
-            <span className="font-semibold">{loading ? 'Tizimga kirilmoqda...' : 'Tizimga kirish'}</span>
-            <ArrowRight className="size-4" />
-          </Button>
-        </form>
-
-        <div className="mt-8 text-center text-xs text-white/50">
-           Tashkilotingiz yo'qmi?{' '}
-           <Link to="/auth/register" className="font-semibold text-white hover:text-sky-400 transition-colors">
-             Ro'yxatdan o'tishni so'rash
-           </Link>
+            </>
+          ) : (
+            <AuthField label="Ikki bosqichli kod" icon={<ShieldCheck />} inputMode="text" autoComplete="one-time-code" required autoFocus
+              value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
+          )}
         </div>
+
+        <Button type="submit" className={authButtonClass} disabled={loading}>
+          <span className="font-semibold">{loading ? 'Tekshirilmoqda...' : needCode ? 'Tasdiqlash' : 'Tizimga kirish'}</span>
+          <ArrowRight className="size-4" />
+        </Button>
+      </form>
+
+      <div className="mt-8 text-center text-xs text-white/50">
+        Hisobingiz yo'qmi?{' '}
+        <Link to="/auth/register" className="font-semibold text-white hover:text-sky-400 transition-colors">Ro'yxatdan o'tish</Link>
       </div>
     </>
   );

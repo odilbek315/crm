@@ -54,7 +54,6 @@ const navGroups = [
   {
     titleKey: 'nav.group.self',
     items: [
-      { icon: Search, labelKey: 'nav.processMining', href: '/process-mining' },
       { icon: Globe, labelKey: 'nav.digitalTwin', href: '/digital-twin' },
       { icon: HeartPulse, labelKey: 'nav.orgHealth', href: '/org-health' },
       { icon: PieChart, labelKey: 'nav.adoption', href: '/adoption' },
@@ -63,7 +62,6 @@ const navGroups = [
   {
     titleKey: 'nav.group.autonomous',
     items: [
-      { icon: Bot, labelKey: 'nav.execCopilot', href: '/copilot' },
       { icon: Lightbulb, labelKey: 'nav.decisionEngine', href: '/decisions' },
       { icon: Network, labelKey: 'nav.businessGraph', href: '/graph' },
       { icon: Heart, labelKey: 'nav.customerSuccess', href: '/success' },
@@ -106,7 +104,6 @@ const navGroups = [
       { icon: Store, labelKey: 'nav.marketplace', href: '/marketplace' },
       { icon: Code, labelKey: 'nav.developer', href: '/developer' },
       { icon: Blocks, labelKey: 'nav.builder', href: '/builder' },
-      { icon: GitBranch, labelKey: 'nav.workflows', href: '/workflows' },
       { icon: Settings, labelKey: 'nav.settings', href: '/settings' },
     ]
   },

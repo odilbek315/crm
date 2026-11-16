@@ -1,0 +1,81 @@
+using System.Text.RegularExpressions;
+using Crm.Infrastructure;
+using Crm.Modules.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Npgsql;
+using Testcontainers.PostgreSql;
+using Xunit;
+
+namespace Crm.IntegrationTests;
+
+public sealed class CapturingMail : IEmailSender
+{
+    public sealed record Msg(string To, string Subject, string Body);
+    private readonly List<Msg> _all = [];
+    public List<Msg> All { get { lock (_all) return [.. _all]; } }
+    public Task Send(string to, string subject, string textBody, CancellationToken ct = default)
+    { lock (_all) _all.Add(new(to, subject, textBody)); return Task.CompletedTask; }
+    public string Token(string to)
+    {
+        var m = All.LastOrDefault(x => string.Equals(x.To, to, StringComparison.OrdinalIgnoreCase) && x.Body.Contains("token="))
+            ?? throw new InvalidOperationException("Token bilan xat topilmadi: " + to);
+        return Regex.Match(m.Body, "token=([A-Za-z0-9_-]+)").Groups[1].Value;
+    }
+    public int Count(string to) => All.Count(x => string.Equals(x.To, to, StringComparison.OrdinalIgnoreCase));
+}
+
+public class TestingFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder b)
+    {
+        b.UseEnvironment("Testing");
+        b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
+        b.ConfigureServices(sv =>
+        {
+            sv.RemoveAll<IEmailSender>();
+            sv.AddSingleton(Mail);
+            sv.AddSingleton<IEmailSender>(Mail);
+        });
+    }
+    public CapturingMail Mail { get; } = new();
+}
+
+/// <summary>Haqiqiy PostgreSQL (Testcontainers) bilan to'liq API. Migratsiyalar migrator roli bilan, ilova crm_app roli bilan ulanadi.</summary>
+public class DbApiFactory : TestingFactory, IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16").Build();
+    private string _appCs = "";
+
+    /// <summary>Test uchun superuser orqali to'g'ridan-to'g'ri SQL (siyosatni chetlab o'tadi).</summary>
+    public async Task Sql(string sql)
+    {
+        await using var c = new NpgsqlConnection(_pg.GetConnectionString());
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c);
+        await cmd.ExecuteNonQueryAsync();
+    }
+    public virtual int RateLimit => 10000;
+
+    public async Task InitializeAsync()
+    {
+        await _pg.StartAsync();
+        var pw = "t-" + Guid.NewGuid().ToString("N");
+        var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../db/migrations"));
+        Migrator.Run(_pg.GetConnectionString(), dir, pw);
+        _appCs = new NpgsqlConnectionStringBuilder(_pg.GetConnectionString()) { Username = "crm_app", Password = pw }.ConnectionString;
+    }
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder b)
+    {
+        base.ConfigureWebHost(b);
+        b.UseSetting("ConnectionStrings:App", _appCs);
+        b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
+        b.UseSetting("Auth:RateLimitPerMinute", RateLimit.ToString());
+        b.UseSetting("Auth:SigningKey", "test-signing-key-test-signing-key-0123456789");
+    }
+
+    async Task IAsyncLifetime.DisposeAsync() => await _pg.DisposeAsync();
+}

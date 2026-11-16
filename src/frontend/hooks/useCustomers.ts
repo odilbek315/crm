@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, pick } from '../../lib/api';
 
 export interface CustomerData {
   id?: string;
@@ -29,7 +29,7 @@ export function useCustomers(page: number, limit = 10) {
       const res = await api.get(`/customers`, {
         params: { page, limit }
       });
-      return res.data;
+      return { data: res.data.items, meta: res.data.meta };
     },
     staleTime: 10000, // 10 seconds stale time
   });
@@ -40,7 +40,7 @@ export function useCreateCustomer() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: CustomerData) => {
-      const res = await api.post('/customers', data);
+      const res = await api.post('/customers', pick(data as any, ['name','email','phone','company','status','value']));
       return res.data;
     },
     onSuccess: () => {
@@ -55,7 +55,7 @@ export function useUpdateCustomer() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<CustomerData> }) => {
-      const res = await api.patch(`/customers/${id}`, data);
+      const res = await api.patch(`/customers/${id}`, pick(data as any, ['name','email','phone','company','status','value']));
       return res.data;
     },
     onSuccess: () => {

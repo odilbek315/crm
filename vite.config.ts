@@ -12,10 +12,14 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // HMR configuration for local development and agent edits.
+      port: 5173,
+      strictPort: true,
+      // API: backend/scripts/dev.sh (http://127.0.0.1:5000). Cookie'lar Secure/__Host- bo'lgani uchun localhost orqali ochiladi.
+      proxy: {
+        '/api': { target: 'http://127.0.0.1:5000', changeOrigin: false },
+      },
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
-      allowedHosts: true as const,
     },
   };
 });

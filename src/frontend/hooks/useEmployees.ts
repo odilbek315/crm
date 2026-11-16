@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, listAll, pick } from '../../lib/api';
 
 export interface EmployeeData {
   id?: string;
@@ -15,8 +15,7 @@ export function useEmployees() {
   return useQuery<EmployeeData[]>({
     queryKey: ['employees'],
     queryFn: async () => {
-      const res = await api.get('/employees');
-      return res.data;
+      return listAll('/employees');
     }
   });
 }
@@ -25,7 +24,7 @@ export function useCreateEmployee() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: EmployeeData) => {
-      const res = await api.post('/employees', data);
+      const res = await api.post('/employees', pick(data as any, ['name','email','department','role','status']));
       return res.data;
     },
     onSuccess: () => {
@@ -38,7 +37,7 @@ export function useUpdateEmployee() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<EmployeeData> }) => {
-      const res = await api.patch(`/employees/${id}`, data);
+      const res = await api.patch(`/employees/${id}`, pick(data as any, ['name','email','department','role','status']));
       return res.data;
     },
     onSuccess: () => {

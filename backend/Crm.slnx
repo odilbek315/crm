@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Crm.Api/Crm.Api.csproj" />
+    <Project Path="src/Crm.Infrastructure/Crm.Infrastructure.csproj" />
+    <Project Path="src/Crm.SharedKernel/Crm.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/Crm.Modules.Access/Crm.Modules.Access.csproj" />
+    <Project Path="src/Modules/Crm.Modules.Business/Crm.Modules.Business.csproj" />
+    <Project Path="src/Modules/Crm.Modules.Identity/Crm.Modules.Identity.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Crm.ArchitectureTests/Crm.ArchitectureTests.csproj" />
+    <Project Path="tests/Crm.IntegrationTests/Crm.IntegrationTests.csproj" />
+    <Project Path="tests/Crm.SecurityTests/Crm.SecurityTests.csproj" />
+    <Project Path="tests/Crm.UnitTests/Crm.UnitTests.csproj" />
+  </Folder>
+</Solution>

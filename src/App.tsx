@@ -24,7 +24,6 @@ const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then(res => ({ 
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then(res => ({ default: res.ReportsPage })));
 const SalesPage = lazy(() => import('./pages/SalesPage').then(res => ({ default: res.SalesPage })));
 const DealDetailPage = lazy(() => import('./pages/DealDetailPage').then(res => ({ default: res.DealDetailPage })));
-const WorkflowsPage = lazy(() => import('./pages/WorkflowsPage').then(res => ({ default: res.WorkflowsPage })));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then(res => ({ default: res.AuditLogPage })));
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then(res => ({ default: res.ApprovalsPage })));
 const ActivityPage = lazy(() => import('./pages/ActivityPage').then(res => ({ default: res.ActivityPage })));
@@ -49,11 +48,9 @@ const SecurityCenterPage = lazy(() => import('./pages/SecurityCenterPage').then(
 // Autonomous OS Pages
 const BusinessGraphPage = lazy(() => import('./pages/BusinessGraphPage').then(res => ({ default: res.BusinessGraphPage })));
 const DecisionEnginePage = lazy(() => import('./pages/DecisionEnginePage').then(res => ({ default: res.DecisionEnginePage })));
-const ExecutiveCopilotPage = lazy(() => import('./pages/ExecutiveCopilotPage').then(res => ({ default: res.ExecutiveCopilotPage })));
 const CustomerSuccessPage = lazy(() => import('./pages/CustomerSuccessPage').then(res => ({ default: res.CustomerSuccessPage })));
 
 // Self-Evolving Platform Pages
-const ProcessMiningPage = lazy(() => import('./pages/ProcessMiningPage').then(res => ({ default: res.ProcessMiningPage })));
 const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage').then(res => ({ default: res.DigitalTwinPage })));
 const OrgHealthPage = lazy(() => import('./pages/OrgHealthPage').then(res => ({ default: res.OrgHealthPage })));
 const AdoptionAnalyticsPage = lazy(() => import('./pages/AdoptionAnalyticsPage').then(res => ({ default: res.AdoptionAnalyticsPage })));
@@ -62,6 +59,9 @@ const AdoptionAnalyticsPage = lazy(() => import('./pages/AdoptionAnalyticsPage')
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
+const AcceptInvitePage = lazy(() => import('./pages/auth/AcceptInvitePage'));
 
 // Fallback loader
 const GlobalLoader = () => (
@@ -85,6 +85,9 @@ export default function App() {
                 <Route path="login" element={<LoginPage />} />
                 <Route path="register" element={<RegisterPage />} />
                 <Route path="forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="reset-password" element={<ResetPasswordPage />} />
+                <Route path="verify-email" element={<VerifyEmailPage />} />
+                <Route path="accept-invite" element={<AcceptInvitePage />} />
               </Route>
 
               {/* Protected App Routes */}
@@ -103,9 +106,7 @@ export default function App() {
                   <Route path="security" element={<SecurityCenterPage />} />
                   <Route path="graph" element={<BusinessGraphPage />} />
                   <Route path="decisions" element={<DecisionEnginePage />} />
-                  <Route path="copilot" element={<ExecutiveCopilotPage />} />
                   <Route path="success" element={<CustomerSuccessPage />} />
-                  <Route path="process-mining" element={<ProcessMiningPage />} />
                   <Route path="digital-twin" element={<DigitalTwinPage />} />
                   <Route path="org-health" element={<OrgHealthPage />} />
                   <Route path="adoption" element={<AdoptionAnalyticsPage />} />
@@ -122,7 +123,6 @@ export default function App() {
                   <Route path="documents" element={<DocumentsPage />} />
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="settings" element={<SettingsPage />} />
-                  <Route path="workflows" element={<WorkflowsPage />} />
                   <Route path="audit" element={<AuditLogPage />} />
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="activity" element={<ActivityPage />} />
