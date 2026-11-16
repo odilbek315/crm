@@ -35,6 +35,21 @@ public static class PermissionExtensions
             return await next(ctx);
         });
 
+    /// <summary>Aniq ruxsat kodi endpoint darajasida emas, handler ichida (ota yozuv turiga qarab) tekshiriladigan yo'llar uchun: faqat a'zolik va MFA siyosati majburlanadi.</summary>
+    public static RouteHandlerBuilder RequireMember(this RouteHandlerBuilder b) =>
+        b.RequireAuthorization().AddEndpointFilter(async (ctx, next) =>
+        {
+            var http = ctx.HttpContext;
+            if (!Guid.TryParse(http.User.FindFirstValue("sub"), out var uid) || !Guid.TryParse(http.User.FindFirstValue("org"), out var org))
+                return Results.Json(new { title = "Korxona tanlanmagan", status = 403 }, statusCode: 403);
+            var access = await http.RequestServices.GetRequiredService<IAccessService>().Get(org, uid, http.RequestAborted);
+            if (access is null) return Results.Json(new { title = "Ruxsat yo'q", status = 403, code = "forbidden" }, statusCode: 403);
+            if (access.MfaBlocked)
+                return Results.Json(new { title = "Bu korxona ikki bosqichli kirishni talab qiladi", status = 403, code = "mfa_enrollment_required" }, statusCode: 403);
+            http.Items[Key] = access;
+            return await next(ctx);
+        });
+
     public static EffectiveAccess Access(this HttpContext ctx) => (EffectiveAccess)ctx.Items[Key]!;
 }
 
