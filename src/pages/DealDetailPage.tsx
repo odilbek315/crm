@@ -4,6 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { api } from '../lib/api';
 import { Timeline } from '../components/Timeline';
+import { LinkedList } from '../components/LinkedList';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { usePipelines } from '../frontend/hooks/usePipelines';
 import { ChevronLeft, Target, Building2 } from 'lucide-react';
@@ -35,7 +36,7 @@ export function DealDetailPage() {
     );
   }
 
-  const tabs = ['Umumiy', 'Faoliyat va tarix'];
+  const tabs = ['Umumiy', 'Faoliyat va tarix', 'Vazifalar', 'Hujjatlar'];
 
   const pipeline = pipelines.find((p) => p.id === deal.pipelineId);
   const dealStages = pipeline?.stages ?? [];
@@ -153,6 +154,8 @@ export function DealDetailPage() {
           </div>
         )}
         {activeTab === 'Faoliyat va tarix' && <Timeline entity="deals" id={id} />}
+        {activeTab === 'Vazifalar' && <LinkedList route="tasks" filter={{ dealId: id }} empty="Bu bitimda vazifa yo'q." />}
+        {activeTab === 'Hujjatlar' && <LinkedList route="documents" filter={{ dealId: id }} empty="Bu bitimda hujjat yo'q." />}
       </div>
     </div>
   );

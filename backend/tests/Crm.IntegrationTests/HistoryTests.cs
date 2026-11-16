@@ -74,3 +74,29 @@ public class HistoryTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.True(upd.GetProperty("data").TryGetProperty("value", out _));
     }
 }
+
+public class LinkTests(DbApiFactory f) : IClassFixture<DbApiFactory>
+{
+    static async Task<Guid> Id(HttpResponseMessage r)
+    {
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+        return (await ApiClient.Json(r)).GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task Tasks_and_documents_link_to_customer_and_deal_within_org_only()
+    {
+        var (o, _, _) = await IdentityTests.Onboard(f);
+        var (o2, _, _) = await IdentityTests.Onboard(f);
+        var cid = await Id(await o.Post("/api/v1/customers", new { name = "Mijoz", email = IdentityTests.Email() }));
+        var did = await Id(await o.Post("/api/v1/deals", new { title = "Bitim", value = 10, customerId = cid }));
+        var foreign = await Id(await o2.Post("/api/v1/customers", new { name = "Begona", email = IdentityTests.Email() }));
+        var tid = await Id(await o.Post("/api/v1/tasks", new { title = "Qo'ng'iroq qilish", customerId = cid, dealId = did }));
+        await Id(await o.Post("/api/v1/documents", new { title = "Shartnoma", customerId = cid, dealId = did }));
+        var byDeal = await ApiClient.Json(await o.Get($"/api/v1/tasks?dealId={did}"));
+        Assert.Equal(tid, byDeal.GetProperty("items")[0].GetProperty("id").GetGuid());
+        Assert.Equal(1, (await ApiClient.Json(await o.Get($"/api/v1/documents?customerId={cid}"))).GetProperty("items").GetArrayLength());
+        Assert.False((await o.Post("/api/v1/tasks", new { title = "Hack", customerId = foreign })).IsSuccessStatusCode);
+        Assert.False((await o.Post("/api/v1/documents", new { title = "Hack", dealId = Guid.NewGuid() })).IsSuccessStatusCode);
+    }
+}
