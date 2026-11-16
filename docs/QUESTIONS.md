@@ -21,3 +21,34 @@ Har bandda: savol, mening hozirgi tanlovim (o'sha bilan davom etaman) va qaytari
 | 15 | Eski lokal `prisma/dev.db` (SQLite, eski demo ma'lumotlar) diskda qoldi (gitga tushmaydi). O'chiraymi? | Tegilmagan | |
 | 16 | Dev serverlar (API :5000, Vite :5173, Docker: PG/Redis/Mailpit) hozir ishlab turibdi | To'xtatmadim | `backend/scripts/dev.sh` bilan qayta ishga tushadi |
 
+
+## 2026-11-16 kechki qarorlar va yangi ochiq masalalar
+
+**Qaror qilindi:** bir nechta savdo varonkasi (tayyor), yo'qotish sababi majburiy (tayyor), AI majburiy (rejada), interfeys o'zbekcha, backendi yo'q frontend funksiyalar o'chirilmaydi — backendi yoziladi. ERP integratsiyasi ERP savdo qismi tugagach.
+
+**Qaytarilishi kerak (men noto'g'ri o'chirgan):** Workflows, AI Copilot, Process Mining sahifalari (git: `6799706^`), bitim sahifasidagi Faoliyat / Vazifalar / Hujjatlar tablari, bildirishnomalar.
+
+**Backendi nima qilishi kerakligi topilmagan sahifalar** (frontendda soxta ma'lumot; sidebardan yashirilgan, fayl va marshrut saqlangan). Har biri uchun: «nima ko'rsatsin va qaysi ma'lumotdan?» javobi kerak.
+| Sahifa | Sahifadagi tavsif | Savol |
+|---|---|---|
+| Digital Twin | kompaniya bo'limlari/jarayonlari/resurslarining dinamik modeli, simulyatsiya | Qaysi jarayonlar? Haqiqiy ma'lumot manbasi (vazifalar, bitimlar, xodimlar)? |
+| Tashkilot salomatligi | unumdorlik, mijoz muvaffaqiyati, xodimlar, samaradorlik bo'yicha ball | Ball formulasi qanday? Qaysi ko'rsatkichlar? |
+| Qabul qilish analitikasi | funksiyalardan foydalanish, tashlab ketilgan jarayonlar | Foydalanish hodisalarini yig'ish (telemetriya) kerakmi? Maxfiylik chegarasi? |
+| Qaror dvigateli | bashorat, stsenariy rejalash, tavsiyalar | AI bilan bog'liq: qaysi qarorlar? (narx, chegirma, kimga qo'ng'iroq...) |
+| Biznes grafigi | korxona aloqalari (yetkazuvchi→mahsulot→mijoz) vizualizatsiyasi | Yetkazuvchi/ERP ma'lumoti kerak — ERP bilan birga hal bo'ladi |
+| Mijoz muvaffaqiyati | mijoz sog'liq bali, saqlab qolish | Ball formulasi? (to'lovlar, faollik, shikoyatlar) |
+| War Room | rahbar uchun umumiy ko'rinish | Dashboarddan farqi nima? Qaysi ko'rsatkichlar? |
+| AI markaz | «simulyatsiya qilingan agentlar» | AI rejasi (quyida) |
+| Bilimlar (Knowledge) | ichki hujjatlar, siyosatlar, AI RAG | Hujjat tizimi + AI qidiruv (quyida) |
+| Tizim holati / DevOps (Observability) / Xavfsizlik markazi | platforma monitoringi | Bular mijoz korxonaga emas, platforma adminiga tegishli bo'lishi mumkin — `/platform` bilan birga? |
+| Marketplace | plaginlar, konnektorlar | Haqiqiy plagin tizimi kerakmi yoki faqat integratsiyalar ro'yxati? |
+| Developer SDK | API kalitlar, webhooklar | ERP integratsiya bilan birga (phase 7) |
+| App Builder | no-code sahifa/forma/virtual jadval | Juda katta qism: hozirgi mahsulotga kerakmi? |
+| BI analitika (Analytics) | ma'lumotlar ombori, maxsus dashboard | Qaysi hisobotlar birinchi navbatda kerak? |
+| Hisobotlar (Reports) | tahlil va eksport | Eksport formatlari (Excel/PDF)? |
+
+**Yangi dizayn masalalari:**
+1. **Hujjatlar va o'zgarishlar tarixi (versiyalash).** Taklif: (a) har resurs o'zgarishi `audit_log` dan tashqari maydon darajasida `record_changes` (kim, qachon, eski→yangi); (b) hujjat fayllari versiyalanadi (v1, v2…, qaytarish mumkin), fayl saqlash S3/MinIO; (c) «Faoliyat» lentasi bitim/mijoz/lid ichida (qo'ng'iroq, uchrashuv, izoh, vazifa). Savollar: versiya nechtagacha saqlansin? Hujjatga kim kira oladi (bitim ko'lami bo'yicha)? Elektron imzo kerakmi?
+2. **AI (majburiy).** Taklif ketma-ketligi: (1) bitim/lid ballari (yutish ehtimoli) — dastlab tushuntiriladigan qoidalar, keyin model; (2) bitim va mijoz bo'yicha AI xulosa va keyingi qadam tavsiyasi; (3) hujjat/bilimlar bo'yicha qidiruv (RAG); (4) chat va izohlarni xulosalash. Savollar: qaysi model/provayder (Claude API)? Mijoz ma'lumoti tashqi API'ga ketishi mumkinmi (maxfiylik, har korxona siyosati bilan o'chirish)? AI narxi tarifga qanday kiradi?
+3. **Valyuta.** Hozir interfeysda hamma joyda «$». Har korxonada valyuta (UZS/USD) sozlamasi kerak.
+4. **Bildirishnomalar** backendi (jadval + WebSocket orqali real vaqt + email).
