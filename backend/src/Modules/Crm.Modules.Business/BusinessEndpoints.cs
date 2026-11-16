@@ -20,6 +20,9 @@ public static class BusinessServiceExtensions
         s.AddSingleton<BusinessStore>();
         s.AddSingleton<PipelineStore>();
         s.AddSingleton<ActivityStore>();
+        s.AddSingleton<AiStore>();
+        s.AddSingleton<AiCache>();
+        s.AddHttpClient<IAiProvider, GeminiProvider>();
         return s;
     }
 }
@@ -62,6 +65,9 @@ public static class BusinessEndpoints
         api.MapPatch("/activities/{id:guid}", (Guid id, ActivityUpdate r, HttpContext h, ActivityStore s, CancellationToken ct) => s.Update(id, r, h, ct)).RequireMember();
         api.MapDelete("/activities/{id:guid}", (Guid id, HttpContext h, ActivityStore s, CancellationToken ct) => s.Delete(id, h, ct)).RequireMember();
         api.MapGet("/activities/{id:guid}/versions", (Guid id, HttpContext h, ActivityStore s, CancellationToken ct) => s.Versions(id, h, ct)).RequireMember();
+        api.MapGet("/ai/deals/{id:guid}/score", (Guid id, HttpContext h, AiStore s, CancellationToken ct) => s.DealScore(id, h, ct)).RequirePermission("deals.read");
+        api.MapPost("/ai/deals/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("deals", id, h, c, ct)).RequirePermission("deals.read");
+        api.MapPost("/ai/customers/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("customers", id, h, c, ct)).RequirePermission("customers.read");
         api.MapGet("/analytics/funnel", (Guid? pipelineId, int? days, HttpContext h, PipelineStore s, CancellationToken ct) => s.Funnel(pipelineId, days, h, ct)).RequirePermission("deals.read");
 
         // Barcha korxonalardagi menga berilgan vazifalar

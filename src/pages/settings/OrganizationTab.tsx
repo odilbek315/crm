@@ -36,6 +36,8 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
               checked={settings.crossOrgTasksEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ crossOrgTasksEnabled: v })} />
             <Toggle label="Jamoa ko'lami quyi jamoalarni ham qamrasin" hint="«Jamoasi» ko'lamidagi ruxsatlar a'zoning quyi jamoalariga ham tegadi."
               checked={settings.teamScopeIncludesChildren} disabled={!canSettings} onChange={(v) => patch.mutate({ teamScopeIncludesChildren: v })} />
+            <Toggle label="Sun'iy intellekt (AI) yoqilgan" hint="Bitim va mijoz xulosalari tashqi AI xizmatiga (Gemini) yuboriladi. Aloqa ma'lumotlari (email, telefon) yuborilmaydi. O'chirsangiz AI tugmalari ishlamaydi."
+              checked={settings.aiEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ aiEnabled: v })} />
           </div>
         )}
       </Section>

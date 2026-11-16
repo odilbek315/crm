@@ -27,6 +27,17 @@ public sealed class CapturingMail : IEmailSender
     public int Count(string to) => All.Count(x => string.Equals(x.To, to, StringComparison.OrdinalIgnoreCase));
 }
 
+public sealed class FakeAi : Crm.Modules.Business.IAiProvider
+{
+    public int Calls; public string? LastPrompt; public bool Fail;
+    public Task<string> GenerateJson(string system, string prompt, CancellationToken ct)
+    {
+        Interlocked.Increment(ref Calls); LastPrompt = prompt;
+        if (Fail) throw new Crm.Modules.Business.AiUnavailableException("AI xizmatiga ulanib bo'lmadi");
+        return Task.FromResult("{\"summary\":\"Sinov xulosa\",\"nextSteps\":[\"Qo'ng'iroq qiling\"],\"risks\":[]}");
+    }
+}
+
 public class TestingFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder b)
@@ -38,9 +49,12 @@ public class TestingFactory : WebApplicationFactory<Program>
             sv.RemoveAll<IEmailSender>();
             sv.AddSingleton(Mail);
             sv.AddSingleton<IEmailSender>(Mail);
+            sv.RemoveAll<Crm.Modules.Business.IAiProvider>();
+            sv.AddSingleton<Crm.Modules.Business.IAiProvider>(Ai);
         });
     }
     public CapturingMail Mail { get; } = new();
+    public FakeAi Ai { get; } = new();
 }
 
 /// <summary>Haqiqiy PostgreSQL (Testcontainers) bilan to'liq API. Migratsiyalar migrator roli bilan, ilova crm_app roli bilan ulanadi.</summary>

@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { Timeline } from '../components/Timeline';
 import { LinkedList } from '../components/LinkedList';
+import { AiPanel } from '../components/AiPanel';
 
 export function CustomerDetailPage() {
   const { id } = useParams();
@@ -22,7 +23,7 @@ export function CustomerDetailPage() {
 
   const [activeTab, setActiveTab] = useState('Umumiy');
 
-  const tabs = ['Umumiy', 'Faoliyat va tarix', 'Bitimlar', 'Vazifalar', 'Hujjatlar', 'Hisob-fakturalar'];
+  const tabs = ['Umumiy', 'Faoliyat va tarix', 'Bitimlar', 'Vazifalar', 'Hujjatlar', 'Hisob-fakturalar', 'AI'];
   const { data: deals = [] } = useQuery({
     queryKey: ['deals', 'by-customer', id], enabled: activeTab === 'Bitimlar',
     queryFn: async () => (await api.get('/deals', { params: { customerId: id, limit: 100 } })).data.items ?? [],
@@ -107,6 +108,7 @@ export function CustomerDetailPage() {
 
         {activeTab === 'Faoliyat va tarix' && <Timeline entity="customers" id={id} />}
 
+        {activeTab === 'AI' && <AiPanel kind="customers" id={customer.id} />}
         {activeTab === 'Vazifalar' && <LinkedList route="tasks" filter={{ customerId: id }} empty="Bu mijozda vazifa yo'q." />}
         {activeTab === 'Hujjatlar' && <LinkedList route="documents" filter={{ customerId: id }} empty="Bu mijozda hujjat yo'q." />}
         {activeTab === 'Hisob-fakturalar' && <LinkedList route="invoices" filter={{ customerId: id }} quickAdd={false} empty="Bu mijozda hisob-faktura yo'q."

@@ -11,7 +11,7 @@ public sealed record RoleRequest(string Name, Dictionary<string, string> Permiss
 public sealed record MemberPatch(Guid? RoleId, Guid? TeamId, bool? ClearTeam);
 public sealed record TeamRequest(string Name, string Kind, Guid? ParentId);
 public sealed record TeamPatch(string? Name, Guid? ParentId, bool? MoveToRoot);
-public sealed record SettingsPatch(bool? MfaRequired, bool? CrossOrgTasksEnabled, bool? TeamScopeIncludesChildren);
+public sealed record SettingsPatch(bool? MfaRequired, bool? CrossOrgTasksEnabled, bool? TeamScopeIncludesChildren, bool? AiEnabled = null);
 public sealed record TransferRequest(Guid UserId, string Password);
 
 public static class PermissionExtensions
@@ -252,7 +252,7 @@ public static class AccessEndpoints
         var a = h.Access();
         // MFA majburiy qilayotgan odamning o'zida MFA bo'lmasa, o'zini korxonadan qulflab qo'yadi
         if (req.MfaRequired == true && !await s.UserHasTotp(a.UserId, ct)) return Problem(409, "Avval o'zingiz ikki bosqichli kirishni yoqing", "mfa_enrollment_required");
-        await s.UpdateSettings(a.OrgId, a.UserId, req.MfaRequired, req.CrossOrgTasksEnabled, req.TeamScopeIncludesChildren, Ip(h), ct);
+        await s.UpdateSettings(a.OrgId, a.UserId, req.MfaRequired, req.CrossOrgTasksEnabled, req.TeamScopeIncludesChildren, req.AiEnabled, Ip(h), ct);
         acl.Invalidate(a.OrgId);
         return Results.NoContent();
     }
