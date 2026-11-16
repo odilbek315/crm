@@ -28,6 +28,9 @@ public static class PermissionExtensions
             var access = await http.RequestServices.GetRequiredService<IAccessService>().Get(org, uid, http.RequestAborted);
             if (access is null || !access.Can(code))
                 return Results.Json(new { title = "Ruxsat yo'q", status = 403, code = "forbidden" }, statusCode: 403);
+            // Markaziy MFA siyosati: korxona talab qilsa-yu, foydalanuvchida MFA bo'lmasa, qaysi yo'l bilan token olgan bo'lmasin, kirish yo'q
+            if (access.MfaBlocked)
+                return Results.Json(new { title = "Bu korxona ikki bosqichli kirishni talab qiladi", status = 403, code = "mfa_enrollment_required" }, statusCode: 403);
             http.Items[Key] = access;
             return await next(ctx);
         });
@@ -39,6 +42,24 @@ public static class AccessEndpoints
 {
     public static void MapAccess(this IEndpointRouteBuilder api)
     {
+        // Joriy korxonadagi o'z huquqlarim (interfeys tugmalarni ko'rsatish/yashirish uchun; haqiqiy tekshiruv serverda)
+        api.MapGet("/org/access", async (ClaimsPrincipal u, IAccessService acl, CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(u.FindFirstValue("sub"), out var uid) || !Guid.TryParse(u.FindFirstValue("org"), out var org)) return Problem(403, "Korxona tanlanmagan");
+            var a = await acl.Get(org, uid, ct);
+            if (a is null) return Problem(403, "A'zo emassiz");
+            return Results.Ok(new
+            {
+                orgId = a.OrgId,
+                mfaBlocked = a.MfaBlocked,
+                roleId = a.RoleId,
+                roleKey = a.RoleKey,
+                isOwner = a.IsOwner,
+                teamId = a.TeamId,
+                permissions = a.Permissions.ToDictionary(k => k.Key, k => AccessStore.ScopeName(k.Value))
+            });
+        }).RequireAuthorization();
+
         api.MapGet("/permissions", async (AccessStore s, CancellationToken ct) => Results.Ok(await s.Permissions(ct))).RequirePermission("members.read");
 
         api.MapGet("/roles", async (HttpContext h, AccessStore s, CancellationToken ct) =>

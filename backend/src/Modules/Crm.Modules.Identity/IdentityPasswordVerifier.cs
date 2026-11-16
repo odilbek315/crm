@@ -10,3 +10,8 @@ public sealed class IdentityPasswordVerifier(IdentityStore store, PasswordHasher
         return u is not null && hasher.Verify(password, u.PasswordHash);
     }
 }
+
+public sealed class IdentitySessionValidator(IdentityStore store) : ISessionValidator
+{
+    public Task<bool> IsActive(Guid sessionId, CancellationToken ct = default) => store.SessionActive(sessionId, ct);
+}

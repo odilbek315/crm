@@ -34,6 +34,7 @@ public static class IdentityServiceExtensions
         s.AddSingleton<TokenService>();
         s.AddSingleton<IdentityStore>();
         s.AddSingleton<IPasswordVerifier, IdentityPasswordVerifier>();
+        s.AddSingleton<ISessionValidator, IdentitySessionValidator>();
 
         s.AddRateLimiter(rl =>
         {

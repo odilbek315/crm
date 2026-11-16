@@ -15,7 +15,7 @@ public static class SystemRoles
 
 /// <summary>Foydalanuvchining shu korxonadagi amaldagi huquqlari (rol + jamoa daraxti).</summary>
 public sealed class EffectiveAccess(Guid orgId, Guid userId, Guid roleId, string? roleKey, bool isOwner, Guid? teamId,
-    IReadOnlyDictionary<string, Scope> permissions, IReadOnlyList<Guid> teamIds)
+    IReadOnlyDictionary<string, Scope> permissions, IReadOnlyList<Guid> teamIds, bool mfaBlocked = false)
 {
     public Guid OrgId { get; } = orgId;
     public Guid UserId { get; } = userId;
@@ -26,6 +26,8 @@ public sealed class EffectiveAccess(Guid orgId, Guid userId, Guid roleId, string
     public IReadOnlyDictionary<string, Scope> Permissions { get; } = permissions;
     /// <summary>O'z jamoasi (va sozlamaga qarab quyi jamoalari).</summary>
     public IReadOnlyList<Guid> TeamIds { get; } = teamIds;
+    /// <summary>Korxona ikki bosqichli kirishni talab qiladi, foydalanuvchida esa u yoqilmagan: hech qanday ruxsat berilmaydi.</summary>
+    public bool MfaBlocked { get; } = mfaBlocked;
 
     public Scope? ScopeOf(string code) => Permissions.TryGetValue(code, out var s) ? s : null;
     public bool Can(string code) => Permissions.ContainsKey(code);
@@ -45,6 +47,8 @@ public interface IAccessService
     Task<EffectiveAccess?> Get(Guid orgId, Guid userId, CancellationToken ct = default);
     /// <summary>Rol/a'zo/jamoa o'zgarganda keshni darhol tozalaydi.</summary>
     void Invalidate(Guid orgId);
+    /// <summary>Foydalanuvchining barcha korxonalardagi keshini tozalaydi (MFA yoqilganda/o'chirilganda).</summary>
+    void InvalidateUser(Guid userId);
     /// <summary>Rolni berish mumkinmi: rol shu korxonaga ko'rinadi, Owner emas, ruxsatlari berayotganning ruxsatidan oshmaydi, Adminni faqat Owner beradi.</summary>
     Task<bool> CanAssignRole(EffectiveAccess actor, Guid roleId, CancellationToken ct = default);
 }
@@ -53,4 +57,10 @@ public interface IAccessService
 public interface IPasswordVerifier
 {
     Task<bool> Verify(Guid userId, string password, CancellationToken ct = default);
+}
+
+/// <summary>Uzoq yashaydigan ulanishlar (WebSocket) sessiya hali amalda ekanini davriy tekshirish uchun. Identity moduli amalga oshiradi.</summary>
+public interface ISessionValidator
+{
+    Task<bool> IsActive(Guid sessionId, CancellationToken ct = default);
 }

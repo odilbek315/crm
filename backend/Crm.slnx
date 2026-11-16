@@ -7,6 +7,7 @@
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/Crm.Modules.Access/Crm.Modules.Access.csproj" />
     <Project Path="src/Modules/Crm.Modules.Business/Crm.Modules.Business.csproj" />
+    <Project Path="src/Modules/Crm.Modules.Chat/Crm.Modules.Chat.csproj" />
     <Project Path="src/Modules/Crm.Modules.Identity/Crm.Modules.Identity.csproj" />
   </Folder>
   <Folder Name="/tests/">

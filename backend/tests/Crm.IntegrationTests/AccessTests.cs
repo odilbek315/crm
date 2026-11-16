@@ -296,4 +296,58 @@ public class AccessTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var (sales, _, _) = await AddMember(a, SystemRoles.Sales);
         Assert.Equal(HttpStatusCode.Forbidden, (await sales.Get("/api/v1/audit-logs/verify")).StatusCode);
     }
+
+    [Fact]
+    public async Task My_access_reflects_role_and_org()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var (sales, _, _) = await AddMember(owner, SystemRoles.Sales);
+        var o = await ApiClient.Json(await owner.Get("/api/v1/org/access"));
+        Assert.True(o.GetProperty("isOwner").GetBoolean());
+        Assert.Equal("org", o.GetProperty("permissions").GetProperty("org.transfer").GetString());
+        var s = await ApiClient.Json(await sales.Get("/api/v1/org/access"));
+        Assert.False(s.GetProperty("isOwner").GetBoolean());
+        Assert.Equal("own", s.GetProperty("permissions").GetProperty("customers.read").GetString());
+        Assert.False(s.GetProperty("permissions").TryGetProperty("members.manage", out _));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await ApiClient.Create(f)).Get("/api/v1/org/access")).StatusCode);
+    }
+
+    static byte[] FromBase32(string v)
+    {
+        const string A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var bytes = new List<byte>(); int buf = 0, bits = 0;
+        foreach (var ch in v) { buf = (buf << 5) | A.IndexOf(ch); bits += 5; if (bits >= 8) { bytes.Add((byte)((buf >> (bits - 8)) & 0xff)); bits -= 8; } }
+        return [.. bytes];
+    }
+
+    [Fact]
+    public async Task Org_mfa_policy_is_enforced_centrally_for_every_session_path()
+    {
+        var (owner, ownerEmail, orgId) = await IdentityTests.Onboard(f);
+        // Owner avval o'zi MFA yoqadi, keyin korxonada majburiy qiladi
+        var setup = await ApiClient.Json(await owner.Post("/api/v1/auth/mfa/setup"));
+        var secret = FromBase32(setup.GetProperty("secret").GetString()!);
+        var step = Crm.Modules.Identity.Totp.CurrentStep(DateTimeOffset.UtcNow);
+        Assert.Equal(HttpStatusCode.OK, (await owner.Post("/api/v1/auth/mfa/enable", new { code = Crm.Modules.Identity.Totp.Code(secret, step) })).StatusCode);
+        var (member, _, _) = await AddMember(owner, SystemRoles.Sales);          // taklif qabul qilingan paytda MFA hali majburiy emas
+        Assert.Equal(HttpStatusCode.OK, (await member.Get("/api/v1/members")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.Patch("/api/v1/org/settings", new { mfaRequired = true })).StatusCode);
+        // Mavjud sessiya (token orgni biladi) — baribir to'siladi: MFA siyosati endi markaziy
+        var blocked = await member.Get("/api/v1/members");
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        Assert.Contains("mfa_enrollment_required", await blocked.Content.ReadAsStringAsync());
+        Assert.True((await ApiClient.Json(await member.Get("/api/v1/org/access"))).GetProperty("mfaBlocked").GetBoolean());
+
+        // Yangi taklif qabul qilgan foydalanuvchi: sessiya korxonaga bog'lanmaydi va kirib bo'lmaydi
+        var email = Email();
+        await owner.Post("/api/v1/orgs/current/invites", new { email, roleId = SystemRoles.Viewer });
+        var fresh = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.OK, (await fresh.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(email), name = "Yangi", password = IdentityTests.Pw })).StatusCode);
+        var me = await ApiClient.Json(await fresh.Get("/api/v1/auth/me"));
+        Assert.Equal(JsonValueKind.Null, me.GetProperty("activeOrgId").ValueKind);
+        Assert.Equal(HttpStatusCode.Forbidden, (await fresh.Get("/api/v1/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await fresh.Post("/api/v1/auth/switch-org", new { orgId })).StatusCode);
+        _ = ownerEmail;
+    }
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Crm.Modules.Access;
 using Crm.Modules.Business;
+using Crm.Modules.Chat;
 using Crm.Modules.Identity;
 using Serilog;
 using Microsoft.AspNetCore.Http.Json;
@@ -36,6 +37,7 @@ builder.Services.AddOpenApi("v1");
 builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
 builder.Services.AddAccessModule();
 builder.Services.AddBusinessModule();
+builder.Services.AddChatModule(builder.Configuration, builder.Environment);
 
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -82,6 +84,7 @@ app.Use(async (ctx, next) =>
     await next();
 });
 app.UseRequestTimeouts();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 app.UseIdentityModule();
 
 app.MapHealthChecks("/health/live");
@@ -111,6 +114,7 @@ api.MapGet("/ping", () => Results.Ok(new { pong = true }));
 api.MapIdentity();
 api.MapAccess();
 api.MapBusiness();
+api.MapChat();
 
 app.Run();
 

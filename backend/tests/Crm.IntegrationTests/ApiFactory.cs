@@ -50,6 +50,14 @@ public class DbApiFactory : TestingFactory, IAsyncLifetime
     private string _appCs = "";
 
     /// <summary>Test uchun superuser orqali to'g'ridan-to'g'ri SQL (siyosatni chetlab o'tadi).</summary>
+    public async Task<object?> Scalar(string sql)
+    {
+        await using var c = new NpgsqlConnection(_pg.GetConnectionString());
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c);
+        return await cmd.ExecuteScalarAsync();
+    }
+
     public async Task Sql(string sql)
     {
         await using var c = new NpgsqlConnection(_pg.GetConnectionString());
@@ -74,6 +82,7 @@ public class DbApiFactory : TestingFactory, IAsyncLifetime
         b.UseSetting("ConnectionStrings:App", _appCs);
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
         b.UseSetting("Auth:RateLimitPerMinute", RateLimit.ToString());
+        b.UseSetting("Chat:RevalidateSeconds", "1");
         b.UseSetting("Auth:SigningKey", "test-signing-key-test-signing-key-0123456789");
     }
 

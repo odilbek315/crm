@@ -52,7 +52,9 @@ public sealed class AccessStore(NpgsqlDataSource ds)
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) teamIds.Add(r.GetGuid(0));
         }
-        return new EffectiveAccess(org, user, roleId, key, isOwner, team, perms, teamIds);
+        var settings = await GetSettings(org, ct);
+        var blocked = settings.MfaRequired && !await UserHasTotp(user, ct);
+        return new EffectiveAccess(org, user, roleId, key, isOwner, team, perms, teamIds, blocked);
     }
 
     public async Task<OrgSettings> GetSettings(Guid org, CancellationToken ct)
@@ -252,6 +254,8 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         // O'sha korxonada ochiq sessiyalar: foydalanuvchi boshqa korxonasiga qaytadi
         await using (var s = new NpgsqlCommand("update sessions set org_id=null where user_id=@u and org_id=@o", c, t))
         { s.Parameters.AddWithValue("u", target); s.Parameters.AddWithValue("o", org); await s.ExecuteNonQueryAsync(ct); }
+        await using (var purge = new NpgsqlCommand("select chat_purge_user(@u)", c, t))
+        { purge.Parameters.AddWithValue("u", target); await purge.ExecuteNonQueryAsync(ct); }
         await AuditLog.Append(c, t, action, "user", target.ToString(), null, ip, ct);
         await t.CommitAsync(ct);
         return true;

@@ -138,7 +138,8 @@ public class RlsCoverageTests(PgFixture fx) : IClassFixture<PgFixture>
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync()) bad.Add(r.GetString(0));
         // organizations/sessions kabi global jadvallarda org_id ustuni RLS'siz bo'lishi mumkin: ularning ro'yxati aniq belgilanadi
-        var allowed = new HashSet<string> { "sessions" };
+        // chat_members: FORCE yo'q (a'zolik tekshiruvi funksiyasi rekursiyasiz ishlashi uchun); ilova roli baribir siyosatlarga bo'ysunadi va yozish huquqi faqat funksiyalar orqali
+        var allowed = new HashSet<string> { "sessions", "chat_members" };
         Assert.DoesNotContain(bad, x => !allowed.Contains(x));
     }
 

@@ -26,6 +26,11 @@ public sealed class AccessService(AccessStore store) : IAccessService
         foreach (var k in _cache.Keys.Where(k => k.Org == orgId)) _cache.TryRemove(k, out _);
     }
 
+    public void InvalidateUser(Guid userId)
+    {
+        foreach (var k in _cache.Keys.Where(k => k.User == userId)) _cache.TryRemove(k, out _);
+    }
+
     public async Task<bool> CanAssignRole(EffectiveAccess actor, Guid roleId, CancellationToken ct = default)
     {
         if (roleId == SystemRoles.Owner) return false;                          // Ownerlik faqat topshirish orqali

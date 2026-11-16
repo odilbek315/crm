@@ -1,0 +1,47 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Crm.Modules.Chat;
+
+public sealed class ChatOptions
+{
+    public string DataKey { get; set; } = "";
+    public string[] AllowedOrigins { get; set; } = [];
+    public int MaxMessageChars { get; set; } = 4000;
+    public int MaxConnectionsPerUser { get; set; } = 5;
+    public int RevalidateSeconds { get; set; } = 20;
+    public int SendsPerWindow { get; set; } = 30;
+    public int SendWindowSeconds { get; set; } = 10;
+}
+
+/// <summary>
+/// Xabarlar bazada AES-GCM bilan shifrlangan holda saqlanadi. Kalit har korxona uchun alohida (HKDF), AAD = suhbat id'si:
+/// bir suhbat shifrlangan matnini boshqasiga ko'chirib bo'lmaydi. Bu serverda saqlash shifrlashi (E2E emas): baza nusxasi o'g'irlansa ham matn o'qilmaydi.
+/// </summary>
+public sealed class ChatCrypto(ChatOptions o)
+{
+    private byte[] KeyFor(Guid orgId) =>
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, SHA256.HashData(Encoding.UTF8.GetBytes(o.DataKey)), 32, salt: orgId.ToByteArray(), info: "crm-chat-v1"u8.ToArray());
+
+    public byte[] Encrypt(Guid orgId, Guid conversationId, string text)
+    {
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var plain = Encoding.UTF8.GetBytes(text);
+        var ct = new byte[plain.Length]; var tag = new byte[16];
+        using var g = new AesGcm(KeyFor(orgId), 16);
+        g.Encrypt(nonce, plain, ct, tag, conversationId.ToByteArray());
+        return [.. nonce, .. tag, .. ct];
+    }
+
+    public string Decrypt(Guid orgId, Guid conversationId, byte[] blob)
+    {
+        try
+        {
+            var plain = new byte[blob.Length - 28];
+            using var g = new AesGcm(KeyFor(orgId), 16);
+            g.Decrypt(blob[..12], blob[28..], blob[12..28], plain, conversationId.ToByteArray());
+            return Encoding.UTF8.GetString(plain);
+        }
+        catch (CryptographicException) { return ""; } // buzilgan/begona yozuv: matn chiqarilmaydi
+    }
+}

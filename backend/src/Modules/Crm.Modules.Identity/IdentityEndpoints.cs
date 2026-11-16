@@ -294,7 +294,7 @@ public static class IdentityEndpoints
         return Results.Ok(new { secret = Totp.Base32(secret), otpauthUri = Totp.OtpAuthUri("CRM", user.Email, secret) });
     }
 
-    private static async Task<IResult> MfaEnable(CodeRequest req, ClaimsPrincipal u, IdentityStore store, DataProtector dp, CancellationToken ct)
+    private static async Task<IResult> MfaEnable(CodeRequest req, ClaimsPrincipal u, IdentityStore store, DataProtector dp, IAccessService acl, CancellationToken ct)
     {
         var uid = Claim(u, "sub")!.Value;
         var (enc, enabled) = await store.GetTotp(uid, ct);
@@ -303,11 +303,12 @@ public static class IdentityEndpoints
         if (step is null || !await store.UseTotpStep(uid, step.Value, ct)) return Problem(400, "Kod noto'g'ri");
         var codes = Enumerable.Range(0, 10).Select(_ => TokenService.Base64Url(RandomNumberGenerator.GetBytes(8)).ToUpperInvariant()).ToList();
         await store.EnableTotp(uid, codes.Select(c => TokenService.Hash(c)), ct);
+        acl.InvalidateUser(uid);
         return Results.Ok(new { recoveryCodes = codes }); // faqat bir marta ko'rsatiladi
     }
 
     private static async Task<IResult> MfaDisable(DisableMfaRequest req, ClaimsPrincipal u, IdentityStore store,
-        PasswordHasher hasher, DataProtector dp, AuthOptions o, CancellationToken ct)
+        PasswordHasher hasher, DataProtector dp, AuthOptions o, IAccessService acl, CancellationToken ct)
     {
         var user = await store.GetUser(Claim(u, "sub")!.Value, ct);
         if (user is null || !user.TotpEnabled) return Problem(409, "Ikki bosqichli kirish yoqilmagan");
@@ -318,6 +319,7 @@ public static class IdentityEndpoints
             return Problem(403, "Parol yoki kod noto'g'ri");
         }
         await store.DisableTotp(user.Id, ct);
+        acl.InvalidateUser(user.Id); // MFA majburiy korxonalarga kirish darhol to'xtaydi
         return Results.NoContent();
     }
 
@@ -341,7 +343,7 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> AcceptInvite(AcceptInviteRequest req, ClaimsPrincipal u, HttpContext ctx,
-        IdentityStore store, PasswordHasher hasher, TokenService tokens, AuthOptions o, CancellationToken ct)
+        IdentityStore store, PasswordHasher hasher, TokenService tokens, AuthOptions o, IAccessService acl, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Taklif yaroqsiz");
         Guid? existing = u.Identity?.IsAuthenticated == true ? Claim(u, "sub") : null;
@@ -360,7 +362,14 @@ public static class IdentityEndpoints
             case AcceptStatus.UserExists: return Problem(409, "Bu email bilan hisob mavjud: avval tizimga kiring", "login_required");
             case AcceptStatus.AlreadyMember: return Problem(409, "Siz allaqachon a'zosiz");
         }
-        if (existing is null) await IssueSession(ctx, store, tokens, o, userId, orgId, null, ct);
+        acl.Invalidate(orgId); // yangi a'zolik: keshdagi eski "a'zo emas" natijasi darhol bekor
+        if (existing is null)
+        {
+            // Yangi foydalanuvchida MFA yo'q: korxona MFA talab qilsa, sessiya shu korxonaga bog'lanmaydi
+            var m = (await store.Memberships(userId, ct)).FirstOrDefault(x => x.OrgId == orgId);
+            Guid? boundOrg = m is not null && !m.MfaRequired ? orgId : null;
+            await IssueSession(ctx, store, tokens, o, userId, boundOrg, null, ct);
+        }
         return Results.Ok(new { orgId });
     }
 }

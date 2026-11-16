@@ -6,6 +6,7 @@
     <ProjectReference Include="..\Modules\Crm.Modules.Identity\Crm.Modules.Identity.csproj" />
     <ProjectReference Include="..\Modules\Crm.Modules.Access\Crm.Modules.Access.csproj" />
     <ProjectReference Include="..\Modules\Crm.Modules.Business\Crm.Modules.Business.csproj" />
+    <ProjectReference Include="..\Modules\Crm.Modules.Chat\Crm.Modules.Chat.csproj" />
   </ItemGroup>
 
   <ItemGroup>
