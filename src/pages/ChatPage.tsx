@@ -1,0 +1,227 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Check, CheckCheck, MessageSquarePlus, Pencil, Send, Trash2, Users, X, WifiOff } from 'lucide-react';
+import { api, apiErrorMessage } from '../lib/api';
+import { useAuth } from '../lib/core/auth/AuthContext';
+import { useMembers } from '../frontend/hooks/useOrgAdmin';
+import { ChatConversation, ChatMessage, useChatSocket, useConversations, useMessages } from '../frontend/hooks/useChat';
+
+const COLORS = ['bg-sky-500', 'bg-emerald-500', 'bg-violet-500', 'bg-amber-500', 'bg-rose-500', 'bg-teal-500', 'bg-indigo-500'];
+const colorFor = (s: string) => COLORS[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+
+function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+  return (
+    <div className={`${colorFor(name)} rounded-full flex items-center justify-center text-white font-semibold shrink-0`} style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden>
+      {name.trim().slice(0, 1).toUpperCase() || '?'}
+    </div>
+  );
+}
+
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long' });
+
+function titleOf(c: ChatConversation, myId: string | null) {
+  if (c.kind === 'group') return c.title ?? 'Guruh';
+  return c.members.find((m) => m.userId !== myId)?.name ?? 'Suhbat';
+}
+
+function NewChatDialog({ orgId, myId, onClose, onCreated }: { orgId: string; myId: string; onClose: () => void; onCreated: (id: string) => void }) {
+  const { data: members = [] } = useMembers(orgId);
+  const [group, setGroup] = useState(false);
+  const [title, setTitle] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const create = useMutation({
+    mutationFn: async (body: object) => (await api.post('/chat/conversations', body)).data as { id: string },
+    onSuccess: (d) => { onCreated(d.id); onClose(); },
+  });
+  const others = members.filter((m) => m.userId !== myId && m.status === 'active');
+
+  return (
+    <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Yangi suhbat">
+      <div className="w-full max-w-md rounded-2xl bg-[#11151c] border border-white/10 p-4 space-y-3 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <h3 className="text-white font-semibold">{group ? 'Yangi guruh' : 'Yangi suhbat'}</h3>
+          <button onClick={onClose} aria-label="Yopish" className="text-white/60 hover:text-white"><X className="size-5" /></button>
+        </div>
+        {create.error && <p role="alert" className="text-sm text-red-300">{apiErrorMessage(create.error)}</p>}
+        {group && <input className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-sky-500/50" placeholder="Guruh nomi" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />}
+        <ul className="max-h-72 overflow-y-auto divide-y divide-white/5">
+          {others.length === 0 && <li className="py-3 text-sm text-white/50">Boshqa a'zolar yo'q. Avval «Sozlamalar → A'zolar» orqali taklif yuboring.</li>}
+          {others.map((m) => (
+            <li key={m.userId}>
+              <button className="w-full flex items-center gap-3 py-2 px-1 hover:bg-white/5 rounded-lg text-left"
+                onClick={() => group ? setPicked((p) => p.includes(m.userId) ? p.filter((x) => x !== m.userId) : [...p, m.userId]) : create.mutate({ kind: 'direct', userId: m.userId })}>
+                <Avatar name={m.name} size={36} />
+                <span className="flex-1 min-w-0"><span className="block text-sm text-white truncate">{m.name}</span><span className="block text-xs text-white/50 truncate">{m.email}</span></span>
+                {group && picked.includes(m.userId) && <Check className="size-4 text-sky-400" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-between items-center pt-1">
+          <button className="text-sm text-sky-400 hover:text-sky-300" onClick={() => { setGroup(!group); setPicked([]); }}>{group ? '← Shaxsiy suhbat' : 'Guruh yaratish'}</button>
+          {group && <button disabled={!title.trim() || picked.length === 0 || create.isPending} className="px-4 py-1.5 rounded-lg bg-sky-500/80 text-white text-sm disabled:opacity-40"
+            onClick={() => create.mutate({ kind: 'group', title: title.trim(), memberIds: picked })}>Yaratish</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MessageBubble({ m, mine, senderName, showSender, read, onEdit, onDelete }: {
+  m: ChatMessage; mine: boolean; senderName: string; showSender: boolean; read: boolean; onEdit: () => void; onDelete: () => void;
+}) {
+  return (
+    <div className={`group flex ${mine ? 'justify-end' : 'justify-start'}`}>
+      <div className={`relative max-w-[78%] rounded-2xl px-3 py-1.5 text-sm shadow ${mine ? 'bg-sky-600/80 text-white rounded-br-md' : 'bg-white/10 text-white rounded-bl-md'}`}>
+        {showSender && !mine && <p className={`text-xs font-semibold mb-0.5 ${'text-sky-300'}`}>{senderName}</p>}
+        {m.deleted
+          ? <p className="italic text-white/50">Xabar o'chirildi</p>
+          : <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+        <p className={`text-[10px] mt-0.5 flex items-center gap-1 justify-end ${mine ? 'text-white/70' : 'text-white/40'}`}>
+          {m.editedAt && !m.deleted && <span>tahrirlangan</span>}
+          <span>{timeOf(m.createdAt)}</span>
+          {mine && !m.deleted && (read ? <CheckCheck className="size-3.5 text-emerald-300" aria-label="O'qildi" /> : <Check className="size-3.5" aria-label="Yuborildi" />)}
+        </p>
+        {mine && !m.deleted && (
+          <span className="absolute -left-14 top-1 hidden group-hover:flex gap-1">
+            <button onClick={onEdit} aria-label="Tahrirlash" className="p-1 rounded bg-black/50 text-white/70 hover:text-white"><Pencil className="size-3.5" /></button>
+            <button onClick={onDelete} aria-label="O'chirish" className="p-1 rounded bg-black/50 text-red-300 hover:text-red-200"><Trash2 className="size-3.5" /></button>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ChatPage() {
+  const { user, activeOrgId } = useAuth();
+  const orgId = activeOrgId;
+  const myId = user?.id ?? null;
+  const qc = useQueryClient();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [showNew, setShowNew] = useState(false);
+  const [text, setText] = useState('');
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [error, setError] = useState('');
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const { data: conversations = [], isLoading } = useConversations(orgId);
+  const { data: messages = [] } = useMessages(orgId, activeId);
+  const { connected, typing, sendTyping } = useChatSocket(orgId, activeId, myId);
+  const active = conversations.find((c) => c.id === activeId) ?? null;
+  const nameOf = (id: string) => active?.members.find((m) => m.userId === id)?.name ?? '';
+
+  // Ochilganda oxirgi xabargacha o'qilgan deb belgilanadi
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (activeId && last && last.senderId !== myId) {
+      api.post(`/chat/conversations/${activeId}/read`, { messageId: last.id }).then(() => qc.invalidateQueries({ queryKey: ['chat', orgId, 'conversations'] })).catch(() => {});
+    }
+  }, [activeId, messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages.length, activeId]);
+
+  const send = useMutation({
+    mutationFn: async () => {
+      if (editing) return (await api.patch(`/chat/messages/${editing.id}`, { body: text })).data;
+      return (await api.post(`/chat/conversations/${activeId}/messages`, { body: text })).data;
+    },
+    onSuccess: (m: ChatMessage) => {
+      qc.setQueryData<ChatMessage[]>(['chat', orgId, 'messages', activeId], (old = []) => editing ? old.map((x) => x.id === m.id ? { ...x, body: m.body, editedAt: m.editedAt } : x) : old.some((x) => x.id === m.id) ? old : [...old, m]);
+      setText(''); setEditing(null); setError('');
+      qc.invalidateQueries({ queryKey: ['chat', orgId, 'conversations'] });
+    },
+    onError: (e) => setError(apiErrorMessage(e, 'Yuborib bo\'lmadi')),
+  });
+  const remove = useMutation({ mutationFn: async (id: number) => api.delete(`/chat/messages/${id}`), onError: (e) => setError(apiErrorMessage(e)) });
+
+  // Boshqa a'zolar o'qib bo'lgan eng katta xabar id'si ("o'qildi" belgisi uchun)
+  const othersReadUpTo = useMemo(() => Math.max(0, ...(active?.members.filter((m) => m.userId !== myId).map((m) => m.lastRead) ?? [])), [active, myId]);
+  const typingNow = activeId && typing[activeId] && typing[activeId].userId !== myId ? nameOf(typing[activeId].userId) : '';
+
+  const submit = () => { if (text.trim() && activeId && !send.isPending) send.mutate(); };
+
+  return (
+    <div className="relative h-[calc(100vh-9rem)] min-h-[480px] rounded-2xl border border-white/10 bg-black/70 backdrop-blur-xl overflow-hidden flex">
+      {/* Suhbatlar ro'yxati */}
+      <aside className={`${activeId ? 'hidden md:flex' : 'flex'} w-full md:w-80 shrink-0 flex-col border-r border-white/10`}>
+        <div className="p-3 flex items-center justify-between border-b border-white/10">
+          <h1 className="text-white font-semibold">Chat</h1>
+          <div className="flex items-center gap-2">
+            {!connected && <span title="Ulanmoqda…" className="text-amber-300"><WifiOff className="size-4" /></span>}
+            <button onClick={() => setShowNew(true)} aria-label="Yangi suhbat" className="p-1.5 rounded-lg text-sky-300 hover:bg-white/10"><MessageSquarePlus className="size-5" /></button>
+          </div>
+        </div>
+        <ul className="flex-1 overflow-y-auto">
+          {isLoading && <li className="p-4 text-sm text-white/50">Yuklanmoqda…</li>}
+          {!isLoading && conversations.length === 0 && <li className="p-4 text-sm text-white/50">Hali suhbat yo'q. Yuqoridagi tugma bilan boshlang.</li>}
+          {conversations.map((c) => {
+            const title = titleOf(c, myId);
+            return (
+              <li key={c.id}>
+                <button onClick={() => { setActiveId(c.id); setEditing(null); setText(''); }} className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-white/5 ${c.id === activeId ? 'bg-white/10' : ''}`}>
+                  <Avatar name={title} />
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-white truncate flex items-center gap-1">{c.kind === 'group' && <Users className="size-3.5 text-white/50 shrink-0" />}{title}</span>
+                      {c.last && <span className="text-[11px] text-white/40 shrink-0">{timeOf(c.last.createdAt)}</span>}
+                    </span>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-white/50 truncate">{c.last ? (c.last.deleted ? 'Xabar o\'chirildi' : `${c.last.senderId === myId ? 'Siz: ' : ''}${c.last.body}`) : 'Xabar yo\'q'}</span>
+                      {c.unread > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-sky-500 text-white text-[11px] flex items-center justify-center">{c.unread > 99 ? '99+' : c.unread}</span>}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </aside>
+
+      {/* Suhbat */}
+      <section className={`${activeId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0`}>
+        {!active ? (
+          <div className="flex-1 flex items-center justify-center text-white/40 text-sm">Suhbatni tanlang</div>
+        ) : (
+          <>
+            <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-3">
+              <button className="md:hidden text-white/70" onClick={() => setActiveId(null)} aria-label="Orqaga">←</button>
+              <Avatar name={titleOf(active, myId)} size={36} />
+              <div className="min-w-0">
+                <p className="text-white font-medium truncate">{titleOf(active, myId)}</p>
+                <p className="text-xs text-white/50 h-4">{typingNow ? `${typingNow} yozmoqda…` : active.kind === 'group' ? `${active.members.length} a'zo` : connected ? 'onlayn ulanish faol' : 'ulanmoqda…'}</p>
+              </div>
+            </header>
+            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5" role="log" aria-live="polite" aria-label="Xabarlar">
+              {messages.map((m, i) => {
+                const prev = messages[i - 1];
+                return (
+                  <React.Fragment key={m.id}>
+                    {(!prev || dayOf(prev.createdAt) !== dayOf(m.createdAt)) && <div className="text-center my-2"><span className="text-xs text-white/50 bg-white/5 rounded-full px-3 py-0.5">{dayOf(m.createdAt)}</span></div>}
+                    <MessageBubble m={m} mine={m.senderId === myId} senderName={nameOf(m.senderId)} showSender={active.kind === 'group' && prev?.senderId !== m.senderId}
+                      read={m.id <= othersReadUpTo} onEdit={() => { setEditing(m); setText(m.body); }} onDelete={() => confirm('Xabarni o\'chiramizmi?') && remove.mutate(m.id)} />
+                  </React.Fragment>
+                );
+              })}
+              <div ref={endRef} />
+            </div>
+            <footer className="p-3 border-t border-white/10 space-y-1">
+              {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+              {editing && <div className="flex items-center justify-between text-xs text-sky-300"><span>Xabarni tahrirlash</span><button onClick={() => { setEditing(null); setText(''); }} aria-label="Bekor qilish"><X className="size-4" /></button></div>}
+              <div className="flex items-end gap-2">
+                <textarea value={text} rows={1} maxLength={4000} placeholder="Xabar yozing…" aria-label="Xabar"
+                  onChange={(e) => { setText(e.target.value); if (activeId && e.target.value) sendTyping(activeId); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
+                  className="flex-1 resize-none max-h-32 bg-white/5 border border-white/10 rounded-2xl px-4 py-2 text-sm text-white placeholder:text-white/30 outline-none focus:border-sky-500/50" />
+                <button onClick={submit} disabled={!text.trim() || send.isPending} aria-label="Yuborish" className="p-2.5 rounded-full bg-sky-500 text-white disabled:opacity-40 hover:bg-sky-400 transition-colors"><Send className="size-4" /></button>
+              </div>
+            </footer>
+          </>
+        )}
+      </section>
+
+      {showNew && orgId && myId && <NewChatDialog orgId={orgId} myId={myId} onClose={() => setShowNew(false)} onCreated={(id) => { setActiveId(id); qc.invalidateQueries({ queryKey: ['chat', orgId, 'conversations'] }); }} />}
+    </div>
+  );
+}

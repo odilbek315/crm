@@ -25,6 +25,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage').then(res => ({ defa
 const SalesPage = lazy(() => import('./pages/SalesPage').then(res => ({ default: res.SalesPage })));
 const DealDetailPage = lazy(() => import('./pages/DealDetailPage').then(res => ({ default: res.DealDetailPage })));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then(res => ({ default: res.AuditLogPage })));
+const ChatPage = lazy(() => import('./pages/ChatPage').then(res => ({ default: res.ChatPage })));
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then(res => ({ default: res.ApprovalsPage })));
 const ActivityPage = lazy(() => import('./pages/ActivityPage').then(res => ({ default: res.ActivityPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(res => ({ default: res.SettingsPage })));
@@ -125,6 +126,7 @@ export default function App() {
                   <Route path="settings" element={<SettingsPage />} />
                   <Route path="audit" element={<AuditLogPage />} />
                   <Route path="approvals" element={<ApprovalsPage />} />
+                  <Route path="chat" element={<ChatPage />} />
                   <Route path="activity" element={<ActivityPage />} />
                 </Route>
               </Route>
