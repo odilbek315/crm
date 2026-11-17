@@ -4,6 +4,7 @@ import { Card, CardContent } from './ui/card';
 import { Button } from './ui/button';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import { tv } from '../lib/i18n-util';
 
 interface Props {
   route: 'tasks' | 'documents' | 'invoices';
@@ -13,11 +14,6 @@ interface Props {
   empty: string;
   subtitle?: (row: any) => string;
 }
-
-const STATUS: Record<string, string> = {
-  TODO: 'Bajarilishi kerak', IN_PROGRESS: 'Jarayonda', REVIEW: 'Tekshiruvda', DONE: 'Bajarildi',
-  Active: 'Faol', Archived: 'Arxiv', Paid: 'To\'langan', Unpaid: 'To\'lanmagan', Overdue: 'Muddati o\'tgan',
-};
 
 /** Mijoz yoki bitimga bog'langan yozuvlar ro'yxati va tez qo'shish. */
 export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: Props) {
@@ -57,7 +53,7 @@ export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: 
           {data.map((r) => (
             <div key={r.id} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 text-sm">
               <span className="text-white">{r.title ?? `${Number(r.amount ?? 0).toLocaleString()}`}</span>
-              <span className="text-white/50">{subtitle ? subtitle(r) : STATUS[r.status] ?? r.status}</span>
+              <span className="text-white/50">{subtitle ? subtitle(r) : tv(t, 'lk.', r.status)}</span>
             </div>
           ))}
         </CardContent>

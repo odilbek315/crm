@@ -10,8 +10,10 @@ import { useAuth } from '../lib/core/auth/AuthContext';
 import { usePipelines } from '../frontend/hooks/usePipelines';
 import { ChevronLeft, Target, Building2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import { useI18n } from '../lib/i18n';
 
 export function DealDetailPage() {
+  const { t: tr } = useI18n();
   const { id } = useParams();
   const { data: deal, isLoading, isError } = useQuery({
     queryKey: ['deals', 'detail', id],
@@ -25,19 +27,19 @@ export function DealDetailPage() {
   });
   const { activeOrgId } = useAuth();
   const { data: pipelines = [] } = usePipelines(activeOrgId);
-  const [activeTab, setActiveTab] = useState('Umumiy');
+  const [activeTab, setActiveTab] = useState('overview');
 
-  if (isLoading) return <p className="text-white/50 p-6">Yuklanmoqda…</p>;
+  if (isLoading) return <p className="text-white/50 p-6">{tr('c.loading')}</p>;
   if (isError || !deal) {
     return (
       <div className="p-6 space-y-3">
-        <p className="text-white/70">Bitim topilmadi yoki unga ruxsat yo'q.</p>
-        <Link to="/sales" className="text-sky-400 text-sm">← Savdoga qaytish</Link>
+        <p className="text-white/70">{tr('dd.notFound')}</p>
+        <Link to="/sales" className="text-sky-400 text-sm">{tr('dd.backSales')}</Link>
       </div>
     );
   }
 
-  const tabs = ['Umumiy', 'Faoliyat va tarix', 'Vazifalar', 'Hujjatlar', 'AI'];
+  const tabs = ['overview', 'activity', 'tasks', 'docs', 'ai'];
 
   const pipeline = pipelines.find((p) => p.id === deal.pipelineId);
   const dealStages = pipeline?.stages ?? [];
@@ -55,14 +57,14 @@ export function DealDetailPage() {
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{deal.title}</h1>
           <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Building2 className="size-4" /> {customer?.name || "Mijoz ko'rsatilmagan"} • Kutilayotgan yopilish: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
+            <Building2 className="size-4" /> {customer?.name || tr('sl.noCustomer')} • {tr('dd.expected')}: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
           </p>
         </div>
       </div>
 
       <div className="grid md:grid-cols-4 gap-6 shrink-0">
         <Card className="glass-card border-white/10 p-6 md:col-span-3">
-           <p className="text-xs text-white/40 uppercase tracking-wider mb-4 font-semibold">Varonka bosqichi</p>
+           <p className="text-xs text-white/40 uppercase tracking-wider mb-4 font-semibold">{tr('dd.stagePath')}</p>
            <div className="relative pt-4 pb-2">
               <div className="absolute top-1/2 left-0 w-full h-1 bg-white/10 -translate-y-1/2 rounded-full z-0" />
               <div className={`absolute top-1/2 left-0 h-1 ${lost ? 'bg-red-500' : 'bg-emerald-500'} -translate-y-1/2 rounded-full z-0 transition-all duration-1000`} style={{ width: `${(currentStageIndex / Math.max(1, dealStages.length - 1)) * 100}%` }} />
@@ -85,7 +87,7 @@ export function DealDetailPage() {
         </Card>
 
         <Card className="glass-card border-white/10 p-6 flex flex-col justify-center items-center text-center">
-           <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">Bitim qiymati</p>
+           <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">{tr('dd.value')}</p>
            <p className="text-4xl font-display font-bold text-white glow-text">${Number(deal.value ?? 0).toLocaleString()}</p>
         </Card>
       </div>
@@ -101,25 +103,25 @@ export function DealDetailPage() {
                 : 'text-white/50 border-transparent hover:text-white hover:bg-white/5'
             }`}
           >
-            {tab}
+            {tr(`dd.tab.${tab}`)}
           </button>
         ))}
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar pb-10">
-        {activeTab === 'Umumiy' && (
+        {activeTab === 'overview' && (
           <div className="grid md:grid-cols-2 gap-6">
             <Card className="glass-card border-white/10">
               <CardHeader>
-                <CardTitle className="text-lg text-white">Bitim ma'lumotlari</CardTitle>
+                <CardTitle className="text-lg text-white">{tr('dd.info')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Bosqich</span>
+                   <span className="text-sm text-white/50">{tr('sl.stage')}</span>
                    <span className="text-sm font-medium text-white">{deal.stage}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Yaratilgan sana</span>
+                   <span className="text-sm text-white/50">{tr('dd.created')}</span>
                    <span className="text-sm font-medium text-white">{new Date(deal.createdAt).toLocaleDateString()}</span>
                  </div>
               </CardContent>
@@ -127,7 +129,7 @@ export function DealDetailPage() {
 
             <Card className="glass-card border-white/10">
               <CardHeader>
-                <CardTitle className="text-lg text-white">Bog'langan mijoz</CardTitle>
+                <CardTitle className="text-lg text-white">{tr('dd.linkedCustomer')}</CardTitle>
               </CardHeader>
               <CardContent>
                 {customer ? (
@@ -143,21 +145,21 @@ export function DealDetailPage() {
                      </div>
                      <Link to={`/customers/${customer.id}`}>
                        <Button variant="outline" className="w-full mt-4 bg-transparent border-white/10 text-white/70 hover:text-white hover:bg-white/5">
-                         To'liq profil
+                         {tr('dd.fullProfile')}
                        </Button>
                      </Link>
                   </div>
                 ) : (
-                  <p className="text-white/40 text-sm">Mijoz ma'lumoti yo'q.</p>
+                  <p className="text-white/40 text-sm">{tr('dd.noCustomer')}</p>
                 )}
               </CardContent>
             </Card>
           </div>
         )}
-        {activeTab === 'Faoliyat va tarix' && <Timeline entity="deals" id={id} />}
+        {activeTab === 'activity' && <Timeline entity="deals" id={id} />}
         {activeTab === 'AI' && <AiPanel kind="deals" id={deal.id} />}
-        {activeTab === 'Vazifalar' && <LinkedList route="tasks" filter={{ dealId: id }} empty="Bu bitimda vazifa yo'q." />}
-        {activeTab === 'Hujjatlar' && <LinkedList route="documents" filter={{ dealId: id }} empty="Bu bitimda hujjat yo'q." />}
+        {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ dealId: id }} empty={tr('dd.noTasks')} />}
+        {activeTab === 'docs' && <LinkedList route="documents" filter={{ dealId: id }} empty={tr('dd.noDocs')} />}
       </div>
     </div>
   );

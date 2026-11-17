@@ -9,8 +9,11 @@ import { api } from '../lib/api';
 import { Timeline } from '../components/Timeline';
 import { LinkedList } from '../components/LinkedList';
 import { AiPanel } from '../components/AiPanel';
+import { useI18n } from '../lib/i18n';
+import { tv } from '../lib/i18n-util';
 
 export function CustomerDetailPage() {
+  const { t: tr } = useI18n();
   const { id } = useParams();
   
   const { data: customer, isLoading, error } = useQuery({
@@ -21,16 +24,16 @@ export function CustomerDetailPage() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState('Umumiy');
+  const [activeTab, setActiveTab] = useState('overview');
 
-  const tabs = ['Umumiy', 'Faoliyat va tarix', 'Bitimlar', 'Vazifalar', 'Hujjatlar', 'Hisob-fakturalar', 'AI'];
+  const tabs = ['overview', 'activity', 'deals', 'tasks', 'docs', 'invoices', 'ai'];
   const { data: deals = [] } = useQuery({
-    queryKey: ['deals', 'by-customer', id], enabled: activeTab === 'Bitimlar',
+    queryKey: ['deals', 'by-customer', id], enabled: activeTab === 'deals',
     queryFn: async () => (await api.get('/deals', { params: { customerId: id, limit: 100 } })).data.items ?? [],
   });
 
   if (isLoading) return <div className="flex h-full items-center justify-center"><Loader2 className="size-8 animate-spin text-white/50" /></div>;
-  if (error || !customer) return <div className="p-12 text-center text-red-400">Mijozni yuklab bo'lmadi</div>;
+  if (error || !customer) return <div className="p-12 text-center text-red-400">{tr('cd.loadErr')}</div>;
 
   return (
     <div className="space-y-6 flex flex-col h-full">
@@ -59,13 +62,13 @@ export function CustomerDetailPage() {
                 : 'text-white/50 border-transparent hover:text-white hover:bg-white/5'
             }`}
           >
-            {tab}
+            {tr(`dd.tab.${tab}`)}
           </button>
         ))}
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar pb-10">
-        {activeTab === 'Umumiy' && (
+        {activeTab === 'overview' && (
           <div className="grid md:grid-cols-3 gap-6">
             <Card className="md:col-span-1 glass-card border-white/10 h-max">
               <CardContent className="p-6">
@@ -75,13 +78,13 @@ export function CustomerDetailPage() {
                 
                 <div className="space-y-4">
                   <div>
-                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">Holat</p>
+                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">{tr('c.status')}</p>
                     <Badge className={customer.status === 'Active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}>
-                      {customer.status}
+                      {tv(tr, 'cs.', customer.status)}
                     </Badge>
                   </div>
                   <div>
-                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">Jami daromad</p>
+                    <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">{tr('cd.totalRevenue')}</p>
                     <p className="text-xl font-mono text-white glow-text">${(customer.value || 0).toLocaleString()}</p>
                   </div>
                   <div className="pt-4 border-t border-white/10 space-y-3">
@@ -95,7 +98,7 @@ export function CustomerDetailPage() {
                     </div>
                     <div className="flex items-center gap-3 text-sm text-white/70">
                       <Calendar className="size-4 text-white/40" />
-                      Mijoz bo'lgan sana: {new Date(customer.createdAt).toLocaleDateString()}
+                      {tr('cd.since', { d: new Date(customer.createdAt).toLocaleDateString() })}
                     </div>
                   </div>
                 </div>
@@ -106,18 +109,18 @@ export function CustomerDetailPage() {
           </div>
         )}
 
-        {activeTab === 'Faoliyat va tarix' && <Timeline entity="customers" id={id} />}
+        {activeTab === 'activity' && <Timeline entity="customers" id={id} />}
 
         {activeTab === 'AI' && <AiPanel kind="customers" id={customer.id} />}
-        {activeTab === 'Vazifalar' && <LinkedList route="tasks" filter={{ customerId: id }} empty="Bu mijozda vazifa yo'q." />}
-        {activeTab === 'Hujjatlar' && <LinkedList route="documents" filter={{ customerId: id }} empty="Bu mijozda hujjat yo'q." />}
-        {activeTab === 'Hisob-fakturalar' && <LinkedList route="invoices" filter={{ customerId: id }} quickAdd={false} empty="Bu mijozda hisob-faktura yo'q."
-          subtitle={(r) => `${Number(r.amount).toLocaleString()} · ${r.status === 'Paid' ? "To'langan" : "To'lanmagan"} · muddat ${r.dueDate}`} />}
+        {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ customerId: id }} empty={tr('cd.noTasks')} />}
+        {activeTab === 'docs' && <LinkedList route="documents" filter={{ customerId: id }} empty={tr('cd.noDocs')} />}
+        {activeTab === 'invoices' && <LinkedList route="invoices" filter={{ customerId: id }} quickAdd={false} empty={tr('cd.noInvoices')}
+          subtitle={(r) => tr('cd.invSub', { a: Number(r.amount).toLocaleString(), s: r.status === 'Paid' ? tr('cd.paid') : tr('cd.unpaid'), d: r.dueDate })} />}
 
-        {activeTab === 'Bitimlar' && (
+        {activeTab === 'deals' && (
           <Card className="glass-card border-white/10">
             <CardContent className="p-4 space-y-2">
-              {deals.length === 0 && <p className="text-sm text-white/40">Bu mijozda hali bitim yo'q.</p>}
+              {deals.length === 0 && <p className="text-sm text-white/40">{tr('cd.noDeals')}</p>}
               {deals.map((d: any) => (
                 <Link key={d.id} to={`/deals/${d.id}`} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 hover:bg-white/5 text-sm">
                   <span className="text-white">{d.title}</span>

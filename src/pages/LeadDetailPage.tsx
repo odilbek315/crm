@@ -6,15 +6,18 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useLeadDetail } from '../frontend/hooks/useLeads';
 import { Timeline } from '../components/Timeline';
+import { useI18n } from '../lib/i18n';
+import { tv } from '../lib/i18n-util';
 
 export function LeadDetailPage() {
+  const { t: tr } = useI18n();
   const { id } = useParams<{ id: string }>();
-  const [activeTab, setActiveTab] = useState('Profil');
+  const [activeTab, setActiveTab] = useState('profile');
 
   // Fetch lead details and audit log
   const { data: lead, isLoading, error } = useLeadDetail(id);
 
-  const tabs = ['Profil', 'Faoliyat va tarix'];
+  const tabs = ['profile', 'activity'];
 
   const workflowStages = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'];
   const currentStageIndex = lead ? workflowStages.findIndex(s => s === lead.status) : 0;
@@ -23,7 +26,7 @@ export function LeadDetailPage() {
     return (
       <div className="flex h-[80vh] items-center justify-center">
         <Loader2 className="size-8 animate-spin text-sky-400" />
-        <span className="ml-3 text-white/70">Lead ma'lumotlari yuklanmoqda...</span>
+        <span className="ml-3 text-white/70">{tr('lp.loading')}</span>
       </div>
     );
   }
@@ -31,9 +34,9 @@ export function LeadDetailPage() {
   if (error || !lead) {
     return (
       <div className="p-12 text-center text-red-400">
-        Lead topilmadi yoki yuklashda xatolik yuz berdi.
+        {tr('lp.notFound')}
         <br />
-        <Link to="/leads" className="text-sky-400 hover:underline mt-4 inline-block">Ortga qaytish</Link>
+        <Link to="/leads" className="text-sky-400 hover:underline mt-4 inline-block">{tr('lp.back')}</Link>
       </div>
     );
   }
@@ -47,15 +50,15 @@ export function LeadDetailPage() {
           </Button>
         </Link>
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{lead.company || 'Yakka Tartibda'}</h1>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{lead.company || tr('c.noCompany')}</h1>
           <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Target className="size-4" /> {lead.name} • Lead Source: {lead.source || 'Noma\'lum'}
+            <Target className="size-4" /> {lead.name} • {tr('lp.source', { s: lead.source || tr('lp.unknown') })}
           </p>
         </div>
         <div className="ml-auto flex gap-3">
-          <Button onClick={() => alert("Ushbu leadni bitimga (deal) aylantirish jarayoni bitimlar bo'limida amalga oshiriladi.")} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+          <Button onClick={() => alert(tr('lp.convertInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Trophy className="size-4 mr-2" />
-            Convert to Deal
+            {tr('lp.convert')}
           </Button>
         </div>
       </div>
@@ -77,7 +80,7 @@ export function LeadDetailPage() {
                       {idx < currentStageIndex ? '✓' : idx + 1}
                     </div>
                     <span className={`text-xs font-medium ${idx <= currentStageIndex ? 'text-white' : 'text-white/40'}`}>
-                      {stage}
+                      {tv(tr, 'ls.', stage)}
                     </span>
                   </div>
                 ))}
@@ -86,15 +89,15 @@ export function LeadDetailPage() {
 
             <div className="flex items-center gap-6 p-4 rounded-xl bg-black/40 border border-white/5 shrink-0">
                <div className="text-center border-r border-white/10 pr-6">
-                 <p className="text-xs text-white/40 uppercase tracking-wider mb-1">Lead Score</p>
+                 <p className="text-xs text-white/40 uppercase tracking-wider mb-1">{tr('lp.score')}</p>
                  <div className="flex items-center gap-2 justify-center">
                    <Flame className={`size-5 ${(lead.score || 0) > 70 ? 'text-red-500' : 'text-amber-500'}`} />
                    <span className="text-2xl font-bold text-white">{lead.score || 0}</span>
                  </div>
                </div>
                <div className="text-center">
-                 <p className="text-xs text-white/40 uppercase tracking-wider mb-1">Status</p>
-                 <span className="text-sm font-medium text-white">{lead.status}</span>
+                 <p className="text-xs text-white/40 uppercase tracking-wider mb-1">{tr('c.status')}</p>
+                 <span className="text-sm font-medium text-white">{tv(tr, 'ls.', lead.status)}</span>
                </div>
             </div>
          </div>
@@ -111,53 +114,53 @@ export function LeadDetailPage() {
                 : 'text-white/50 border-transparent hover:text-white hover:bg-white/5'
             }`}
           >
-            {tab}
+            {tr(tab === 'profile' ? 'lp.tab.profile' : 'dd.tab.activity')}
           </button>
         ))}
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar pb-10">
-        {activeTab === 'Profil' && (
+        {activeTab === 'profile' && (
           <div className="grid md:grid-cols-2 gap-6">
             <Card className="glass-card border-white/10">
               <CardHeader>
-                <CardTitle className="text-lg text-white">Contact Information</CardTitle>
+                <CardTitle className="text-lg text-white">{tr('lp.contact')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Full Name</span>
+                   <span className="text-sm text-white/50">{tr('lp.fullName')}</span>
                    <span className="text-sm font-medium text-white">{lead.name}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Email</span>
+                   <span className="text-sm text-white/50">{tr('c.email')}</span>
                    <span className="text-sm font-medium text-white">{lead.email}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Phone</span>
-                   <span className="text-sm font-medium text-white">{lead.phone || 'Kiritilmagan'}</span>
+                   <span className="text-sm text-white/50">{tr('lp.phone')}</span>
+                   <span className="text-sm font-medium text-white">{lead.phone || tr('lp.notEntered')}</span>
                  </div>
               </CardContent>
             </Card>
 
             <Card className="glass-card border-white/10">
               <CardHeader>
-                <CardTitle className="text-lg text-white">Lead Details</CardTitle>
+                <CardTitle className="text-lg text-white">{tr('lp.details')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Company Name</span>
-                   <span className="text-sm font-medium text-white">{lead.company || 'Yakka Tartibda'}</span>
+                   <span className="text-sm text-white/50">{tr('lp.companyName')}</span>
+                   <span className="text-sm font-medium text-white">{lead.company || tr('c.noCompany')}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
-                   <span className="text-sm text-white/50">Source</span>
-                   <span className="text-sm font-medium text-white">{lead.source || 'Noma\'lum'}</span>
+                   <span className="text-sm text-white/50">{tr('lp.sourceLbl')}</span>
+                   <span className="text-sm font-medium text-white">{lead.source || tr('lp.unknown')}</span>
                  </div>
               </CardContent>
             </Card>
           </div>
         )}
 
-        {activeTab === 'Faoliyat va tarix' && <Timeline entity="leads" id={id} />}
+        {activeTab === 'activity' && <Timeline entity="leads" id={id} />}
       </div>
     </div>
   );
