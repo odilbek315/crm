@@ -3,9 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import { Lock } from 'lucide-react';
 import { api, apiErrorMessage } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
 import { AuthField, AuthMessage, authButtonClass } from './AuthField';
 
 export default function ResetPasswordPage() {
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const [password, setPassword] = useState('');
@@ -16,23 +18,23 @@ export default function ResetPasswordPage() {
     e.preventDefault();
     setError('');
     try { await api.post('/auth/reset-password', { token, password }); setState('done'); }
-    catch (err) { setError(apiErrorMessage(err, "Parolni o'zgartirib bo'lmadi")); }
+    catch (err) { setError(apiErrorMessage(err, t('au.rp.err'))); }
   };
 
   if (state === 'done') {
     return (
       <div className="space-y-4">
-        <AuthMessage kind="ok">Parol o'zgartirildi. Xavfsizlik uchun barcha qurilmalardan chiqarildingiz.</AuthMessage>
-        <Link to="/auth/login" className="text-sm text-sky-400 hover:text-sky-300">Kirish</Link>
+        <AuthMessage kind="ok">{t('au.rp.done')}</AuthMessage>
+        <Link to="/auth/login" className="text-sm text-sky-400 hover:text-sky-300">{t('au.signInShort')}</Link>
       </div>
     );
   }
   return (
     <form onSubmit={submit} className="space-y-6">
-      <h2 className="text-3xl font-display font-bold text-white tracking-tight">Yangi parol</h2>
+      <h2 className="text-3xl font-display font-bold text-white tracking-tight">{t('au.rp.title')}</h2>
       {error && <AuthMessage kind="error">{error}</AuthMessage>}
-      <AuthField label="Yangi parol (kamida 10 belgi)" icon={<Lock />} type="password" required minLength={10} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      <Button type="submit" className={authButtonClass} disabled={!token}><span className="font-semibold">Saqlash</span></Button>
+      <AuthField label={t('au.newPassword10')} icon={<Lock />} type="password" required minLength={10} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <Button type="submit" className={authButtonClass} disabled={!token}><span className="font-semibold">{t('au.save')}</span></Button>
     </form>
   );
 }

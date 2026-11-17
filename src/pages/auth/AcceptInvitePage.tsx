@@ -4,10 +4,12 @@ import { Button } from '../../components/ui/button';
 import { Lock, User } from 'lucide-react';
 import { api, apiErrorMessage } from '../../lib/api';
 import { useAuth } from '../../lib/core/auth/AuthContext';
+import { useI18n } from '../../lib/i18n';
 import { AuthField, AuthMessage, authButtonClass } from './AuthField';
 
 /** Taklifni qabul qilish: tizimga kirgan bo'lsangiz — bir tugma (email mos bo'lishi shart); yangi bo'lsangiz — ism va parol. */
 export default function AcceptInvitePage() {
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const { isAuthenticated, refreshMe } = useAuth();
@@ -26,23 +28,23 @@ export default function AcceptInvitePage() {
       navigate('/');
     } catch (err: any) {
       if (err?.response?.data?.code === 'login_required') setLoginRequired(true);
-      setError(apiErrorMessage(err, "Taklifni qabul qilib bo'lmadi"));
+      setError(apiErrorMessage(err, t('au.inv.err')));
     }
   };
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <h2 className="text-3xl font-display font-bold text-white tracking-tight">Jamoaga taklif</h2>
-      {error && <AuthMessage kind="error">{error}{loginRequired && <> <Link className="underline" to="/auth/login">Kirish</Link></>}</AuthMessage>}
+      <h2 className="text-3xl font-display font-bold text-white tracking-tight">{t('au.inv.title')}</h2>
+      {error && <AuthMessage kind="error">{error}{loginRequired && <> <Link className="underline" to="/auth/login">{t('au.signInShort')}</Link></>}</AuthMessage>}
       {isAuthenticated ? (
-        <p className="text-sm text-white/60">Siz tizimga kirgansiz. Taklif shu hisobingizga qo'shiladi (taklif yuborilgan email bilan mos bo'lishi kerak).</p>
+        <p className="text-sm text-white/60">{t('au.inv.loggedIn')}</p>
       ) : (
         <>
-          <AuthField label="Ismingiz" icon={<User />} required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-          <AuthField label="Parol (kamida 10 belgi)" icon={<Lock />} type="password" required minLength={10} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <AuthField label={t('au.reg.name')} icon={<User />} required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+          <AuthField label={t('au.password10')} icon={<Lock />} type="password" required minLength={10} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </>
       )}
-      <Button type="submit" className={authButtonClass} disabled={!token}><span className="font-semibold">Qabul qilish</span></Button>
+      <Button type="submit" className={authButtonClass} disabled={!token}><span className="font-semibold">{t('au.inv.accept')}</span></Button>
     </form>
   );
 }

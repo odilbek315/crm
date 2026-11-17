@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 
 import { latinToCyrillicUz } from './translit';
 import { extraEn, extraRu, extraUz, uzCyrlOverrides } from './i18n-extra';
+import { pagesEn, pagesRu, pagesUz } from './i18n-pages';
 
 export type Language = 'uz' | 'uz-Cyrl' | 'ru' | 'en';
 
@@ -429,11 +430,11 @@ const baseDictionaries: Record<'uz' | 'ru' | 'en', Dictionary> = {
 };
 
 const withExtra = (base: Dictionary, extra: Dictionary): Dictionary => ({ ...base, ...extra });
-const uzFull = withExtra(baseDictionaries.uz, extraUz);
+const uzFull = withExtra(withExtra(baseDictionaries.uz, extraUz), pagesUz);
 // Kirill varianti lotin lug'atdan avtomatik; qo'lda tuzatishlar ustun
 const uzCyrl: Dictionary = { ...Object.fromEntries(Object.entries(uzFull).map(([k, v]) => [k, latinToCyrillicUz(v)])), ...uzCyrlOverrides };
 const dictionaries: Record<Language, Dictionary> = {
-  uz: uzFull, 'uz-Cyrl': uzCyrl, ru: withExtra(baseDictionaries.ru, extraRu), en: withExtra(baseDictionaries.en, extraEn),
+  uz: uzFull, 'uz-Cyrl': uzCyrl, ru: withExtra(withExtra(baseDictionaries.ru, extraRu), pagesRu), en: withExtra(withExtra(baseDictionaries.en, extraEn), pagesEn),
 };
 
 interface I18nContextType {
