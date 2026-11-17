@@ -5,8 +5,10 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { useProducts } from '../frontend/hooks/useProducts';
+import { useI18n } from '../lib/i18n';
 
 export function WarehousePage() {
+  const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch products from database
@@ -24,12 +26,12 @@ export function WarehousePage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Warehouse Management</h1>
-          <p className="text-white/60 mt-1 text-sm">Track inventory across all fulfillment centers.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('wh.title')}</h1>
+          <p className="text-white/60 mt-1 text-sm">{tr('wh.sub')}</p>
         </div>
-        <Button onClick={() => alert("Mahsulot qo'shish funksiyasi moliya bo'limida yangi faktura yaratish yoki baza orqali amalga oshiriladi.")} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+        <Button onClick={() => alert(tr('wh.addInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
-          Add Product
+          {tr('wh.add')}
         </Button>
       </div>
 
@@ -38,7 +40,7 @@ export function WarehousePage() {
           <CardContent className="p-6">
             <div className="flex justify-between items-start">
               <div>
-                <p className="text-sm font-medium text-white/50 tracking-wide">Total Stock Value</p>
+                <p className="text-sm font-medium text-white/50 tracking-wide">{tr('wh.stockValue')}</p>
                 <p className="text-3xl font-display font-bold mt-2 text-white glow-text">${totalStockValue.toLocaleString()}</p>
               </div>
               <div className="p-3 bg-sky-500/10 rounded-lg">
@@ -52,12 +54,12 @@ export function WarehousePage() {
           <CardContent className="p-6">
             <div className="flex justify-between items-start">
               <div>
-                <p className="text-sm font-medium text-white/50 tracking-wide">Low Stock Alerts</p>
+                <p className="text-sm font-medium text-white/50 tracking-wide">{tr('wh.lowAlerts')}</p>
                 <div className="flex items-end gap-3 mt-2">
                   <p className="text-3xl font-display font-bold text-amber-400 glow-text">
                     {lowStockAlerts}
                   </p>
-                  <p className="text-sm text-white/50 mb-1">items</p>
+                  <p className="text-sm text-white/50 mb-1">{tr('wh.items')}</p>
                 </div>
               </div>
               <div className="p-3 bg-amber-500/10 rounded-lg">
@@ -71,7 +73,7 @@ export function WarehousePage() {
           <CardContent className="p-6">
             <div className="flex justify-between items-start">
               <div>
-                <p className="text-sm font-medium text-white/50 tracking-wide">Unique SKUs</p>
+                <p className="text-sm font-medium text-white/50 tracking-wide">{tr('wh.skus')}</p>
                 <p className="text-3xl font-display font-bold mt-2 text-white glow-text">{products.length}</p>
               </div>
               <div className="p-3 bg-indigo-500/10 rounded-lg">
@@ -87,7 +89,7 @@ export function WarehousePage() {
           <div className="relative w-full max-w-sm">
             <PackageSearch className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
             <Input 
-              placeholder="Search products or SKUs..." 
+              placeholder={tr('wh.search')} 
               className="pl-9 bg-black/40 border-white/10 text-white placeholder:text-white/30 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)]"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -101,16 +103,16 @@ export function WarehousePage() {
               <Loader2 className="size-8 animate-spin text-white/50" />
             </div>
           ) : error ? (
-            <div className="p-12 text-center text-red-400">Failed to load warehouse inventory from server</div>
+            <div className="p-12 text-center text-red-400">{tr('wh.loadErr')}</div>
           ) : (
             <table className="w-full text-sm text-left whitespace-nowrap">
               <thead className="text-xs text-muted-foreground uppercase border-b border-white/10">
                 <tr>
-                  <th className="px-6 py-4 font-medium">Product / SKU</th>
-                  <th className="px-6 py-4 font-medium">Category</th>
-                  <th className="px-6 py-4 font-medium text-right">Stock</th>
-                  <th className="px-6 py-4 font-medium">Status</th>
-                  <th className="px-6 py-4 font-medium text-right">Unit Price</th>
+                  <th className="px-6 py-4 font-medium">{tr('wh.product')}</th>
+                  <th className="px-6 py-4 font-medium">{tr('wh.category')}</th>
+                  <th className="px-6 py-4 font-medium text-right">{tr('wh.stock')}</th>
+                  <th className="px-6 py-4 font-medium">{tr('c.status')}</th>
+                  <th className="px-6 py-4 font-medium text-right">{tr('wh.unitPrice')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -134,7 +136,7 @@ export function WarehousePage() {
                         product.stock > 10 ? 'success' : 
                         product.stock > 0 ? 'warning' : 'destructive'
                       } className="bg-opacity-10 shadow-none border border-transparent">
-                        {product.stock > 10 ? 'In Stock' : product.stock > 0 ? 'Low Stock' : 'Out of Stock'}
+                        {product.stock > 10 ? tr('wh.in') : product.stock > 0 ? tr('wh.low') : tr('wh.out')}
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-right font-mono text-muted-foreground">
@@ -147,7 +149,7 @@ export function WarehousePage() {
           )}
           {!isLoading && filteredProducts.length === 0 && (
             <div className="p-12 text-center text-white/50">
-              No products found matching criteria.
+              {tr('wh.none')}
             </div>
           )}
         </div>

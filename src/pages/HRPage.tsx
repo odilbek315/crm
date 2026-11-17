@@ -5,8 +5,11 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { useEmployees } from '../frontend/hooks/useEmployees';
+import { useI18n } from '../lib/i18n';
+import { tv } from '../lib/i18n-util';
 
 export function HRPage() {
+  const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch employees
@@ -21,23 +24,23 @@ export function HRPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Human Resources</h1>
-          <p className="text-white/60 mt-1 text-sm">Manage employee profiles, departments, and performance.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('hr.title')}</h1>
+          <p className="text-white/60 mt-1 text-sm">{tr('hr.sub')}</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => alert("Xodim qo'shish funksiyasi ma'lumotlar bazasi boshqaruvi orqali amalga oshiriladi.")} className="bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.15)] cursor-pointer">
+          <Button onClick={() => alert(tr('hr.addInfo'))} className="bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.15)] cursor-pointer">
             <Plus className="size-4 mr-2" />
-            Add Employee
+            {tr('hr.add')}
           </Button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
         {[
-          { title: 'Total Employees', value: String(employees.length), icon: Briefcase, color: 'text-purple-400' },
-          { title: 'Departments', value: '4', icon: Filter, color: 'text-indigo-400' },
-          { title: 'Open Roles', value: '3', icon: Search, color: 'text-sky-400' },
-          { title: 'Avg. Attendance', value: '98%', icon: Calendar, color: 'text-emerald-400' }
+          { title: tr('hr.total'), value: String(employees.length), icon: Briefcase, color: 'text-purple-400' },
+          { title: tr('hr.depts'), value: String(new Set(employees.map((e) => e.department).filter(Boolean)).size), icon: Filter, color: 'text-indigo-400' },
+          { title: tr('hr.open'), value: '—', icon: Search, color: 'text-sky-400' },
+          { title: tr('hr.attend'), value: '—', icon: Calendar, color: 'text-emerald-400' }
         ].map((stat, i) => (
           <Card key={i} className="glass-card border-white/10 backdrop-blur-md hover:bg-white/5 transition-colors">
              <CardContent className="p-6">
@@ -56,7 +59,7 @@ export function HRPage() {
           <div className="relative flex-1 w-full max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
             <Input 
-              placeholder="Search employees..." 
+              placeholder={tr('hr.search')} 
               className="pl-9 bg-black/40 border-white/10 text-white"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -70,15 +73,15 @@ export function HRPage() {
               <Loader2 className="size-8 animate-spin text-white/50" />
             </div>
           ) : error ? (
-            <div className="p-12 text-center text-red-400">Failed to load employees from server</div>
+            <div className="p-12 text-center text-red-400">{tr('hr.loadErr')}</div>
           ) : (
             <table className="w-full text-sm text-left whitespace-nowrap">
               <thead className="text-xs text-white/50 uppercase border-b border-white/10 bg-black/40 sticky top-0 backdrop-blur-md z-10">
                 <tr>
-                  <th className="px-6 py-5 font-medium">Employee</th>
-                  <th className="px-6 py-5 font-medium">Department</th>
-                  <th className="px-6 py-5 font-medium">Role</th>
-                  <th className="px-6 py-5 font-medium">Status</th>
+                  <th className="px-6 py-5 font-medium">{tr('hr.employee')}</th>
+                  <th className="px-6 py-5 font-medium">{tr('hr.dept')}</th>
+                  <th className="px-6 py-5 font-medium">{tr('hr.role')}</th>
+                  <th className="px-6 py-5 font-medium">{tr('c.status')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -98,14 +101,14 @@ export function HRPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4 text-white/70">
-                      <span className="bg-white/5 px-2.5 py-1 rounded border border-white/10">{employee.department || 'Bo\'limsiz'}</span>
+                      <span className="bg-white/5 px-2.5 py-1 rounded border border-white/10">{employee.department || tr('hr.noDept')}</span>
                     </td>
                     <td className="px-6 py-4 text-white/70">
-                      {employee.role || 'Xodim'}
+                      {employee.role || tr('ap2.employee')}
                     </td>
                     <td className="px-6 py-4">
                       <Badge variant={employee.status === 'Active' ? 'success' : 'secondary'} className="bg-opacity-10 text-emerald-400 border border-emerald-400/20">
-                        {employee.status}
+                        {tv(tr, 'cs.', employee.status)}
                       </Badge>
                     </td>
                   </tr>
@@ -115,7 +118,7 @@ export function HRPage() {
           )}
           {!isLoading && filteredEmployees.length === 0 && (
             <div className="p-12 text-center text-white/50">
-              No employees found matching criteria.
+              {tr('hr.none')}
             </div>
           )}
         </div>
