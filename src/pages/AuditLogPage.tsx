@@ -4,8 +4,10 @@ import { useAuditLogs } from '../frontend/hooks/useAuditLogs';
 import { Shield, Search, Filter, Download, Loader2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { useI18n } from '../lib/i18n';
 
 export function AuditLogPage() {
+  const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch logs
@@ -21,13 +23,13 @@ export function AuditLogPage() {
     <div className="space-y-6 h-full flex flex-col">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Audit Logs</h1>
-          <p className="text-white/60 mt-1 text-sm">Enterprise security tracker and compliance history.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('au2.title')}</h1>
+          <p className="text-white/60 mt-1 text-sm">{tr('au2.sub')}</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => alert("Audit loglari muvaffaqiyatli eksport qilindi.")} variant="outline" className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer">
+          <Button onClick={() => alert(tr('au2.exportInfo'))} variant="outline" className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer">
             <Download className="size-4 mr-2" />
-            Export Logs
+            {tr('au2.export')}
           </Button>
         </div>
       </div>
@@ -37,7 +39,7 @@ export function AuditLogPage() {
           <div className="relative flex-1 w-full max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
             <Input 
-              placeholder="Search users, actions, entities..." 
+              placeholder={tr('au2.search')} 
               className="pl-9 bg-black/40 border-white/10 text-white placeholder:text-white/30 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)]"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -51,16 +53,16 @@ export function AuditLogPage() {
               <Loader2 className="size-8 animate-spin text-white/50" />
             </div>
           ) : error ? (
-            <div className="p-12 text-center text-red-400">Failed to load audit logs from server</div>
+            <div className="p-12 text-center text-red-400">{tr('au2.loadErr')}</div>
           ) : (
             <table className="w-full text-sm text-left">
               <thead className="text-xs text-white/50 uppercase bg-white/5 border-b border-white/10 sticky top-0 backdrop-blur-md z-10">
                 <tr>
-                  <th className="px-6 py-4 font-semibold tracking-wider">Timestamp</th>
-                  <th className="px-6 py-4 font-semibold tracking-wider">User ID</th>
-                  <th className="px-6 py-4 font-semibold tracking-wider">Action</th>
-                  <th className="px-6 py-4 font-semibold tracking-wider">Entity</th>
-                  <th className="px-6 py-4 font-semibold tracking-wider">Details</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">{tr('au2.time')}</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">{tr('au2.user')}</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">{tr('au2.action')}</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">{tr('au2.entity')}</th>
+                  <th className="px-6 py-4 font-semibold tracking-wider">{tr('au2.details')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -101,7 +103,7 @@ export function AuditLogPage() {
           )}
           {!isLoading && filteredLogs.length === 0 && (
             <div className="p-12 text-center text-white/50">
-              Audit loglari topilmadi.
+              {tr('au2.none')}
             </div>
           )}
         </div>

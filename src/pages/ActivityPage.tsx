@@ -4,8 +4,10 @@ import { useAuditLogs } from '../frontend/hooks/useAuditLogs';
 import { Activity as ActivityIcon, Mail, Phone, Calendar, FileText, RefreshCw, Loader2 } from 'lucide-react';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
+import { useI18n } from '../lib/i18n';
 
 export function ActivityPage() {
+  const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch audit logs
@@ -35,15 +37,15 @@ export function ActivityPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Activity Center</h1>
-          <p className="text-white/60 mt-1 text-sm">Centralized feed of all user and system actions.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('ac.title')}</h1>
+          <p className="text-white/60 mt-1 text-sm">{tr('ac.sub')}</p>
         </div>
       </div>
 
       <Card className="glass-card shadow-2xl border-white/10 flex flex-col min-h-[600px] overflow-hidden">
         <div className="p-4 border-b border-white/10 bg-white/[0.02]">
           <Input 
-            placeholder="Search activities..." 
+            placeholder={tr('ac.search')} 
             className="max-w-md bg-black/40 border-white/10 text-white placeholder:text-white/30"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -55,7 +57,7 @@ export function ActivityPage() {
               <Loader2 className="size-8 animate-spin text-white/50" />
             </div>
           ) : error ? (
-            <div className="p-12 text-center text-red-400">Failed to load activity logs from server</div>
+            <div className="p-12 text-center text-red-400">{tr('ac.loadErr')}</div>
           ) : (
             <div className="divide-y divide-white/5">
               {filteredLogs.map(log => {
@@ -91,7 +93,7 @@ export function ActivityPage() {
           )}
           {!isLoading && filteredLogs.length === 0 && (
             <div className="p-12 text-center text-white/50">
-              Faolliklar topilmadi.
+              {tr('ac.none')}
             </div>
           )}
         </CardContent>
