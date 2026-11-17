@@ -563,6 +563,12 @@ const P: Record<string, Row> = {
 
   'pl.color': ['Rang', 'Цвет', 'Colour'], 'pl.up': ['Yuqoriga', 'Вверх', 'Move up'], 'pl.down': ['Pastga', 'Вниз', 'Move down'],
   'nav.noNotif': ["Hozircha bildirishnomalar yo'q.", 'Уведомлений пока нет.', 'No notifications yet.'],
+
+  'nt.task_assigned': ['{who} sizga vazifa tayinladi', '{who} назначил(а) вам задачу', '{who} assigned you a task'],
+  'nt.owner_assigned': ['{who} sizni mas\'ul qilib tayinladi', '{who} назначил(а) вас ответственным', '{who} made you the owner'],
+  'nt.someone': ['Kimdir', 'Кто-то', 'Someone'],
+  'nt.title': ['Bildirishnomalar', 'Уведомления', 'Notifications'],
+  'nt.markAll': ["Hammasini o'qilgan deb belgilash", 'Отметить все прочитанными', 'Mark all as read'],
 };
 
 export const pagesUz: Record<string, string> = {};

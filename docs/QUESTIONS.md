@@ -65,3 +65,10 @@ Har bandda: savol, mening hozirgi tanlovim (o'sha bilan davom etaman) va qaytari
 - Tillar: uz (lotin), uz-Cyrl (lotindan avtomatik: `src/lib/translit.ts`, tuzatishlar `uzCyrlOverrides`), ru, en. Yangi matnlar `src/lib/i18n-extra.ts` ga.
 - QOLGAN ISH: ko'pchilik sahifalardagi qattiq yozilgan o'zbekcha matnlar (Savdo, Sozlamalar, Mijozlar, ...) hali `t()` kalitlariga ko'chirilmagan; faqat navigatsiya/chrome, faoliyat lentasi, AI paneli, bog'langan ro'yxatlar, Ko'rinish sahifasi to'liq 4 tilda.
 - Yengil rejimda ba'zi sahifalarda kontrast qo'lda tekshirilishi kerak (faqat Bitim, Sozlamalar ko'rildi).
+
+## 2026-11-18 — t() ko'chirish va bildirishnomalar
+- Barcha ishlaydigan sahifalar `t()` ga ko'chirildi (`src/lib/i18n-pages.ts`: kalit → [uz, ru, en]; Kirill avtomatik). Sana/son formati tilga moslashadi (`src/lib/locale.ts`).
+- Soxta narsalar olib tashlandi: Audit/Moliya "eksport muvaffaqiyatli" alerti, Kadrlar'dagi uydirma raqamlar.
+- Hisobotlar sahifasi hali namuna ma'lumot (backendga ulanmagan); Dashboard prognoz bloklari bo'sh joy.
+- Bildirishnomalar (V0012): vazifa ijrochisi tayinlanganda DB trigger yozadi; RLS faqat egasiga; 30 s polling. Egalikni o'zgartirish (reassign) endpointi hali yo'q — `owner_assigned` trigger tayyor, endpoint qo'shilganda ishlaydi.
+- Keyingi: bildirishnoma email/WebSocket push, mention, muddat eslatmasi; rol ruxsat tavsiflarini (backend katalogi) tarjima qilish.
