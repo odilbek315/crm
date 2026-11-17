@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { api } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, RoleView, Scope, useOrgMutation, usePermissionCatalog, useRoles } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, selectClass, inputClass, btnPrimary, btnGhost, btnDanger } from './ui';
 
 const SCOPES: Scope[] = ['own', 'team', 'org'];
-const SCOPE_LABEL: Record<Scope, string> = { own: "O'ziniki", team: 'Jamoasi', org: 'Butun korxona' };
 const rank = (s: Scope) => SCOPES.indexOf(s);
 
 function RoleEditor({ initial, access, onDone }: { initial?: RoleView; access: MyAccess; onDone: () => void }) {
+  const { t: tr } = useI18n();
   const { activeOrgId } = useAuth();
   const { data: catalog = [] } = usePermissionCatalog(activeOrgId);
   const [name, setName] = useState(initial?.name ?? '');
@@ -25,7 +26,7 @@ function RoleEditor({ initial, access, onDone }: { initial?: RoleView; access: M
   return (
     <div className="space-y-3 rounded-lg border border-white/10 p-4 bg-black/40">
       <Notice error={save.error} />
-      <input className={`${inputClass} w-full`} placeholder="Rol nomi" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+      <input className={`${inputClass} w-full`} placeholder={tr('rl.name')} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
       <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
         {rows.map((p) => {
           const cur = perms[p.code];
@@ -37,9 +38,9 @@ function RoleEditor({ initial, access, onDone }: { initial?: RoleView; access: M
                 const v = e.target.value as Scope | '';
                 setPerms((prev) => { const n = { ...prev }; if (v) n[p.code] = v; else delete n[p.code]; return n; });
               }}>
-                <option value="">Yo'q</option>
+                <option value="">{tr('rl.none')}</option>
                 {p.scoped
-                  ? SCOPES.filter((s) => rank(s) <= rank(limit)).map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)
+                  ? SCOPES.filter((s) => rank(s) <= rank(limit)).map((s) => <option key={s} value={s}>{tr(`rl.scope.${s}`)}</option>)
                   : <option value="org">Ha</option>}
               </select>
             </div>
@@ -47,14 +48,15 @@ function RoleEditor({ initial, access, onDone }: { initial?: RoleView; access: M
         })}
       </div>
       <div className="flex gap-2">
-        <button className={btnPrimary} disabled={name.trim().length < 2 || save.isPending} onClick={() => save.mutate(undefined as never, { onSuccess: onDone })}>Saqlash</button>
-        <button className={btnGhost} onClick={onDone}>Bekor qilish</button>
+        <button className={btnPrimary} disabled={name.trim().length < 2 || save.isPending} onClick={() => save.mutate(undefined as never, { onSuccess: onDone })}>{tr('c.save')}</button>
+        <button className={btnGhost} onClick={onDone}>{tr('c.cancel')}</button>
       </div>
     </div>
   );
 }
 
 export function RolesTab({ access }: { access: MyAccess }) {
+  const { t: tr } = useI18n();
   const { activeOrgId } = useAuth();
   const { data: roles = [] } = useRoles(activeOrgId);
   const manage = 'roles.manage' in access.permissions;
@@ -63,21 +65,21 @@ export function RolesTab({ access }: { access: MyAccess }) {
 
   return (
     <div className="space-y-6">
-      <Section title="Rollar" hint="Tizim rollari hammada bir xil va o'zgarmaydi. Maxsus rollarni korxona o'zi sozlaydi: har ruxsat uchun ko'lam (o'ziniki / jamoasi / butun korxona) tanlanadi.">
+      <Section title={tr('rl.title')} hint={tr('rl.hint')}>
         <Notice error={del.error} />
-        {manage && editing === null && <button className={btnPrimary} onClick={() => setEditing('new')}>Yangi maxsus rol</button>}
+        {manage && editing === null && <button className={btnPrimary} onClick={() => setEditing('new')}>{tr('rl.new')}</button>}
         {editing && <RoleEditor access={access} initial={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />}
         <ul className="divide-y divide-white/5">
           {roles.map((r) => (
             <li key={r.id} className="py-3 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-white font-medium">{r.name} {r.isSystem && <span className="ml-2 text-[11px] text-white/40">tizim roli</span>}</p>
-                <p className="text-xs text-white/50">{Object.keys(r.permissions).length} ta ruxsat · {r.members} ta a'zo</p>
+                <p className="text-white font-medium">{r.name} {r.isSystem && <span className="ml-2 text-[11px] text-white/40">{tr('rl.system')}</span>}</p>
+                <p className="text-xs text-white/50">{tr('rl.counts', { p: Object.keys(r.permissions).length, m: r.members })}</p>
               </div>
               {manage && !r.isSystem && (
                 <div className="flex gap-2">
-                  <button className={btnGhost} onClick={() => setEditing(r)}>Tahrirlash</button>
-                  <button className={btnDanger} disabled={r.members > 0} title={r.members > 0 ? "A'zolar biriktirilgan" : ''} onClick={() => confirm(`${r.name} rolini o'chiramizmi?`) && del.mutate(r.id)}>O'chirish</button>
+                  <button className={btnGhost} onClick={() => setEditing(r)}>{tr('rl.edit')}</button>
+                  <button className={btnDanger} disabled={r.members > 0} title={r.members > 0 ? tr('rl.hasMembers') : ''} onClick={() => confirm(tr('rl.deleteConfirm', { name: r.name })) && del.mutate(r.id)}>{tr('c.delete')}</button>
                 </div>
               )}
             </li>

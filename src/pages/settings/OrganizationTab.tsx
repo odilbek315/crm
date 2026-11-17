@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { api } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, useMembers, useOrgMutation, useOrgSettings } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, selectClass, inputClass, btnDanger } from './ui';
@@ -14,6 +15,7 @@ function Toggle({ label, hint, checked, disabled, onChange }: { label: string; h
 }
 
 export function OrganizationTab({ access }: { access: MyAccess }) {
+  const { t: tr } = useI18n();
   const { activeOrgId, user, refreshMe } = useAuth();
   const { data: settings } = useOrgSettings(activeOrgId);
   const { data: members = [] } = useMembers(activeOrgId);
@@ -26,39 +28,39 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
 
   return (
     <div className="space-y-6">
-      <Section title="Korxona sozlamalari">
+      <Section title={tr('org.settings')}>
         <Notice error={patch.error} />
         {settings && (
           <div className="divide-y divide-white/5">
-            <Toggle label="Ikki bosqichli kirish majburiy" hint="Yoqilsa, MFAsiz a'zolar bu korxonaga kira olmaydi (boshqa korxonalarga ta'sir qilmaydi). Avval o'zingizda MFA yoqilgan bo'lishi kerak."
+            <Toggle label={tr('org.mfa')} hint={tr('org.mfaHint')}
               checked={settings.mfaRequired} disabled={!canSettings} onChange={(v) => patch.mutate({ mfaRequired: v })} />
-            <Toggle label="Vazifalar umumiy ro'yxatda ko'rinsin" hint="A'zolarning «barcha korxonalardagi vazifalarim» ko'rinishida shu korxona vazifalari chiqadimi."
+            <Toggle label={tr('org.crossTasks')} hint={tr('org.crossTasksHint')}
               checked={settings.crossOrgTasksEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ crossOrgTasksEnabled: v })} />
-            <Toggle label="Jamoa ko'lami quyi jamoalarni ham qamrasin" hint="«Jamoasi» ko'lamidagi ruxsatlar a'zoning quyi jamoalariga ham tegadi."
+            <Toggle label={tr('org.teamChildren')} hint={tr('org.teamChildrenHint')}
               checked={settings.teamScopeIncludesChildren} disabled={!canSettings} onChange={(v) => patch.mutate({ teamScopeIncludesChildren: v })} />
-            <Toggle label="Sun'iy intellekt (AI) yoqilgan" hint="Bitim va mijoz xulosalari tashqi AI xizmatiga (Gemini) yuboriladi. Aloqa ma'lumotlari (email, telefon) yuborilmaydi. O'chirsangiz AI tugmalari ishlamaydi."
+            <Toggle label={tr('org.ai')} hint={tr('org.aiHint')}
               checked={settings.aiEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ aiEnabled: v })} />
           </div>
         )}
       </Section>
 
       {access.isOwner ? (
-        <Section title="Ownerlikni topshirish" hint="Korxonada faqat bitta Owner bo'ladi. Topshirgach siz Admin bo'lib qolasiz. Tasdiqlash uchun parolingiz so'raladi.">
+        <Section title={tr('org.transfer')} hint={tr('org.transferHint')}>
           <Notice error={transfer.error} />
           <div className="flex flex-wrap gap-2">
             <select className={selectClass} value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="">A'zoni tanlang…</option>
+              <option value="">{tr('org.pickMember')}</option>
               {members.filter((m) => m.userId !== user?.id).map((m) => <option key={m.userId} value={m.userId}>{m.name} ({m.email})</option>)}
             </select>
-            <input className={inputClass} type="password" placeholder="Parolingiz" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input className={inputClass} type="password" placeholder={tr('org.yourPassword')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <button className={btnDanger} disabled={!target || !password || transfer.isPending}
-              onClick={() => confirm('Ownerlikni topshirishni tasdiqlaysizmi?') && transfer.mutate(undefined as never, { onSuccess: () => { setPassword(''); refreshMe(); } })}>Topshirish</button>
+              onClick={() => confirm(tr('org.transferConfirm')) && transfer.mutate(undefined as never, { onSuccess: () => { setPassword(''); refreshMe(); } })}>{tr('org.transferBtn')}</button>
           </div>
         </Section>
       ) : (
-        <Section title="Korxonadan chiqish">
+        <Section title={tr('org.leave')}>
           <Notice error={leave.error} />
-          <button className={btnDanger} onClick={() => confirm('Bu korxonadan chiqasizmi?') && leave.mutate(undefined as never, { onSuccess: () => refreshMe() })}>Chiqish</button>
+          <button className={btnDanger} onClick={() => confirm(tr('org.leaveConfirm')) && leave.mutate(undefined as never, { onSuccess: () => refreshMe() })}>{tr('org.leaveBtn')}</button>
         </Section>
       )}
     </div>
