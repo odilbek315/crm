@@ -10,8 +10,11 @@ import {
   useUpdateCustomer, 
   useDeleteCustomer 
 } from '../frontend/hooks/useCustomers';
+import { useI18n } from '../lib/i18n';
+import { tv } from '../lib/i18n-util';
 
 export function CustomersPage() {
+  const { t } = useI18n();
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -91,13 +94,13 @@ export function CustomersPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Customers</h1>
-          <p className="text-white/60 mt-1 text-sm">Manage your active client base and segment profiles.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{t('cu.title')}</h1>
+          <p className="text-white/60 mt-1 text-sm">{t('cu.sub')}</p>
         </div>
         <div className="flex gap-2">
           <Button onClick={() => handleOpenModal()} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Plus className="size-4 mr-2" />
-            New Customer
+            {t('cu.new')}
           </Button>
         </div>
       </div>
@@ -108,7 +111,7 @@ export function CustomersPage() {
           <div className="relative flex-1 w-full max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
             <Input 
-              placeholder="Search page customers..." 
+              placeholder={t('cu.search')} 
               className="pl-9 bg-black/40 border-white/10 text-white placeholder:text-white/30 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)]"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -123,15 +126,15 @@ export function CustomersPage() {
                <Loader2 className="size-8 animate-spin text-white/50" />
             </div>
           ) : error ? (
-            <div className="p-12 text-center text-red-400">Failed to load customers from server</div>
+            <div className="p-12 text-center text-red-400">{t('c.loadFailed')}</div>
           ) : (
             <table className="w-full text-sm text-left whitespace-nowrap">
               <thead className="text-xs text-muted-foreground uppercase bg-white/[0.01] border-b border-white/10">
                 <tr>
-                  <th className="px-6 py-4 font-medium pl-6">Company/Name</th>
-                  <th className="px-6 py-4 font-medium">Status</th>
-                  <th className="px-6 py-4 font-medium text-right">Revenue</th>
-                  <th className="px-6 py-4 font-medium text-right pr-6">Actions</th>
+                  <th className="px-6 py-4 font-medium pl-6">{t('cu.col.name')}</th>
+                  <th className="px-6 py-4 font-medium">{t('c.status')}</th>
+                  <th className="px-6 py-4 font-medium text-right">{t('cu.col.revenue')}</th>
+                  <th className="px-6 py-4 font-medium text-right pr-6">{t('c.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -150,7 +153,7 @@ export function CustomersPage() {
                     </td>
                     <td className="px-6 py-4">
                       <Badge variant={customer.status === 'Active' ? 'success' : 'secondary'} className="bg-opacity-10 shadow-none">
-                        {customer.status}
+                        {tv(t, 'cs.', customer.status)}
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-right font-mono">
@@ -162,7 +165,7 @@ export function CustomersPage() {
                           <Edit className="size-4 text-white/60 hover:text-sky-400" />
                         </Button>
                         <Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => {
-                          if (confirm(`Are you sure you want to delete ${customer.name}?`)) {
+                          if (confirm(t('cu.deleteConfirm', { name: customer.name }))) {
                             deleteCustomerMutation.mutate(customer.id!);
                           }
                         }}>
@@ -177,7 +180,7 @@ export function CustomersPage() {
           )}
           {!isLoading && filteredCustomers.length === 0 && (
             <div className="p-12 text-center text-white/40">
-              No customers found on this page.
+              {t('cu.none')}
             </div>
           )}
         </div>
@@ -186,7 +189,7 @@ export function CustomersPage() {
         {meta && meta.totalPages > 1 && (
           <div className="p-4 border-t border-white/10 flex items-center justify-between bg-white/[0.01]">
             <div className="text-xs text-white/50">
-              Showing page {meta.page} of {meta.totalPages} ({meta.totalItems} total customers)
+              {t('cu.page', { page: meta.page, pages: meta.totalPages, total: meta.totalItems })}
             </div>
             <div className="flex gap-2">
               <Button 
@@ -197,7 +200,7 @@ export function CustomersPage() {
                 className="text-white hover:bg-white/5 border border-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ChevronLeft className="size-4 mr-1" />
-                Previous
+                {t('c.prev')}
               </Button>
               <Button 
                 variant="ghost" 
@@ -206,7 +209,7 @@ export function CustomersPage() {
                 onClick={() => setPage(p => Math.min(meta.totalPages, p + 1))}
                 className="text-white hover:bg-white/5 border border-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
-                Next
+                {t('c.next')}
                 <ChevronRight className="size-4 ml-1" />
               </Button>
             </div>
@@ -219,45 +222,45 @@ export function CustomersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10">
-              <h2 className="text-xl font-bold text-white">{editingCustomer ? 'Edit Customer' : 'New Customer'}</h2>
+              <h2 className="text-xl font-bold text-white">{editingCustomer ? t('cu.edit') : t('cu.new')}</h2>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">Name</label>
+                <label className="block text-xs text-white/70 mb-1 font-medium">{t('cu.name')}</label>
                 <Input required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">Email</label>
+                <label className="block text-xs text-white/70 mb-1 font-medium">{t('c.email')}</label>
                 <Input required type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">Company</label>
+                <label className="block text-xs text-white/70 mb-1 font-medium">{t('c.company')}</label>
                 <Input value={formData.company} onChange={e => setFormData({...formData, company: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">Status</label>
+                <label className="block text-xs text-white/70 mb-1 font-medium">{t('c.status')}</label>
                 <select 
                   className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
                   value={formData.status}
                   onChange={e => setFormData({...formData, status: e.target.value})}
                 >
-                  <option value="Active" className="bg-[#0a0a0a]">Active</option>
-                  <option value="Inactive" className="bg-[#0a0a0a]">Inactive</option>
-                  <option value="Lead" className="bg-[#0a0a0a]">Lead</option>
+                  <option value="Active" className="bg-[#0a0a0a]">{t('cs.Active')}</option>
+                  <option value="Inactive" className="bg-[#0a0a0a]">{t('cs.Inactive')}</option>
+                  <option value="Lead" className="bg-[#0a0a0a]">{t('cs.Lead')}</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">Revenue Value ($)</label>
+                <label className="block text-xs text-white/70 mb-1 font-medium">{t('cu.value')}</label>
                 <Input type="number" value={formData.value} onChange={e => setFormData({...formData, value: Number(e.target.value)})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div className="flex justify-end gap-2 mt-6">
-                <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">Cancel</Button>
+                <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">{t('c.cancel')}</Button>
                 <Button 
                   type="submit" 
                   disabled={createCustomerMutation.isPending || updateCustomerMutation.isPending} 
                   className="bg-sky-500 hover:bg-sky-600 text-white cursor-pointer"
                 >
-                  {(createCustomerMutation.isPending || updateCustomerMutation.isPending) ? 'Saving...' : 'Save Customer'}
+                  {(createCustomerMutation.isPending || updateCustomerMutation.isPending) ? t('c.saving') : t('cu.saveBtn')}
                 </Button>
               </div>
             </form>
