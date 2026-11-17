@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 
 import { latinToCyrillicUz } from './translit';
 import { extraEn, extraRu, extraUz, uzCyrlOverrides } from './i18n-extra';
+import { setAppLocale } from './locale';
 import { pagesEn, pagesRu, pagesUz } from './i18n-pages';
 
 export type Language = 'uz' | 'uz-Cyrl' | 'ru' | 'en';
@@ -451,6 +452,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     return saved && dictionaries[saved] ? saved : 'uz';
   });
 
+  setAppLocale(language);
   useEffect(() => {
     localStorage.setItem('crm-language', language);
     document.documentElement.lang = language === 'uz-Cyrl' ? 'uz-Cyrl' : language;

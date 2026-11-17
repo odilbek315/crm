@@ -347,7 +347,7 @@ export function DashboardPage() {
                           }}
                           className={cn("w-full mt-3 h-9 lg:h-10 rounded-xl transition-all group border flex justify-center items-center gap-2 text-xs lg:text-sm font-semibold cursor-pointer", card.buttonStyle)}
                         >
-                          Ko'rish
+                          {tr('db.view')}
                           <ArrowRight className="size-3.5 lg:size-4 group-hover:translate-x-1 transition-transform" />
                         </Button>
                       )}

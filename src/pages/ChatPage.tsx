@@ -18,8 +18,8 @@ function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   );
 }
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const dayOf = (iso: string) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long' });
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
 function titleOf(c: ChatConversation, myId: string | null, tr: (k: string) => string) {
   if (c.kind === 'group') return c.title ?? tr('ch.group');

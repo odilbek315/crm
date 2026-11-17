@@ -402,6 +402,7 @@ const P: Record<string, Row> = {
   'db.analytics.t': ['Tahlillar', 'Аналитика', 'Analytics'],
   'db.analytics.d': ['Hisobotlar va biznes tahlillar', 'Отчёты и бизнес-аналитика', 'Reports and business analytics'],
   'db.analytics.s': ["Umumiy o'sish", 'Общий рост', 'Overall growth'],
+  'db.view': ["Ko'rish", 'Открыть', 'View'],
   'db.rotate': ['Kartalarni aylantirish', 'Листать карточки', 'Rotate cards'],
   'db.open': ['Kartani ochish', 'Открыть карточку', 'Open card'],
   'db.ai': ['AI yordamchi', 'ИИ-помощник', 'AI assistant'],

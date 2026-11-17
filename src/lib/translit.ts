@@ -1,7 +1,7 @@
 /** O'zbek lotin → kirill. Lug'atdagi lotin matnlardan kirill varianti avtomatik hosil qilinadi;
  *  noto'g'ri chiqqan joylar `uzCyrlOverrides` orqali qo'lda tuzatiladi. */
 const APOS = "['‘’ʻʼ`]";
-const KEEP = new Set(['CRM', 'AI', 'API', 'SKU', 'MFA', 'URL', 'ID', 'HR', 'PDF', 'KPI', 'BI', 'SDK', 'Gemini', 'Email', 'Telegram']);
+const KEEP = new Set(['CRM', 'AI', 'API', 'SKU', 'MFA', 'URL', 'ID', 'HR', 'PDF', 'KPI', 'BI', 'SDK', 'Gemini', 'Email', 'Telegram', 'Google', 'Authenticator', 'Authy', '1Password', 'Owner', 'Admin', 'Liquid', 'TOTP', 'otpauth', 'QR', 'SKU', 'OS', 'B2B']);
 
 const PAIRS: Array<[RegExp, string]> = [
   [new RegExp(`O${APOS}`, 'g'), 'Ў'], [new RegExp(`o${APOS}`, 'g'), 'ў'],
