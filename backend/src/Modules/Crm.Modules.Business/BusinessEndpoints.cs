@@ -20,6 +20,7 @@ public static class BusinessServiceExtensions
         s.AddSingleton<BusinessStore>();
         s.AddSingleton<PipelineStore>();
         s.AddSingleton<ActivityStore>();
+        s.AddSingleton<NotificationStore>();
         s.AddSingleton<AiStore>();
         s.AddSingleton<AiCache>();
         s.AddHttpClient<IAiProvider, GeminiProvider>();
@@ -71,6 +72,9 @@ public static class BusinessEndpoints
         api.MapGet("/analytics/funnel", (Guid? pipelineId, int? days, HttpContext h, PipelineStore s, CancellationToken ct) => s.Funnel(pipelineId, days, h, ct)).RequirePermission("deals.read");
 
         // Barcha korxonalardagi menga berilgan vazifalar
+        api.MapGet("/notifications", (int? limit, bool? unreadOnly, HttpContext h, NotificationStore s, CancellationToken ct) => s.List(limit, unreadOnly, h, ct)).RequireMember();
+        api.MapPost("/notifications/{id:guid}/read", (Guid id, HttpContext h, NotificationStore s, CancellationToken ct) => s.MarkRead(id, h, ct)).RequireMember();
+        api.MapPost("/notifications/read-all", (HttpContext h, NotificationStore s, CancellationToken ct) => s.MarkAllRead(h, ct)).RequireMember();
         api.MapGet("/me/tasks", (ClaimsPrincipal u, BusinessStore s, CancellationToken ct) => s.MyTasks(u, ct)).RequireAuthorization();
 
         api.MapGet("/analytics/finance", (HttpContext h, BusinessStore s, CancellationToken ct) => s.FinanceStats(h, ct)).RequirePermission("invoices.read");
