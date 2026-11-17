@@ -5,17 +5,12 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { useTasks, useCreateTask, useUpdateTask } from '../frontend/hooks/useTasks';
+import { useI18n } from '../lib/i18n';
 
 const TASK_STAGES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
 
-const STAGE_LABELS: Record<string, string> = {
-  'TODO': 'Todo',
-  'IN_PROGRESS': 'In Progress',
-  'REVIEW': 'Review',
-  'DONE': 'Done'
-};
-
 export function TasksPage() {
+  const { t: tr } = useI18n();
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -57,12 +52,12 @@ export function TasksPage() {
     <div className="space-y-6 h-full flex flex-col">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Task Management</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Organize work, track deadlines, and collaborate.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('tk.title')}</h1>
+          <p className="text-muted-foreground mt-1 text-sm">{tr('tk.sub')}</p>
         </div>
         <Button onClick={() => setIsModalOpen(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
-          Create Task
+          {tr('tk.create')}
         </Button>
       </div>
 
@@ -70,7 +65,7 @@ export function TasksPage() {
         <div className="relative flex-1 w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
           <Input 
-            placeholder="Search tasks..." 
+            placeholder={tr('tk.search')} 
             className="pl-9 bg-black/40 border-white/10 text-white placeholder:text-white/30 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)]"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -81,13 +76,13 @@ export function TasksPage() {
             onClick={() => setView('kanban')}
             className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all cursor-pointer ${view === 'kanban' ? 'bg-white/10 text-white shadow-sm' : 'text-white/50 hover:text-white'}`}
           >
-            Board
+            {tr('ld.board')}
           </button>
           <button 
             onClick={() => setView('list')}
             className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all cursor-pointer ${view === 'list' ? 'bg-white/10 text-white shadow-sm' : 'text-white/50 hover:text-white'}`}
           >
-            List
+            {tr('ld.list')}
           </button>
         </div>
       </div>
@@ -97,7 +92,7 @@ export function TasksPage() {
           <Loader2 className="size-8 animate-spin text-white/50" />
         </div>
       ) : error ? (
-        <div className="p-12 text-center text-red-400">Failed to load tasks from server</div>
+        <div className="p-12 text-center text-red-400">{tr('c.loadFailed')}</div>
       ) : view === 'kanban' ? (
         <div className="flex-1 overflow-x-auto custom-scrollbar pb-4 min-h-[500px]">
           <div className="flex gap-4 h-full min-w-max">
@@ -106,7 +101,7 @@ export function TasksPage() {
               return (
                 <div key={stage} className="glass-card w-80 flex flex-col gap-3 rounded-2xl p-4 shrink-0 transition-all hover:bg-black/20">
                   <div className="flex items-center justify-between px-2 mb-2">
-                    <h3 className="font-semibold text-sm tracking-wide text-white/80">{STAGE_LABELS[stage]}</h3>
+                    <h3 className="font-semibold text-sm tracking-wide text-white/80">{tr(`tk.st.${stage}`)}</h3>
                     <Badge variant="secondary" className="bg-white/10 text-white border-white/10">{stageTasks.length}</Badge>
                   </div>
                   <div className="flex flex-col gap-3 overflow-y-auto custom-scrollbar flex-1 pr-1">
@@ -115,7 +110,7 @@ export function TasksPage() {
                     ))}
                     {stageTasks.length === 0 && (
                       <div className="p-8 text-center text-xs text-white/20 border border-dashed border-white/5 rounded-xl">
-                        Vazifalar mavjud emas
+                        {tr('tk.empty')}
                       </div>
                     )}
                   </div>
@@ -130,10 +125,10 @@ export function TasksPage() {
             <table className="w-full text-sm text-left">
               <thead className="text-xs text-white/50 uppercase bg-white/5 border-b border-white/10 sticky top-0 backdrop-blur-md">
                 <tr>
-                  <th className="px-6 py-4 font-medium">Task</th>
-                  <th className="px-6 py-4 font-medium">Status</th>
-                  <th className="px-6 py-4 font-medium">Priority</th>
-                  <th className="px-6 py-4 font-medium">Due Date</th>
+                  <th className="px-6 py-4 font-medium">{tr('tk.col.task')}</th>
+                  <th className="px-6 py-4 font-medium">{tr('c.status')}</th>
+                  <th className="px-6 py-4 font-medium">{tr('tk.col.priority')}</th>
+                  <th className="px-6 py-4 font-medium">{tr('tk.col.due')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -141,7 +136,7 @@ export function TasksPage() {
                   <tr key={task.id} className="hover:bg-white/[0.03] transition-colors group">
                     <td className="px-6 py-4">
                       <div className="font-medium text-white">{task.title}</div>
-                      <div className="text-xs text-white/50 mt-1 truncate max-w-xs">{task.description || 'Izoh yozilmagan'}</div>
+                      <div className="text-xs text-white/50 mt-1 truncate max-w-xs">{task.description || tr('tk.noDesc')}</div>
                     </td>
                     <td className="px-6 py-4">
                       <select 
@@ -150,7 +145,7 @@ export function TasksPage() {
                         onChange={e => handleUpdateStatus(task.id!, e.target.value)}
                       >
                         {TASK_STAGES.map(stage => (
-                          <option key={stage} value={stage} className="bg-[#0a0a0a]">{STAGE_LABELS[stage]}</option>
+                          <option key={stage} value={stage} className="bg-[#0a0a0a]">{tr(`tk.st.${stage}`)}</option>
                         ))}
                       </select>
                     </td>
@@ -158,7 +153,7 @@ export function TasksPage() {
                        <PriorityBadge priority={task.priority!} />
                     </td>
                     <td className="px-6 py-4 text-white/60 font-mono text-xs whitespace-nowrap">
-                      {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'Belgilanmagan'}
+                      {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : tr('tk.noDue')}
                     </td>
                   </tr>
                 ))}
@@ -173,16 +168,16 @@ export function TasksPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10 flex justify-between items-center">
-              <h2 className="text-xl font-bold text-white">Yangi vazifa yaratish</h2>
+              <h2 className="text-xl font-bold text-white">{tr('tk.modal')}</h2>
               <Button variant="ghost" size="icon" onClick={() => setIsModalOpen(false)} className="text-white/60 hover:text-white rounded-full">✕</Button>
             </div>
             <form onSubmit={handleCreateTask} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium font-mono">Title</label>
+                <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.title')}</label>
                 <Input required value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium font-mono">Description</label>
+                <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.desc')}</label>
                 <textarea 
                   value={formData.description} 
                   onChange={e => setFormData({...formData, description: e.target.value})} 
@@ -191,30 +186,30 @@ export function TasksPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium font-mono">Priority</label>
+                  <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.col.priority')}</label>
                   <select 
                     className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
                     value={formData.priority}
                     onChange={e => setFormData({...formData, priority: e.target.value})}
                   >
-                    <option value="LOW" className="bg-[#0a0a0a]">Low</option>
-                    <option value="MEDIUM" className="bg-[#0a0a0a]">Medium</option>
-                    <option value="HIGH" className="bg-[#0a0a0a]">High</option>
+                    <option value="LOW" className="bg-[#0a0a0a]">{tr('tk.pr.LOW')}</option>
+                    <option value="MEDIUM" className="bg-[#0a0a0a]">{tr('tk.pr.MEDIUM')}</option>
+                    <option value="HIGH" className="bg-[#0a0a0a]">{tr('tk.pr.HIGH')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium font-mono">Due Date</label>
+                  <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.col.due')}</label>
                   <Input type="date" value={formData.dueDate} onChange={e => setFormData({...formData, dueDate: e.target.value})} className="bg-white/5 border-white/10 text-white" />
                 </div>
               </div>
               <div className="flex justify-end gap-2 mt-6">
-                <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">Cancel</Button>
+                <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">{tr('c.cancel')}</Button>
                 <Button 
                   type="submit" 
                   disabled={createTaskMutation.isPending} 
                   className="bg-sky-500 hover:bg-sky-600 text-white cursor-pointer"
                 >
-                  {createTaskMutation.isPending ? 'Saving...' : 'Create Task'}
+                  {createTaskMutation.isPending ? tr('c.saving') : tr('tk.create')}
                 </Button>
               </div>
             </form>
@@ -226,6 +221,7 @@ export function TasksPage() {
 }
 
 function PriorityBadge({ priority }: { priority: string }) {
+  const { t: tr } = useI18n();
   const colors: Record<string, string> = {
     LOW: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20',
     MEDIUM: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
@@ -234,12 +230,13 @@ function PriorityBadge({ priority }: { priority: string }) {
   
   return (
     <span className={`px-2 py-0.5 rounded text-xs border ${colors[priority] || colors.MEDIUM}`}>
-      {priority}
+      {tr(`tk.pr.${priority}`)}
     </span>
   );
 }
 
 function TaskCard({ task, onStatusChange }: { task: any; onStatusChange: (id: string, newStatus: string) => void }) {
+  const { t: tr } = useI18n();
   return (
     <div className="p-4 rounded-xl bg-black/40 border border-white/5 outline outline-1 outline-transparent hover:outline-white/20 hover:bg-black/60 transition-all cursor-pointer group shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]">
       <div className="flex justify-between items-start mb-2">
@@ -250,18 +247,18 @@ function TaskCard({ task, onStatusChange }: { task: any; onStatusChange: (id: st
           onChange={e => onStatusChange(task.id!, e.target.value)}
         >
           {TASK_STAGES.map(stage => (
-            <option key={stage} value={stage} className="bg-[#0a0a0a]">{STAGE_LABELS[stage]}</option>
+            <option key={stage} value={stage} className="bg-[#0a0a0a]">{tr(`tk.st.${stage}`)}</option>
           ))}
         </select>
       </div>
       
       <h4 className="font-semibold text-white text-sm group-hover:text-sky-300 transition-colors mb-1">{task.title}</h4>
-      <p className="text-xs text-white/50 mt-0.5 line-clamp-2">{task.description || 'Izoh yo\'q'}</p>
+      <p className="text-xs text-white/50 mt-0.5 line-clamp-2">{task.description || tr('tk.noDesc')}</p>
       
       <div className="flex items-center justify-between mt-4 border-t border-white/10 pt-3">
         <div className="flex gap-2 items-center text-white/40">
            <Clock className="size-3" />
-           <span className="text-[10px] font-mono">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'Due: N/A'}</span>
+           <span className="text-[10px] font-mono">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : tr('tk.dueNA')}</span>
         </div>
       </div>
     </div>
