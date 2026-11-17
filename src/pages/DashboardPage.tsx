@@ -19,6 +19,7 @@ import { cn } from '../lib/utils';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useDashboardSummary } from '../frontend/hooks/useAnalytics';
+import { useI18n } from '../lib/i18n';
 
 const cards = [
   {
@@ -95,6 +96,7 @@ const cards = [
 ];
 
 export function DashboardPage() {
+  const { t: tr } = useI18n();
   const navigate = useNavigate();
   const [activeIndex, setActiveIndex] = useState(2); // Center on 'leads'
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -159,7 +161,7 @@ export function DashboardPage() {
     return (
       <div className="flex h-[80vh] items-center justify-center">
         <Loader2 className="size-8 animate-spin text-purple-400" />
-        <span className="ml-3 text-white/70">Panel ma'lumotlari yuklanmoqda...</span>
+        <span className="ml-3 text-white/70">{tr('db.loading')}</span>
       </div>
     );
   }
@@ -274,14 +276,14 @@ export function DashboardPage() {
                       </div>
                     </div>
                     
-                    <h3 className="text-xl lg:text-2xl font-display font-bold text-white text-left mb-1.5 tracking-tight">{card.title}</h3>
+                    <h3 className="text-xl lg:text-2xl font-display font-bold text-white text-left mb-1.5 tracking-tight">{tr(`db.${card.id}.t`)}</h3>
                     <p className="text-[10px] lg:text-xs text-left text-white/50 mb-6 leading-relaxed">
-                      {card.description}
+                      {tr(`db.${card.id}.d`)}
                     </p>
 
                     <div className="mt-auto space-y-4 lg:space-y-5">
                       <div className="text-left">
-                        <p className="text-[9px] lg:text-[10px] text-white/40 mb-1 uppercase tracking-wider">{card.stats.label}</p>
+                        <p className="text-[9px] lg:text-[10px] text-white/40 mb-1 uppercase tracking-wider">{tr(`db.${card.id}.s`)}</p>
                         <div className="flex items-end justify-between">
                           <span className={cn("text-2xl lg:text-3xl font-light tracking-tight text-white", card.stats.valueColor)}>
                             {card.stats.value}
@@ -296,7 +298,7 @@ export function DashboardPage() {
 
                       {card.subStats && (
                         <div className="pt-3 border-t border-white/10 text-left">
-                           <p className="text-[9px] lg:text-[10px] text-white/40 mb-1 uppercase tracking-wider">{card.subStats.label}</p>
+                           <p className="text-[9px] lg:text-[10px] text-white/40 mb-1 uppercase tracking-wider">{tr(`db.${card.id}.s2`)}</p>
                            <span className="text-lg lg:text-xl font-light text-white">{card.subStats.value}</span>
                         </div>
                       )}
@@ -374,7 +376,7 @@ export function DashboardPage() {
           <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-6 text-[11px] text-white/40 uppercase tracking-widest font-medium bg-black/20 px-8 py-3 rounded-full backdrop-blur-md border border-white/5 z-20">
              <div className="flex items-center gap-2">
                <MousePointer2 className="size-3.5" />
-               <span>Kartalarni aylantirish</span>
+               <span>{tr('db.rotate')}</span>
              </div>
              <div className="flex gap-1.5 items-center">
                <Button variant="ghost" size="icon" onClick={prevCard} className="size-5 hover:bg-white/10 text-white/60 hover:text-white p-0 rounded-md">
@@ -386,7 +388,7 @@ export function DashboardPage() {
              </div>
              <div className="h-4 w-px bg-white/10" />
              <div className="flex items-center gap-2">
-               <span>Kartani ochish</span>
+               <span>{tr('db.open')}</span>
                <div className="size-4 rounded border border-white/30 flex items-center justify-center">
                   <div className="size-1.5 bg-white/50 rounded-full" />
                </div>
@@ -399,15 +401,15 @@ export function DashboardPage() {
         <div className="absolute bottom-8 right-4 lg:right-8 w-72 bg-black/60 border border-white/10 rounded-2xl p-5 backdrop-blur-xl shadow-[0_4px_25px_rgba(0,0,0,0.5)] z-20 flex flex-col gap-3">
           <div className="flex items-center gap-2 text-white/80 border-b border-white/5 pb-2">
             <Sparkles className="size-4 text-purple-400" />
-            <h2 className="font-semibold text-xs font-mono uppercase tracking-wider">AI Yordamchi</h2>
+            <h2 className="font-semibold text-xs font-mono uppercase tracking-wider">{tr('db.ai')}</h2>
           </div>
           <p className="text-xs text-white/95 leading-relaxed">
-            <span className="font-bold text-white">{summary?.newLeadsCount || 0} ta yangi lead</span> mavjud.
+            <span className="font-bold text-white">{tr('db.aiLeads', { n: summary?.newLeadsCount || 0 })}</span> {tr('db.aiTail')}
             <br />
-            Ularni qayta ishlash tavsiya etiladi!
+            {tr('db.aiAdvice')}
           </p>
           <Button onClick={() => navigate('/leads')} variant="ghost" className="w-full justify-between bg-[#241f33] hover:bg-[#322c47] text-purple-300 hover:text-purple-200 border border-purple-500/20 text-[11px] py-2 h-9 rounded-xl font-mono mt-1 cursor-pointer">
-            Tafsilotlar
+            {tr('db.details')}
             <ArrowRight className="size-3" />
           </Button>
         </div>
@@ -418,22 +420,22 @@ export function DashboardPage() {
       <div className="w-full space-y-6 pb-12 mt-6 px-6 lg:px-12">
          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="glass-card p-6 flex flex-col min-h-[300px]">
-               <h3 className="text-lg font-semibold text-white mb-4">Revenue Forecast</h3>
+               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.revForecast')}</h3>
                <div className="flex-1 flex items-center justify-center border border-dashed border-white/10 rounded-xl text-white/30">
-                  <span>[Revenue Projection Chart - Live]</span>
+                  <span>{tr('db.revChart')}</span>
                </div>
             </div>
             <div className="glass-card p-6 flex flex-col min-h-[300px]">
-               <h3 className="text-lg font-semibold text-white mb-4">Deal Forecast</h3>
+               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.dealForecast')}</h3>
                <div className="flex-1 flex items-center justify-center border border-dashed border-white/10 rounded-xl text-white/30">
-                  <span>[Pipeline Forecast Chart - Live]</span>
+                  <span>{tr('db.dealChart')}</span>
                </div>
             </div>
          </div>
 
          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
             <div className="glass-card p-6 flex flex-col lg:col-span-1">
-               <h3 className="text-lg font-semibold text-white mb-4">Top Employees</h3>
+               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.topEmp')}</h3>
                <div className="space-y-4">
                   {summary?.topEmployees?.map((emp) => (
                     <div key={emp.id} className="flex items-center gap-3">
@@ -447,13 +449,13 @@ export function DashboardPage() {
                     </div>
                   ))}
                   {(!summary?.topEmployees || summary.topEmployees.length === 0) && (
-                    <p className="text-xs text-white/40 italic">Xodimlar mavjud emas.</p>
+                    <p className="text-xs text-white/40 italic">{tr('db.noEmp')}</p>
                   )}
                </div>
             </div>
 
             <div className="glass-card p-6 flex flex-col lg:col-span-1">
-               <h3 className="text-lg font-semibold text-white mb-4">Top Customers</h3>
+               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.topCust')}</h3>
                <div className="space-y-4">
                   {summary?.topCustomers?.map((cust) => (
                     <div key={cust.id} className="flex items-center gap-3">
@@ -467,7 +469,7 @@ export function DashboardPage() {
                     </div>
                   ))}
                   {(!summary?.topCustomers || summary.topCustomers.length === 0) && (
-                    <p className="text-xs text-white/40 italic">Mijozlar mavjud emas.</p>
+                    <p className="text-xs text-white/40 italic">{tr('db.noCust')}</p>
                   )}
                </div>
             </div>
@@ -475,7 +477,7 @@ export function DashboardPage() {
 
          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="glass-card p-6 flex flex-col">
-               <h3 className="text-lg font-semibold text-white mb-4">Activity Feed</h3>
+               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.feed')}</h3>
                <div className="space-y-4 flex-1">
                   {summary?.activityFeed?.map((log) => (
                     <div key={log.id} className="flex gap-3 pb-3 border-b border-white/5">
@@ -487,31 +489,31 @@ export function DashboardPage() {
                     </div>
                   ))}
                   {(!summary?.activityFeed || summary.activityFeed.length === 0) && (
-                    <p className="text-xs text-white/40 italic">Faolliklar mavjud emas.</p>
+                    <p className="text-xs text-white/40 italic">{tr('db.noFeed')}</p>
                   )}
                </div>
             </div>
 
             <div className="glass-card p-6 flex flex-col">
-               <h3 className="text-lg font-semibold text-white mb-4">Approval Queue</h3>
+               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.approvals')}</h3>
                <div className="space-y-3 flex-1">
                   {summary?.approvalQueue?.map((app) => (
                     <div key={app.id} className="p-3 bg-black/40 rounded-xl border border-white/5 flex flex-col gap-2">
                        <div className="flex justify-between items-center">
                          <p className="text-sm font-medium text-white truncate pr-2">{app.title}</p>
-                         <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 text-[10px] shrink-0">Pending</Badge>
+                         <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 text-[10px] shrink-0">{tr('db.pending')}</Badge>
                        </div>
                        <p className="text-xs text-white/50">${(app.amount || 0).toLocaleString()}</p>
                     </div>
                   ))}
                   {(!summary?.approvalQueue || summary.approvalQueue.length === 0) && (
-                    <p className="text-xs text-white/40 italic">Tasdiqlashlar navbati bo'sh.</p>
+                    <p className="text-xs text-white/40 italic">{tr('db.noApprovals')}</p>
                   )}
                </div>
             </div>
 
             <div className="glass-card p-6 flex flex-col">
-               <h3 className="text-lg font-semibold text-white mb-4">Pending Tasks</h3>
+               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.pendingTasks')}</h3>
                <div className="space-y-3 flex-1">
                   {summary?.pendingTasks?.map((task) => (
                     <div key={task.id} className="flex items-start gap-3 p-3 bg-black/40 rounded-xl border border-white/5">
@@ -526,7 +528,7 @@ export function DashboardPage() {
                     </div>
                   ))}
                   {(!summary?.pendingTasks || summary.pendingTasks.length === 0) && (
-                    <p className="text-xs text-white/40 italic">Vazifalar mavjud emas.</p>
+                    <p className="text-xs text-white/40 italic">{tr('db.noTasks')}</p>
                   )}
                </div>
             </div>
