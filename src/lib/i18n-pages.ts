@@ -559,6 +559,9 @@ const P: Record<string, Row> = {
   'fn.payConfirm': ["Ushbu hisob-fakturani to'langan deb belgilamoqchimisiz?", 'Отметить этот счёт как оплаченный?', 'Mark this invoice as paid?'],
   'fn.payErr': ["Hisob-fakturani to'lashda xatolik: {msg}", 'Ошибка при оплате счёта: {msg}', 'Error paying invoice: {msg}'],
   'fn.loading': ["Moliyaviy ma'lumotlar yuklanmoqda...", 'Загрузка финансовых данных...', 'Loading financial data...'],
+
+  'pl.color': ['Rang', 'Цвет', 'Colour'], 'pl.up': ['Yuqoriga', 'Вверх', 'Move up'], 'pl.down': ['Pastga', 'Вниз', 'Move down'],
+  'nav.noNotif': ["Hozircha bildirishnomalar yo'q.", 'Уведомлений пока нет.', 'No notifications yet.'],
 };
 
 export const pagesUz: Record<string, string> = {};

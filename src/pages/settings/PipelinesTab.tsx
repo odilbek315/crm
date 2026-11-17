@@ -20,7 +20,7 @@ function StageRow({ p, s, i, last, manage, onError }: { p: Pipeline; s: Pipeline
   const dirty = name.trim() !== s.name || Number(prob) !== s.probability || color !== s.color;
   return (
     <div className="flex flex-wrap items-center gap-2 py-1.5 border-b border-white/5">
-      <input type="color" aria-label="Rang" disabled={!manage} value={color} onChange={(e) => setColor(e.target.value)} className="size-7 bg-transparent border-0 p-0" />
+      <input type="color" aria-label={tr('pl.color')} disabled={!manage} value={color} onChange={(e) => setColor(e.target.value)} className="size-7 bg-transparent border-0 p-0" />
       <input className={`${inputClass} w-48`} aria-label={tr('pl.stageName')} disabled={!manage} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
       <span className="text-xs text-white/50 w-20">{tr(`pl.kind.${s.kind}`)}</span>
       <label className="text-xs text-white/50 flex items-center gap-1">Ehtimol
@@ -29,8 +29,8 @@ function StageRow({ p, s, i, last, manage, onError }: { p: Pipeline; s: Pipeline
       <span className="text-xs text-white/40">{s.dealCount ?? 0} ta bitim</span>
       {manage && (
         <div className="ml-auto flex gap-1">
-          <button className={btnGhost} disabled={i === 0} onClick={() => swap(-1)} aria-label="Yuqoriga">↑</button>
-          <button className={btnGhost} disabled={last} onClick={() => swap(1)} aria-label="Pastga">↓</button>
+          <button className={btnGhost} disabled={i === 0} onClick={() => swap(-1)} aria-label={tr('pl.up')}>↑</button>
+          <button className={btnGhost} disabled={last} onClick={() => swap(1)} aria-label={tr('pl.down')}>↓</button>
           {dirty && <button className={btnPrimary} onClick={() => upd.mutate({ name: name.trim(), probability: Number(prob), color }, { onError })}>{tr('c.save')}</button>}
           <button className={btnDanger} onClick={() => del.mutate(undefined as never, { onError })}>{tr('c.delete')}</button>
         </div>

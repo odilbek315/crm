@@ -317,7 +317,7 @@ export function DashboardLayout() {
                   <button className="text-[10px] text-white/50 hover:text-white transition-colors uppercase tracking-wider font-semibold">{t('notifications.markAllRead')}</button>
                 </div>
                 <div className="max-h-[350px] overflow-y-auto custom-scrollbar">
-                   <p className="p-6 text-center text-xs text-white/40">Hozircha bildirishnomalar yo'q.</p>
+                   <p className="p-6 text-center text-xs text-white/40">{t('nav.noNotif')}</p>
                 </div>
                 <div className="p-3 border-t border-white/10 text-center">
                   <button className="text-xs text-sky-400 font-medium hover:text-sky-300 transition-colors">{t('notifications.viewAll')}</button>
