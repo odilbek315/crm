@@ -4,8 +4,11 @@ import { CheckCircle, XCircle, FileText, Loader2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useApprovals, useUpdateApprovalStatus } from '../frontend/hooks/useApprovals';
+import { useI18n } from '../lib/i18n';
+import { tv } from '../lib/i18n-util';
 
 export function ApprovalsPage() {
+  const { t: tr } = useI18n();
   const { data: approvals = [], isLoading, error } = useApprovals();
   const updateStatusMutation = useUpdateApprovalStatus();
 
@@ -17,8 +20,8 @@ export function ApprovalsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Approval Queue</h1>
-          <p className="text-white/60 mt-1 text-sm">Manage multi-stage business approvals and requests.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('ap2.title')}</h1>
+          <p className="text-white/60 mt-1 text-sm">{tr('ap2.sub')}</p>
         </div>
       </div>
 
@@ -27,7 +30,7 @@ export function ApprovalsPage() {
           <Loader2 className="size-8 animate-spin text-white/50" />
         </div>
       ) : error ? (
-        <div className="p-12 text-center text-red-400">Tasdiqlash so'rovlarini yuklab bo'lmadi</div>
+        <div className="p-12 text-center text-red-400">{tr('ap2.loadErr')}</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {approvals.map(approval => {
@@ -42,7 +45,7 @@ export function ApprovalsPage() {
                       approval.status === 'Pending' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
                       'bg-white/5 text-white/50 border-white/10'
                     }`}>
-                      {approval.status}
+                      {tv(tr, 'as.', approval.status)}
                     </Badge>
                     <span className="text-xs text-white/40 font-mono">
                       {approval.createdAt ? new Date(approval.createdAt).toLocaleDateString() : ''}
@@ -66,8 +69,8 @@ export function ApprovalsPage() {
                       {requester?.name?.charAt(0) || 'U'}
                     </div>
                     <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-medium text-white truncate">{requester?.name || 'Foydalanuvchi'}</span>
-                      <span className="text-[10px] text-white/40 uppercase tracking-wider truncate">{requester?.role || 'Xodim'}</span>
+                      <span className="text-sm font-medium text-white truncate">{requester?.name || tr('ap2.user')}</span>
+                      <span className="text-[10px] text-white/40 uppercase tracking-wider truncate">{requester?.role || tr('ap2.employee')}</span>
                     </div>
                   </div>
 
@@ -79,7 +82,7 @@ export function ApprovalsPage() {
                         className="flex-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle className="size-4 mr-2" />
-                        Approve
+                        {tr('ap2.approve')}
                       </Button>
                       <Button 
                         variant="outline" 
@@ -88,17 +91,17 @@ export function ApprovalsPage() {
                         className="flex-1 bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20 hover:text-red-300 cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="size-4 mr-2" />
-                        Reject
+                        {tr('ap2.reject')}
                       </Button>
                     </div>
                   )}
                   {approval.status !== 'Pending' && (
                     <Button 
                       variant="outline" 
-                      onClick={() => alert(`Batafsil ko'rish: ${approval.title}`)}
+                      onClick={() => alert(tr('ap2.viewInfo', { title: approval.title }))}
                       className="w-full bg-transparent border-white/10 text-white/50 hover:text-white hover:bg-white/5 cursor-pointer"
                     >
-                      View Details
+                      {tr('ap2.view')}
                     </Button>
                   )}
                 </div>
@@ -107,7 +110,7 @@ export function ApprovalsPage() {
           })}
           {approvals.length === 0 && (
             <div className="col-span-full p-12 text-center text-white/40 italic">
-              Tasdiqlash so'rovlari mavjud emas.
+              {tr('ap2.empty')}
             </div>
           )}
         </div>

@@ -424,6 +424,28 @@ const P: Record<string, Row> = {
   'db.noApprovals': ["Tasdiqlashlar navbati bo'sh.", 'Очередь согласований пуста.', 'The approval queue is empty.'],
   'db.pendingTasks': ['Kutilayotgan vazifalar', 'Ожидающие задачи', 'Pending tasks'],
   'db.noTasks': ['Vazifalar mavjud emas.', 'Задач нет.', 'No tasks.'],
+
+  // Hujjatlar
+  'dc.title': ['Hujjatlar markazi', 'Центр документов', 'Document center'],
+  'dc.sub': ["Shartnomalar, hisob-fakturalar va kompaniya fayllari uchun xavfsiz saqlash.", 'Безопасное хранилище договоров, счетов и файлов компании.', 'Secure storage for contracts, invoices and company files.'],
+  'dc.upload': ['Fayl yuklash', 'Загрузить файл', 'Upload file'],
+  'dc.uploadInfo': ["Hujjat yuklash funksiyasi tizim ma'lumotlar bazasi orqali boshqariladi.", 'Загрузка документов управляется через базу данных системы.', 'Document upload is managed through the system database.'],
+  'dc.storage': ['Band joy', 'Занято места', 'Storage used'],
+  'dc.total': ['Jami fayllar', 'Всего файлов', 'Total files'],
+  'dc.search': ['Hujjatlarni nom bo\'yicha qidirish...', 'Поиск документов по названию...', 'Search documents by name...'],
+  'dc.none': ['Hujjatlar topilmadi.', 'Документы не найдены.', 'No documents found.'],
+  // Tasdiqlashlar
+  'ap2.title': ['Tasdiqlash navbati', 'Очередь согласований', 'Approval queue'],
+  'ap2.sub': ["Ko'p bosqichli biznes tasdiqlash va so'rovlarni boshqaring.", 'Управляйте многоэтапными согласованиями и запросами.', 'Manage multi-stage business approvals and requests.'],
+  'ap2.loadErr': ["Tasdiqlash so'rovlarini yuklab bo'lmadi", 'Не удалось загрузить запросы на согласование', 'Could not load approval requests'],
+  'ap2.user': ['Foydalanuvchi', 'Пользователь', 'User'],
+  'ap2.employee': ['Xodim', 'Сотрудник', 'Employee'],
+  'ap2.approve': ['Tasdiqlash', 'Согласовать', 'Approve'],
+  'ap2.reject': ['Rad etish', 'Отклонить', 'Reject'],
+  'ap2.view': ["Batafsil ko'rish", 'Подробнее', 'View details'],
+  'ap2.viewInfo': ["Batafsil ko'rish: {title}", 'Подробнее: {title}', 'View details: {title}'],
+  'ap2.empty': ["Tasdiqlash so'rovlari mavjud emas.", 'Запросов на согласование нет.', 'No approval requests.'],
+  'as.Approved': ['Tasdiqlangan', 'Согласовано', 'Approved'], 'as.Rejected': ['Rad etilgan', 'Отклонено', 'Rejected'], 'as.Pending': ['Kutilmoqda', 'Ожидает', 'Pending'],
 };
 
 export const pagesUz: Record<string, string> = {};
