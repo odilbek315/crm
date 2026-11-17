@@ -18,8 +18,11 @@ import {
   usePayInvoice 
 } from '../frontend/hooks/useFinance';
 import { useCustomers } from '../frontend/hooks/useCustomers';
+import { useI18n } from '../lib/i18n';
+import { tv } from '../lib/i18n-util';
 
 export function FinancePage() {
+  const { t: tr } = useI18n();
   const [page, setPage] = useState(1);
   const limit = 8;
 
@@ -85,7 +88,7 @@ export function FinancePage() {
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerId || !dueDate || formItems.some(item => !item.productId)) {
-      alert('Iltimos, barcha maydonlarni to\'ldiring va kamida bitta mahsulotni tanlang.');
+      alert(tr('fn.fillAll'));
       return;
     }
 
@@ -101,18 +104,18 @@ export function FinancePage() {
         setFormItems([{ productId: '', quantity: 1 }]);
       },
       onError: (err: any) => {
-        const errorMsg = err.response?.data?.error || err.message || 'Xatolik yuz berdi.';
-        alert(`Hisob-faktura yaratishda xatolik: ${errorMsg}`);
+        const errorMsg = err.response?.data?.error || err.message || tr('fn.errGeneric');
+        alert(tr('fn.createErr', { msg: errorMsg }));
       }
     });
   };
 
   const handlePayInvoice = (id: string) => {
-    if (confirm('Ushbu hisob-fakturani to\'langan deb belgilamoqchimisiz?')) {
+    if (confirm(tr('fn.payConfirm'))) {
       payInvoiceMutation.mutate(id, {
         onError: (err: any) => {
-          const errorMsg = err.response?.data?.error || err.message || 'Xatolik yuz berdi.';
-          alert(`Hisob-fakturani to'lashda xatolik: ${errorMsg}`);
+          const errorMsg = err.response?.data?.error || err.message || tr('fn.errGeneric');
+          alert(tr('fn.payErr', { msg: errorMsg }));
         }
       });
     }
@@ -123,7 +126,7 @@ export function FinancePage() {
     return (
       <div className="flex h-[80vh] items-center justify-center">
         <Loader2 className="size-8 animate-spin text-sky-400" />
-        <span className="ml-3 text-white/70">Moliyaviy ma'lumotlar yuklanmoqda...</span>
+        <span className="ml-3 text-white/70">{tr('fn.loading')}</span>
       </div>
     );
   }
@@ -133,8 +136,8 @@ export function FinancePage() {
       {/* Header section */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">Moliya & ERP</h1>
-          <p className="text-white/60 mt-1 text-sm">Tashkilotning daromadlari, qarzdorliklari va ombor hisobi.</p>
+          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('fn.title')}</h1>
+          <p className="text-white/60 mt-1 text-sm">{tr('fn.sub')}</p>
         </div>
         <div className="flex gap-3">
           <Button 
@@ -142,15 +145,15 @@ export function FinancePage() {
             className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)] cursor-pointer"
           >
             <Plus className="size-4 mr-2" />
-            Faktura Chiqarish
+            {tr('fn.issue')}
           </Button>
           <Button 
-            onClick={() => alert("Moliyaviy hisobotlar muvaffaqiyatli yuklab olindi (PDF/Excel formatida).")}
+            onClick={() => alert(tr('fn.exportInfo'))}
             variant="outline" 
             className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer"
           >
             <Download className="size-4 mr-2" />
-            Eksport Qilish
+            {tr('fn.export')}
           </Button>
         </div>
       </div>
@@ -162,7 +165,7 @@ export function FinancePage() {
             <Wallet className="size-16" />
           </div>
           <CardContent className="p-6">
-            <p className="text-sm font-medium text-indigo-300 tracking-wide">Jami Daromad (Paid)</p>
+            <p className="text-sm font-medium text-indigo-300 tracking-wide">{tr('fn.revenue')}</p>
             <p className="text-4xl font-display font-bold mt-2 text-white glow-text">
               ${stats?.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
             </p>
@@ -171,37 +174,37 @@ export function FinancePage() {
                 <ArrowUpRight className="size-3 mr-1 text-emerald-400" />
                 {stats?.paidRatio || 0}%
               </span>
-              to'langan fakturalar nisbati
+              {tr('fn.paidRatio')}
             </div>
           </CardContent>
         </Card>
 
         <Card className="glass-card">
           <CardContent className="p-6">
-            <p className="text-sm font-medium text-white/50 tracking-wide">Qarzdorlik (Outstanding)</p>
+            <p className="text-sm font-medium text-white/50 tracking-wide">{tr('fn.outstanding')}</p>
             <p className="text-3xl font-display font-bold mt-2 text-rose-400">
               ${stats?.outstandingReceivables.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="text-rose-400 font-medium bg-rose-500/10 px-1.5 py-0.5 rounded">
-                {stats?.unpaidCount || 0} ta kutilayotgan
+                {tr('fn.pending', { n: stats?.unpaidCount || 0 })}
               </span>
-              ({stats?.overdueCount || 0} ta muddati o'tgan)
+              {tr('fn.overdue', { n: stats?.overdueCount || 0 })}
             </div>
           </CardContent>
         </Card>
 
         <Card className="glass-card">
           <CardContent className="p-6">
-            <p className="text-sm font-medium text-white/50 tracking-wide">Mahsulotlar Ombor Qiymati</p>
+            <p className="text-sm font-medium text-white/50 tracking-wide">{tr('fn.inventory')}</p>
             <p className="text-3xl font-display font-bold mt-2 text-emerald-400">
               ${stats?.inventoryValuation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="text-emerald-400 font-medium bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                {products?.length || 0} ta turdagi
+                {tr('fn.kinds', { n: products?.length || 0 })}
               </span>
-              faol mahsulotlar ro'yxati
+              {tr('fn.activeProducts')}
             </div>
           </CardContent>
         </Card>
@@ -212,8 +215,8 @@ export function FinancePage() {
         {/* Cash Flow Chart */}
         <Card className="glass-card">
           <CardHeader>
-            <CardTitle className="text-white">Pul Oqimi (Cash Flow)</CardTitle>
-            <CardDescription className="text-white/50">So'nggi 6 oydagi to'langan (daromad) vs kutilayotgan moliyaviy oqim.</CardDescription>
+            <CardTitle className="text-white">{tr('fn.cashFlow')}</CardTitle>
+            <CardDescription className="text-white/50">{tr('fn.cashFlowSub')}</CardDescription>
           </CardHeader>
           <CardContent className="h-[300px] w-full">
             {stats?.cashFlow && stats.cashFlow.length > 0 ? (
@@ -226,12 +229,12 @@ export function FinancePage() {
                     contentStyle={{ backgroundColor: '#18181b', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}
                     itemStyle={{ color: '#fff' }}
                   />
-                  <Bar dataKey="income" name="To'langan" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
-                  <Bar dataKey="expense" name="Kutilayotgan" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
+                  <Bar dataKey="income" name={tr('fn.paidSeries')} fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
+                  <Bar dataKey="expense" name={tr('fn.pendingSeries')} fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <div className="flex h-full items-center justify-center text-white/40">Grafik uchun ma'lumotlar mavjud emas</div>
+              <div className="flex h-full items-center justify-center text-white/40">{tr('fn.noChart')}</div>
             )}
           </CardContent>
         </Card>
@@ -240,8 +243,8 @@ export function FinancePage() {
         <Card className="flex flex-col glass-card">
           <CardHeader className="flex flex-row justify-between items-start">
             <div>
-              <CardTitle className="text-white">Hisob-Fakturalar</CardTitle>
-              <CardDescription className="text-white/50">Tizimdagi barcha rasmiylashtirilgan hisob-kitoblar.</CardDescription>
+              <CardTitle className="text-white">{tr('fn.invoices')}</CardTitle>
+              <CardDescription className="text-white/50">{tr('fn.invoicesSub')}</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="flex-1 overflow-auto custom-scrollbar">
@@ -258,8 +261,8 @@ export function FinancePage() {
                         {inv.status === 'Paid' ? <TrendingUp className="size-4" /> : <TrendingDown className="size-4" />}
                       </div>
                       <div>
-                        <p className="text-sm font-medium text-white">{inv.customer?.name || 'Noma\'lum Mijoz'}</p>
-                        <p className="text-xs text-white/50">Muddati: {new Date(inv.dueDate).toLocaleDateString()}</p>
+                        <p className="text-sm font-medium text-white">{inv.customer?.name || tr('fn.unknownCustomer')}</p>
+                        <p className="text-xs text-white/50">{tr('fn.due', { d: new Date(inv.dueDate).toLocaleDateString() })}</p>
                       </div>
                     </div>
                     <div className="text-right flex items-center gap-4">
@@ -272,7 +275,7 @@ export function FinancePage() {
                           inv.status === 'Overdue' ? 'border-rose-500/30 text-rose-300' : 
                           'border-amber-500/30 text-amber-300'
                         }`}>
-                          {inv.status === 'Paid' ? 'To\'langan' : inv.status === 'Overdue' ? 'Muddati O\'tgan' : 'Kutilmoqda'}
+                          {tv(tr, 'fn.st.', inv.status === 'Paid' || inv.status === 'Overdue' ? inv.status : 'Unpaid')}
                         </Badge>
                       </div>
                       {inv.status !== 'Paid' && (
@@ -286,7 +289,7 @@ export function FinancePage() {
                           {payInvoiceMutation.isPending && payInvoiceMutation.variables === inv.id ? (
                             <Loader2 className="size-3.5 animate-spin" />
                           ) : (
-                            "To'landi"
+                            tr('fn.markPaid')
                           )}
                         </Button>
                       )}
@@ -295,14 +298,14 @@ export function FinancePage() {
                 ))}
               </div>
             ) : (
-              <div className="flex h-[200px] items-center justify-center text-white/40">Sizda hali hisob-fakturalar yo'q</div>
+              <div className="flex h-[200px] items-center justify-center text-white/40">{tr('fn.empty')}</div>
             )}
           </CardContent>
           
           {/* Pagination */}
           {meta && meta.totalPages > 1 && (
             <div className="p-4 border-t border-white/10 flex items-center justify-between">
-              <span className="text-xs text-white/50">Sahifa: {meta.page} / {meta.totalPages}</span>
+              <span className="text-xs text-white/50">{tr('fn.page', { p: meta.page, n: meta.totalPages })}</span>
               <div className="flex gap-2">
                 <Button 
                   size="sm" 
@@ -310,7 +313,7 @@ export function FinancePage() {
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                   className="bg-white/5 text-white border border-white/10 disabled:opacity-40"
                 >
-                  Orqaga
+                  {tr('fn.back')}
                 </Button>
                 <Button 
                   size="sm" 
@@ -318,7 +321,7 @@ export function FinancePage() {
                   onClick={() => setPage(p => Math.min(meta.totalPages, p + 1))}
                   className="bg-white/5 text-white border border-white/10 disabled:opacity-40"
                 >
-                  Oldinga
+                  {tr('fn.forward')}
                 </Button>
               </div>
             </div>
@@ -333,7 +336,7 @@ export function FinancePage() {
             <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/[0.02]">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <ShoppingBag className="size-5 text-emerald-400" />
-                Yangi Hisob-Faktura Yaratish
+                {tr('fn.modal')}
               </h2>
               <Button variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white/60 hover:text-white">✕</Button>
             </div>
@@ -341,21 +344,21 @@ export function FinancePage() {
             <form onSubmit={handleCreateInvoice} className="p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium">Mijoz (Customer)</label>
+                  <label className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.customer')}</label>
                   <select 
                     required
                     className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
                     value={customerId}
                     onChange={e => setCustomerId(e.target.value)}
                   >
-                    <option value="" className="bg-[#0a0a0a]">Mijozni tanlang...</option>
+                    <option value="" className="bg-[#0a0a0a]">{tr('fn.pickCustomer')}</option>
                     {customers.map(c => (
-                      <option key={c.id} value={c.id} className="bg-[#0a0a0a]">{c.name} ({c.company || 'Yakka tartibda'})</option>
+                      <option key={c.id} value={c.id} className="bg-[#0a0a0a]">{c.name} ({c.company || tr('c.noCompany')})</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium">To'lov Muddati (Due Date)</label>
+                  <label className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.dueDate')}</label>
                   <Input 
                     required
                     type="date"
@@ -369,14 +372,14 @@ export function FinancePage() {
               {/* Items Section */}
               <div className="space-y-3 pt-2">
                 <div className="flex justify-between items-center">
-                  <h3 className="text-sm font-semibold text-white/90">Faktura Tarkibi</h3>
+                  <h3 className="text-sm font-semibold text-white/90">{tr('fn.items')}</h3>
                   <Button 
                     type="button" 
                     size="sm" 
                     onClick={handleAddItem}
                     className="bg-white/5 border border-white/10 text-white hover:bg-white/10"
                   >
-                    Mahsulot qo'shish
+                    {tr('fn.addItem')}
                   </Button>
                 </div>
 
@@ -390,10 +393,10 @@ export function FinancePage() {
                           value={item.productId}
                           onChange={e => handleItemChange(idx, 'productId', e.target.value)}
                         >
-                          <option value="" className="bg-[#0a0a0a]">Mahsulotni tanlang...</option>
+                          <option value="" className="bg-[#0a0a0a]">{tr('fn.pickProduct')}</option>
                           {products?.map(p => (
                             <option key={p.id} value={p.id} disabled={p.stock <= 0} className="bg-[#0a0a0a]">
-                              {p.name} (${p.price} | Qoldiq: {p.stock} ta)
+                              {tr('fn.productOpt', { name: p.name, price: p.price, stock: p.stock })}
                             </option>
                           ))}
                         </select>
@@ -403,7 +406,7 @@ export function FinancePage() {
                           required
                           type="number"
                           min="1"
-                          placeholder="Soni"
+                          placeholder={tr('fn.qty')}
                           value={item.quantity}
                           onChange={e => handleItemChange(idx, 'quantity', e.target.value)}
                           className="bg-white/5 border-white/10 text-white text-center"
@@ -427,22 +430,22 @@ export function FinancePage() {
               {/* Total Calculation Preview */}
               <div className="p-4 rounded-lg bg-white/[0.02] border border-white/10 space-y-2 mt-4">
                 <div className="flex justify-between text-sm text-white/50">
-                  <span>Oraliq summa (Subtotal):</span>
+                  <span>{tr('fn.subtotal')}</span>
                   <span>${preview.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between text-sm text-white/50">
-                  <span>QQS (Tax 10%):</span>
+                  <span>{tr('fn.tax')}</span>
                   <span>${preview.tax.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between text-base font-bold text-white border-t border-white/5 pt-2">
-                  <span>Jami summa (Total):</span>
+                  <span>{tr('fn.total')}</span>
                   <span className="text-emerald-400">${preview.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
                 <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">
-                  Bekor qilish
+                  {tr('c.cancel')}
                 </Button>
                 <Button 
                   type="submit" 
@@ -452,9 +455,9 @@ export function FinancePage() {
                   {createInvoiceMutation.isPending ? (
                     <>
                       <Loader2 className="size-4 mr-2 animate-spin text-white" />
-                      Yaratilmoqda...
+                      {tr('fn.creating')}
                     </>
-                  ) : 'Faktura chiqarish'}
+                  ) : tr('fn.issue')}
                 </Button>
               </div>
             </form>
