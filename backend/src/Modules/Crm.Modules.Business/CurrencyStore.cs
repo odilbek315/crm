@@ -40,8 +40,10 @@ public sealed class CurrencyStore(NpgsqlDataSource ds, IConfiguration cfg)
             )
             select json_build_object(
               'base', org_base_currency(),
-              'rates', (select coalesce(json_agg(json_build_object('currency', currency, 'date', rate_date, 'rate', trim_scale(rate)) order by currency, rate_date desc), '[]'::json)
-                          from (select * from exchange_rates where base_currency = org_base_currency() order by currency, rate_date desc limit 1000) r),
+              'rates', (select coalesce(json_agg(json_build_object('currency', currency, 'date', rate_date, 'rate', trim_scale(rate), 'source', source,
+                           'locked', rate_date < (now() at time zone @tz)::date) order by currency, rate_date desc), '[]'::json)
+                          from (select *, row_number() over (partition by currency order by rate_date desc) as n
+                                  from exchange_rates where base_currency = org_base_currency()) r where n <= 5),
               'missing', (select coalesce(json_agg(currency order by currency), '[]'::json) from used
                            where fx_rate(currency, org_base_currency(), (now() at time zone @tz)::date) is null)
             )::text
@@ -62,11 +64,12 @@ public sealed class CurrencyStore(NpgsqlDataSource ds, IConfiguration cfg)
         await using var q = new NpgsqlCommand("""
             insert into exchange_rates(org_id, base_currency, currency, rate_date, rate, updated_by)
             select @o, org_base_currency(), @c, @d, @r, @u where @c <> org_base_currency()
-            on conflict (org_id, base_currency, currency, rate_date) do update set rate = excluded.rate, updated_by = excluded.updated_by, updated_at = now()
+            on conflict (org_id, base_currency, currency, rate_date) do update set rate = excluded.rate, source = 'manual', updated_by = excluded.updated_by, updated_at = now()
             """, c, tx);
         q.Parameters.AddWithValue("o", a.OrgId); q.Parameters.AddWithValue("c", req.Currency); q.Parameters.AddWithValue("d", date);
         q.Parameters.AddWithValue("r", req.Rate); q.Parameters.AddWithValue("u", a.UserId);
-        if (await q.ExecuteNonQueryAsync(ct) == 0) return Problem(400, "Asosiy valyutaning o'ziga kurs kiritilmaydi");
+        try { if (await q.ExecuteNonQueryAsync(ct) == 0) return Problem(400, "Asosiy valyutaning o'ziga kurs kiritilmaydi"); }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.RaiseException) { return Problem(409, e.MessageText); }
         await AuditLog.Append(c, tx, "exchange_rate.set", "exchange_rate", $"{req.Currency}-{req.Date}", new { rate = req.Rate }, h.Connection.RemoteIpAddress?.ToString(), ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();
@@ -80,7 +83,8 @@ public sealed class CurrencyStore(NpgsqlDataSource ds, IConfiguration cfg)
         await using var _ = c; await using var __ = tx;
         await using var q = new NpgsqlCommand("delete from exchange_rates where base_currency = org_base_currency() and currency = @c and rate_date = @d", c, tx);
         q.Parameters.AddWithValue("c", currency); q.Parameters.AddWithValue("d", d);
-        if (await q.ExecuteNonQueryAsync(ct) == 0) return Problem(404, "Topilmadi");
+        try { if (await q.ExecuteNonQueryAsync(ct) == 0) return Problem(404, "Topilmadi"); }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.RaiseException) { return Problem(409, e.MessageText); }
         await AuditLog.Append(c, tx, "exchange_rate.deleted", "exchange_rate", $"{currency}-{date}", null, h.Connection.RemoteIpAddress?.ToString(), ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();

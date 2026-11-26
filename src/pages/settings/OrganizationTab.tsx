@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, useMembers, useOrgMutation, useOrgSettings } from '../../frontend/hooks/useOrgAdmin';
 import { CurrencySetting } from './CurrencySetting';
 import { RatesSetting } from './RatesSetting';
+import { VatSetting } from './VatSetting';
 import { useRefreshMoney } from '../../frontend/hooks/useCurrencies';
 import { Section, Notice, selectClass, inputClass, btnDanger } from './ui';
 
@@ -47,6 +48,9 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
             <Toggle label={tr('org.emails')} hint={tr('org.emailsHint')}
               checked={settings.notificationEmails} disabled={!canSettings} onChange={(v) => patch.mutate({ notificationEmails: v })} />
             <CurrencySetting value={settings.currency} disabled={!canSettings} onChange={(v) => patch.mutate({ currency: v }, { onSuccess: refreshMoney })} />
+            <VatSetting mode={settings.vatMode} rate={settings.vatRate} disabled={!canSettings} onChange={(b) => patch.mutate(b)} />
+            <Toggle label={tr('fx.cbu')} hint={tr('fx.cbuHint')}
+              checked={settings.cbuRates} disabled={!canSettings} onChange={(v) => patch.mutate({ cbuRates: v })} />
           </div>
         )}
       </Section>

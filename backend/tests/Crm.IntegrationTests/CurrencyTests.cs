@@ -91,6 +91,93 @@ public class CurrencyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(24m, (await J(await owner.Get("/api/v1/analytics/finance"))).GetProperty("inventoryValuation").GetDecimal()); // 4*5 EUR
     }
 
+    [Theory]
+    [InlineData("none", 0, 1000)]
+    [InlineData("included", 107.14, 1000)]
+    [InlineData("added", 120, 1120)]
+    public async Task Vat_follows_org_setting_and_is_frozen_on_the_invoice(string mode, double vat, double total)
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var access = await J(await owner.Get("/api/v1/org/access"));
+        Assert.Equal("none", access.GetProperty("vatMode").GetString()); // standart: o'chiq, stavka 12
+        Assert.Equal(12, access.GetProperty("vatRate").GetDecimal());
+        Assert.True((await owner.Patch("/api/v1/org/settings", new { vatMode = mode })).IsSuccessStatusCode);
+        var customer = await Id(await owner.Post("/api/v1/customers", new { name = "A", email = "a@x.uz" }));
+        var id = await Id(await owner.Post("/api/v1/invoices", new { customerId = customer, dueDate = "2030-01-01", items = new[] { new { description = "x", quantity = 1, unitPrice = 1000 } } }));
+        Assert.True((await owner.Patch("/api/v1/org/settings", new { vatMode = "added", vatRate = 15 })).IsSuccessStatusCode); // eski hujjat o'zgarmaydi
+        var inv = await J(await owner.Get($"/api/v1/invoices/{id}"));
+        Assert.Equal(mode, inv.GetProperty("vatMode").GetString());
+        Assert.Equal((decimal)vat, inv.GetProperty("vatAmount").GetDecimal());
+        Assert.Equal((decimal)total, inv.GetProperty("amount").GetDecimal());
+
+        var one = await Id(await owner.Post("/api/v1/invoices", new { customerId = customer, dueDate = "2030-01-01", vatMode = "none", items = new[] { new { description = "x", quantity = 1, unitPrice = 1000 } } }));
+        Assert.Equal(1000, (await J(await owner.Get($"/api/v1/invoices/{one}"))).GetProperty("amount").GetDecimal()); // shu faktura uchun o'chirilgan
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Patch("/api/v1/org/settings", new { vatRate = 101 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Patch("/api/v1/org/settings", new { vatMode = "x" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Past_rates_are_immutable_and_paid_documents_keep_their_rate()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var customer = await Id(await owner.Post("/api/v1/customers", new { name = "A", email = "a@x.uz" }));
+        var past = DateTime.UtcNow.AddDays(-10).ToString("yyyy-MM-dd");
+        async Task<Guid> Paid()
+        {
+            var id = await Id(await owner.Post("/api/v1/invoices", new { customerId = customer, dueDate = "2030-01-01", currency = "EUR", items = new[] { new { description = "x", quantity = 1, unitPrice = 100 } } }));
+            Assert.True((await owner.Post($"/api/v1/invoices/{id}/pay", new { })).IsSuccessStatusCode);
+            return id;
+        }
+        await Paid(); // kurs hali yo'q: jamiga kirmaydi
+        Assert.Equal(0, (await Dash(owner)).GetProperty("invoices").GetProperty("paid").GetDecimal());
+        Assert.Equal(HttpStatusCode.NoContent, (await Rate(owner, "EUR", 2, past)).StatusCode); // o'tgan kunga birinchi marta kiritish mumkin
+        Assert.Equal(200, (await Dash(owner)).GetProperty("invoices").GetProperty("paid").GetDecimal());
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Rate(owner, "EUR", 3, past)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.Delete($"/api/v1/currencies/rates/EUR/{past}")).StatusCode);
+        // To'lovdan keyin kiritilgan boshqa sanadagi kurs to'langan hujjatga ta'sir qilmaydi
+        Assert.Equal(HttpStatusCode.NoContent, (await Rate(owner, "EUR", 5)).StatusCode);
+        Assert.Equal(200, (await Dash(owner)).GetProperty("invoices").GetProperty("paid").GetDecimal());
+        Assert.Equal(HttpStatusCode.NoContent, (await Rate(owner, "EUR", 6)).StatusCode); // bugungi kursni tuzatish mumkin
+        Assert.Equal(200, (await Dash(owner)).GetProperty("invoices").GetProperty("paid").GetDecimal());
+        await Paid();
+        Assert.Equal(800, (await Dash(owner)).GetProperty("invoices").GetProperty("paid").GetDecimal());
+
+        // Asosiy valyuta almashsa muzlatilgan summa o'sha kun kursi bilan o'giriladi: 800 USD = 800/6 EUR
+        Assert.True((await owner.Patch("/api/v1/org/settings", new { currency = "EUR" })).IsSuccessStatusCode);
+        Assert.Equal(133.33m, (await Dash(owner)).GetProperty("invoices").GetProperty("paid").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Central_bank_rates_are_loaded_only_when_enabled_and_never_override()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var today = DateOnly.ParseExact(Today, "yyyy-MM-dd");
+        f.Rates.List = [new("USD", 12000, today), new("EUR", 13200, today), new("RUB", 150, today)];
+        var worker = (Crm.Modules.Business.CbuRateWorker)f.Services.GetService(typeof(Crm.Modules.Business.CbuRateWorker))!;
+        await worker.RunOnce();
+        Assert.Equal(0, (await J(await owner.Get("/api/v1/currencies/rates"))).GetProperty("rates").GetArrayLength()); // o'chiq
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Rate(owner, "EUR", 1.5m)).StatusCode);
+        Assert.True((await owner.Patch("/api/v1/org/settings", new { cbuRates = true })).IsSuccessStatusCode);
+        await worker.RunOnce();
+        var rates = (await J(await owner.Get("/api/v1/currencies/rates"))).GetProperty("rates").EnumerateArray().ToDictionary(x => x.GetProperty("currency").GetString()!);
+        Assert.Equal(1.5m, rates["EUR"].GetProperty("rate").GetDecimal()); // qo'lda kiritilgan saqlandi
+        Assert.Equal(0.0125m, rates["RUB"].GetProperty("rate").GetDecimal()); // asosiy USD: 150 / 12000
+        Assert.Equal("cbu", rates["RUB"].GetProperty("source").GetString());
+        Assert.Equal(Math.Round(1m / 12000, 12), rates["UZS"].GetProperty("rate").GetDecimal());
+        Assert.False(rates.ContainsKey("USD"));
+    }
+
+    [Fact]
+    public void Central_bank_response_is_parsed_with_nominal()
+    {
+        using var doc = JsonDocument.Parse("""[{"Ccy":"IDR","Nominal":"10","Rate":"7.5","Date":"26.11.2026"},{"Ccy":"XX","Nominal":"1","Rate":"1","Date":"26.11.2026"}]""");
+        var rate = Assert.Single(Crm.Modules.Business.CbuRateSource.Parse(doc.RootElement));
+        Assert.Equal(0.75m, rate.Uzs);
+        Assert.Equal(new DateOnly(2026, 11, 26), rate.Date);
+    }
+
     [Fact]
     public async Task Rates_are_validated_permissioned_and_isolated_per_tenant()
     {

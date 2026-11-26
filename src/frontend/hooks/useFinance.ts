@@ -1,9 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, listAll } from '../../lib/api';
+import type { VatMode } from './useOrgAdmin';
 
 function mapInvoice(i: any): InvoiceData {
   return {
-    id: i.id, amount: Number(i.amount), currency: i.currency, dueDate: i.dueDate, status: i.status, customerId: i.customerId,
+    id: i.id, amount: Number(i.amount), currency: i.currency, vatMode: i.vatMode, vatRate: Number(i.vatRate), vatAmount: Number(i.vatAmount), dueDate: i.dueDate, status: i.status, customerId: i.customerId,
     customer: i.customerId ? { id: i.customerId, name: i.customerName ?? '', email: '', company: null } : undefined,
     organizationId: '', createdAt: i.createdAt,
   };
@@ -35,6 +36,9 @@ export interface InvoiceData {
   id: string;
   amount: number;
   currency: string;
+  vatMode: VatMode;
+  vatRate: number;
+  vatAmount: number;
   dueDate: string;
   status: string;
   customerId: string;
@@ -75,6 +79,7 @@ export interface CreateInvoicePayload {
   customerId: string;
   dueDate: string;
   currency?: string;
+  vatMode?: VatMode;
   items: {
     productId: string;
     quantity: number;

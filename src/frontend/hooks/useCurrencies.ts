@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 
-export interface Rate { currency: string; date: string; rate: number }
+export interface Rate { currency: string; date: string; rate: number; source: 'manual' | 'cbu'; locked: boolean }
 export interface Currencies { base: string; rates: Rate[]; missing: string[] }
 
 export function useCurrencies() {

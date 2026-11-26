@@ -135,3 +135,10 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 - Image'lar qurildi, stack ishga tushdi, smoke 11/11, eski versiyadan yangilash (V0015) va zaxiradan tiklash sinovdan o'tdi.
 - Tuzatildi: SELinux sababli zaxira ishlamayotgan edi; zaxira fayllari endi root egaligida emas.
 - HALI QILINMAGAN: ZAP, k6 (alohida yuklab olish kerak), haqiqiy SMTP, Gemini.
+
+## 2026-11-26: QQS, kurs muzlatish, Markaziy bank, tarmoqqa ochish (foydalanuvchi javoblari)
+
+- QQS sozlamasi: standart o'chiq, stavka 12%; "narx ichida" yoki "narx ustiga"; har fakturada rejim/stavka/summa nusxasi; fakturada alohida o'chirish mumkin. `amount` = to'lanadigan jami, hisobotlar shu summani oladi (QQSsiz daromad ajratilmaydi).
+- O'tgan kun kursi o'zgartirilmaydi/o'chirilmaydi; to'langan faktura va yopilgan bitimda kurs saqlanadi. O'tgan kunda xato kiritilgan kursni interfeysdan tuzatib bo'lmaydi.
+- Markaziy bank (cbu.uz) kursi: sozlama, standart o'chiq.
+- UAT ofis tarmog'iga ochildi. Ro'yxatdan o'tishni yopish sozlamasi hali yo'q (tasdiqlash xati faqat serverdagi sinov pochtasiga boradi).

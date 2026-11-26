@@ -28,6 +28,12 @@ public sealed class CapturingMail : IEmailSender
     public int Count(string to) => All.Count(x => string.Equals(x.To, to, StringComparison.OrdinalIgnoreCase));
 }
 
+public sealed class FakeRates : Crm.Modules.Business.IRateSource
+{
+    public List<Crm.Modules.Business.CbuRate> List = [];
+    public Task<IReadOnlyList<Crm.Modules.Business.CbuRate>> Fetch(CancellationToken ct) => Task.FromResult<IReadOnlyList<Crm.Modules.Business.CbuRate>>(List);
+}
+
 public sealed class FakeAi : Crm.Modules.Business.IAiProvider
 {
     public int Calls; public string? LastPrompt; public bool Fail;
@@ -45,18 +51,22 @@ public class TestingFactory : WebApplicationFactory<Program>
     {
         b.UseEnvironment("Testing");
         b.UseSetting("Notifications:PollSeconds", "0"); // testlar navbatni qo'lda ishlatadi
+        b.UseSetting("Rates:PollSeconds", "0");
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
         b.ConfigureServices(sv =>
         {
             sv.RemoveAll<IEmailSender>();
             sv.AddSingleton(Mail);
             sv.AddSingleton<IEmailSender>(Mail);
+            sv.RemoveAll<Crm.Modules.Business.IRateSource>(); // testlar tashqariga chiqmaydi
+            sv.AddSingleton<Crm.Modules.Business.IRateSource>(Rates);
             sv.RemoveAll<Crm.Modules.Business.IAiProvider>();
             sv.AddSingleton<Crm.Modules.Business.IAiProvider>(Ai);
         });
     }
     public CapturingMail Mail { get; } = new();
     public FakeAi Ai { get; } = new();
+    public FakeRates Rates { get; } = new();
 }
 
 /// <summary>Haqiqiy PostgreSQL (Testcontainers) bilan to'liq API. Migratsiyalar migrator roli bilan, ilova crm_app roli bilan ulanadi.</summary>

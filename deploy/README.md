@@ -18,8 +18,14 @@ Eslatma: UAT ochiq internetda bo'lsa ro'yxatdan o'tish hammaga ochiq (hozircha u
 `./init-env.sh localhost` dan keyin `.env` da: `PUBLIC_URL=https://localhost:8443`, `HTTP_PORT=127.0.0.1:8080`, `HTTPS_PORT=127.0.0.1:8443`, `MAILPIT_PORT=8026` (dev Mailpit bilan to'qnashmasin). Tarmoqdagi boshqa kompyuterlar kira olmaydi.
 To'xtatish: `docker compose -f compose.uat.yml --profile mailpit stop` · qayta yoqish: shu buyruqda `start`.
 
-## Valyutalar
-Asosiy valyuta va kurslar: Sozlamalar → Korxona. Kurslar qo'lda kiritiladi.
+## Ofis tarmog'ida ochish (boshqa kompyuterlar ham kirsin)
+`.env` da (IP — server kompyuteriniki): `SITE_ADDRESS=192.168.0.10`, `PUBLIC_URL=https://192.168.0.10`, `HTTP_PORT=192.168.0.10:80`, `HTTPS_PORT=192.168.0.10:443`, so'ng `docker compose -f compose.uat.yml --profile mailpit up -d`.
+- IP o'zgarmasligi kerak: routerda shu kompyuterga doimiy IP biriktiring.
+- Sertifikat o'zimizniki: har qurilmada birinchi kirishda ogohlantirish chiqadi.
+- Sinov pochtasi faqat server kompyuterida ochiladi (unda parol tiklash havolalari bor — tarmoqqa ochmang). Taklif havolasini hodimga o'zingiz yuboring yoki haqiqiy SMTP ulang.
+
+## Valyutalar va QQS
+Sozlamalar → Korxona: asosiy valyuta, QQS (o'chiq / narx ichida / narx ustiga, stavka), kurslar (qo'lda yoki Markaziy bankdan avtomatik). O'tgan kun kursi o'zgartirilmaydi.
 
 ## Yangilash
 `git pull` → `docker compose -f compose.uat.yml up -d --build` (migratsiyalar avtomatik, faqat oldinga). Avval zaxira borligini tekshiring.

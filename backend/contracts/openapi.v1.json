@@ -3204,6 +3204,12 @@
               "null",
               "string"
             ]
+          },
+          "vatMode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false
@@ -3506,6 +3512,27 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "vatMode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vatRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "cbuRates": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         },

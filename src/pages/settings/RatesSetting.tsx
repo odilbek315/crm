@@ -47,9 +47,9 @@ export function RatesSetting({ canEdit }: { canEdit: boolean }) {
               {data?.rates.map((r) => (
                 <tr key={`${r.currency}-${r.date}`}>
                   <td className="py-1.5 text-white font-mono">1 {r.currency} = {r.rate} {base}</td>
-                  <td className="py-1.5 text-white/50 text-right">{r.date}</td>
+                  <td className="py-1.5 text-white/50 text-right">{r.source === 'cbu' && <span className="mr-2 text-sky-300/80">{t('fx.fromCbu')}</span>}{r.date}</td>
                   <td className="py-1.5 w-10 text-right">
-                    {canEdit && <button type="button" aria-label={t('fx.delete')} title={t('fx.delete')} onClick={() => remove.mutate(r)} className="text-red-300/70 hover:text-red-300"><Trash2 className="size-3.5" /></button>}
+                    {canEdit && !r.locked && <button type="button" aria-label={t('fx.delete')} title={t('fx.delete')} onClick={() => remove.mutate(r)} className="text-red-300/70 hover:text-red-300"><Trash2 className="size-3.5" /></button>}
                   </td>
                 </tr>
               ))}

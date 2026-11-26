@@ -11,7 +11,7 @@ public sealed record RoleRequest(string Name, Dictionary<string, string> Permiss
 public sealed record MemberPatch(Guid? RoleId, Guid? TeamId, bool? ClearTeam);
 public sealed record TeamRequest(string Name, string Kind, Guid? ParentId);
 public sealed record TeamPatch(string? Name, Guid? ParentId, bool? MoveToRoot);
-public sealed record SettingsPatch(bool? MfaRequired, bool? CrossOrgTasksEnabled, bool? TeamScopeIncludesChildren, bool? AiEnabled = null, bool? NotificationEmails = null, string? Currency = null);
+public sealed record SettingsPatch(bool? MfaRequired, bool? CrossOrgTasksEnabled, bool? TeamScopeIncludesChildren, bool? AiEnabled = null, bool? NotificationEmails = null, string? Currency = null, string? VatMode = null, decimal? VatRate = null, bool? CbuRates = null);
 public sealed record TransferRequest(Guid UserId, string Password);
 
 public static class PermissionExtensions
@@ -63,6 +63,7 @@ public static class AccessEndpoints
             if (!Guid.TryParse(u.FindFirstValue("sub"), out var uid) || !Guid.TryParse(u.FindFirstValue("org"), out var org)) return Problem(403, "Korxona tanlanmagan");
             var a = await acl.Get(org, uid, ct);
             if (a is null) return Problem(403, "A'zo emassiz");
+            var settings = await store.GetSettings(a.OrgId, ct);
             return Results.Ok(new
             {
                 orgId = a.OrgId,
@@ -71,7 +72,9 @@ public static class AccessEndpoints
                 roleKey = a.RoleKey,
                 isOwner = a.IsOwner,
                 teamId = a.TeamId,
-                currency = (await store.GetSettings(a.OrgId, ct)).Currency, // summalarni ko'rsatish uchun hamma a'zoga
+                currency = settings.Currency, // summalarni ko'rsatish va faktura oynasi uchun hamma a'zoga
+                vatMode = settings.VatMode,
+                vatRate = settings.VatRate,
                 permissions = a.Permissions.ToDictionary(k => k.Key, k => AccessStore.ScopeName(k.Value))
             });
         }).RequireAuthorization();
@@ -251,10 +254,12 @@ public static class AccessEndpoints
     private static async Task<IResult> PatchSettings(SettingsPatch req, HttpContext h, AccessStore s, IAccessService acl, CancellationToken ct)
     {
         var a = h.Access();
+        if (req.VatMode is not (null or "none" or "included" or "added")) return Problem(400, "QQS rejimi: none, included yoki added");
+        if (req.VatRate is { } vr && (vr < 0 || vr > 100 || Math.Round(vr, 2) != vr)) return Problem(400, "QQS stavkasi 0 dan 100 gacha, ko'pi bilan 2 kasr xonasi");
         if (req.Currency is { } code && !(code.Length == 3 && code.All(char.IsAsciiLetterUpper))) return Problem(400, "Valyuta kodi 3 ta lotin bosh harfi bo'lishi kerak (ISO 4217)");
         // MFA majburiy qilayotgan odamning o'zida MFA bo'lmasa, o'zini korxonadan qulflab qo'yadi
         if (req.MfaRequired == true && !await s.UserHasTotp(a.UserId, ct)) return Problem(409, "Avval o'zingiz ikki bosqichli kirishni yoqing", "mfa_enrollment_required");
-        await s.UpdateSettings(a.OrgId, a.UserId, req.MfaRequired, req.CrossOrgTasksEnabled, req.TeamScopeIncludesChildren, req.AiEnabled, req.NotificationEmails, req.Currency, Ip(h), ct);
+        await s.UpdateSettings(a.OrgId, a.UserId, req.MfaRequired, req.CrossOrgTasksEnabled, req.TeamScopeIncludesChildren, req.AiEnabled, req.NotificationEmails, req.Currency, req.VatMode, req.VatRate, req.CbuRates, Ip(h), ct);
         acl.Invalidate(a.OrgId);
         return Results.NoContent();
     }

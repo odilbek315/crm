@@ -23,6 +23,9 @@ public static class BusinessServiceExtensions
         s.AddSingleton<NotificationStore>();
         s.AddSingleton<ReportStore>();
         s.AddSingleton<CurrencyStore>();
+        s.AddHttpClient<IRateSource, CbuRateSource>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        s.AddSingleton<CbuRateWorker>();
+        s.AddHostedService(sp => sp.GetRequiredService<CbuRateWorker>());
         s.AddSingleton<NotificationMailer>();
         s.AddHostedService(sp => sp.GetRequiredService<NotificationMailer>());
         s.AddSingleton<AiStore>();
@@ -112,6 +115,6 @@ public static class BusinessEndpoints
 }
 
 public sealed record InvoiceItemRequest(Guid? ProductId, string? Description, decimal Quantity, decimal? UnitPrice);
-public sealed record InvoiceRequest(Guid CustomerId, string DueDate, List<InvoiceItemRequest> Items, string? Currency = null);
+public sealed record InvoiceRequest(Guid CustomerId, string DueDate, List<InvoiceItemRequest> Items, string? Currency = null, string? VatMode = null);
 public sealed record DecisionRequest(string Status);
 public sealed record OwnerRequest(Guid UserId);

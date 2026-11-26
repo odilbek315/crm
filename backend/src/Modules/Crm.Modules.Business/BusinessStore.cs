@@ -51,6 +51,8 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
 
         if (req.Currency is { } code && !(code.Length == 3 && code.All(char.IsAsciiLetterUpper))) return Problem(400, "Valyuta kodi 3 ta lotin bosh harfi bo'lishi kerak (ISO 4217)");
 
+        if (req.VatMode is not (null or "none" or "included" or "added")) return Problem(400, "QQS rejimi: none, included yoki added");
+
         var id = Guid.NewGuid();
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
@@ -85,8 +87,26 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
                 if (it.ProductId is { } pid) line.Parameters.AddWithValue("p", pid);
                 if (await line.ExecuteNonQueryAsync(ct) == 0) return Problem(400, "Mahsulot topilmadi", "bad_reference");
             }
-            await using (var total = new NpgsqlCommand("update invoices set amount=(select coalesce(sum(round(quantity*unit_price,currency_digits(invoices.currency))),0) from invoice_items where invoice_id=@i) where id=@i", c, tx))
-            { total.Parameters.AddWithValue("i", id); await total.ExecuteNonQueryAsync(ct); }
+            // Jami va QQS serverda: rejim so'rovda berilmasa korxona sozlamasidan, stavka doim sozlamadan. "included" — narx ichidan
+            // ajratiladi, "added" — ustiga qo'shiladi. amount = to'lanadigan summa.
+            await using (var total = new NpgsqlCommand("""
+                with s as (select coalesce(sum(round(quantity * unit_price, currency_digits(i.currency))), 0) as lines, currency_digits(i.currency) as d
+                             from invoices i left join invoice_items it on it.invoice_id = i.id where i.id = @i group by i.currency),
+                     o as (select coalesce(@mode, settings->>'vat_mode', 'none') as mode, coalesce((settings->>'vat_rate')::numeric, 12) as rate
+                             from organizations where id = @o),
+                     v as (select lines, mode, case when mode = 'none' then 0 else rate end as rate,
+                                  case mode when 'included' then round(lines * rate / (100 + rate), d)
+                                            when 'added' then round(lines * rate / 100, d) else 0 end as vat
+                             from s, o)
+                update invoices set vat_mode = v.mode, vat_rate = v.rate, vat_amount = v.vat,
+                       amount = v.lines + case when v.mode = 'added' then v.vat else 0 end
+                  from v where invoices.id = @i
+                """, c, tx))
+            {
+                total.Parameters.AddWithValue("i", id); total.Parameters.AddWithValue("o", a.OrgId);
+                total.Parameters.AddWithValue("mode", NpgsqlTypes.NpgsqlDbType.Text, (object?)req.VatMode ?? DBNull.Value);
+                await total.ExecuteNonQueryAsync(ct);
+            }
             await AuditLog.Append(c, tx, "invoice.created", "invoice", id.ToString(), new { items = req.Items.Count, customerId = req.CustomerId }, Ip(h), ct);
             await tx.CommitAsync(ct);
             return Json(JsonSerializer.Serialize(new { id }), 201);

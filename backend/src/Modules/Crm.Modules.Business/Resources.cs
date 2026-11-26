@@ -183,6 +183,10 @@ public static class Resources
             new("dueDate", "due_date", FieldType.Date),
             new("status", "status", FieldType.Text, Create: false, Update: false, Filter: true),
             new("paidAt", "paid_at", FieldType.Timestamp, Create: false, Update: false),
+            // QQS yaratishda serverda hisoblanadi (hujjat nusxasi)
+            new("vatMode", "vat_mode", FieldType.Text, Create: false, Update: false),
+            new("vatRate", "vat_rate", FieldType.Decimal, Create: false, Update: false),
+            new("vatAmount", "vat_amount", FieldType.Decimal, Create: false, Update: false),
         ],
     };
 

@@ -21,6 +21,8 @@ import { useCustomers } from '../frontend/hooks/useCustomers';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
+import { useAuth } from '../lib/core/auth/AuthContext';
+import { useMyAccess, type VatMode } from '../frontend/hooks/useOrgAdmin';
 import { CurrencySelect } from '../components/CurrencySelect';
 import { convert, useCurrencies } from '../frontend/hooks/useCurrencies';
 
@@ -29,6 +31,11 @@ export function FinancePage() {
   const { data: fx } = useCurrencies();
   const [picked, setPicked] = useState('');
   const invoiceCurrency = picked || base;
+  const { activeOrgId } = useAuth();
+  const access = useMyAccess(activeOrgId).data;
+  const [pickedVat, setPickedVat] = useState<VatMode | ''>('');
+  const vatMode: VatMode = pickedVat || access?.vatMode || 'none';
+  const vatRate = access?.vatRate ?? 12;
   const { t: tr } = useI18n();
   const [page, setPage] = useState(1);
   const limit = 8;
@@ -87,8 +94,9 @@ export function FinancePage() {
         }
       }
     });
-    const tax = subtotal * 0.1;
-    const total = subtotal + tax;
+    // Server bilan bir xil qoida (yaxlitlashni server qiladi)
+    const tax = vatMode === 'added' ? (subtotal * vatRate) / 100 : vatMode === 'included' ? (subtotal * vatRate) / (100 + vatRate) : 0;
+    const total = vatMode === 'added' ? subtotal + tax : subtotal;
     return { subtotal, tax, total, noRate };
   };
 
@@ -105,6 +113,7 @@ export function FinancePage() {
       customerId,
       dueDate,
       currency: invoiceCurrency,
+      vatMode,
       items: formItems
     }, {
       onSuccess: () => {
@@ -280,6 +289,9 @@ export function FinancePage() {
                         <p className="font-mono font-medium text-white">
                           {money(inv.amount, inv.currency)}
                         </p>
+                        {inv.vatMode !== 'none' && inv.vatMode && (
+                          <p className="text-[10px] text-white/40">{tr(inv.vatMode === 'included' ? 'vat.lineIncluded' : 'vat.lineAdded', { r: inv.vatRate })}: {money(inv.vatAmount, inv.currency)}</p>
+                        )}
                         <Badge className={`mt-1 text-[10px] leading-tight px-1.5 py-0 bg-transparent border ${
                           inv.status === 'Paid' ? 'border-emerald-500/30 text-emerald-300' : 
                           inv.status === 'Overdue' ? 'border-rose-500/30 text-rose-300' : 
@@ -379,6 +391,16 @@ export function FinancePage() {
                 </div>
               </div>
 
+              {access?.vatMode && access.vatMode !== 'none' && (
+                <div>
+                  <label className="block text-xs text-white/70 mb-1 font-medium" htmlFor="inv-vat">{tr('vat.title')}</label>
+                  <select id="inv-vat" value={vatMode} onChange={(e) => setPickedVat(e.target.value as VatMode)} className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm">
+                    <option value="included" className="bg-[#0a0a0a]">{tr('vat.included')} ({vatRate}%)</option>
+                    <option value="added" className="bg-[#0a0a0a]">{tr('vat.added')} ({vatRate}%)</option>
+                    <option value="none" className="bg-[#0a0a0a]">{tr('vat.none')}</option>
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-xs text-white/70 mb-1 font-medium">{tr('org.currency')}</label>
                 <CurrencySelect value={invoiceCurrency} onChange={setPicked} className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm" />
@@ -449,10 +471,12 @@ export function FinancePage() {
                   <span>{tr('fn.subtotal')}</span>
                   <span>{money(preview.subtotal, invoiceCurrency)}</span>
                 </div>
-                <div className="flex justify-between text-sm text-white/50">
-                  <span>{tr('fn.tax')}</span>
-                  <span>{money(preview.tax, invoiceCurrency)}</span>
-                </div>
+                {vatMode !== 'none' && (
+                  <div className="flex justify-between text-sm text-white/50">
+                    <span>{tr(vatMode === 'included' ? 'vat.lineIncluded' : 'vat.lineAdded', { r: vatRate })}</span>
+                    <span>{money(preview.tax, invoiceCurrency)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-base font-bold text-white border-t border-white/5 pt-2">
                   <span>{tr('fn.total')}</span>
                   <span className="text-emerald-400">{money(preview.total, invoiceCurrency)}</span>

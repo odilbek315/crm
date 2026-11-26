@@ -7,6 +7,11 @@ namespace Crm.Modules.Business;
 /// </summary>
 internal static class Fx
 {
-    public static string Base(string amount, string currency, string? at = null) =>
-        $"to_base({amount}, {currency}, ({(at is null ? "now()" : $"coalesce({at}, now())")} at time zone @tz)::date)";
+    /// <param name="at">Hodisa ustuni ("t.paid_at", "closed_at"). Berilsa hujjatda muzlatilgan kurs (fx_rate/fx_base) ishlatiladi.</param>
+    public static string Base(string amount, string currency, string? at = null)
+    {
+        if (at is null) return $"to_base({amount}, {currency}, (now() at time zone @tz)::date)";
+        var alias = at[..(at.LastIndexOf('.') + 1)];
+        return $"to_base_fixed({amount}, {currency}, {alias}fx_rate, {alias}fx_base, (coalesce({at}, now()) at time zone @tz)::date)";
+    }
 }
