@@ -3,6 +3,7 @@ import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, useMembers, useOrgMutation, useOrgSettings } from '../../frontend/hooks/useOrgAdmin';
+import { CurrencySetting } from './CurrencySetting';
 import { Section, Notice, selectClass, inputClass, btnDanger } from './ui';
 
 function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
@@ -42,6 +43,7 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
               checked={settings.aiEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ aiEnabled: v })} />
             <Toggle label={tr('org.emails')} hint={tr('org.emailsHint')}
               checked={settings.notificationEmails} disabled={!canSettings} onChange={(v) => patch.mutate({ notificationEmails: v })} />
+            <CurrencySetting value={settings.currency} disabled={!canSettings} onChange={(v) => patch.mutate({ currency: v })} />
           </div>
         )}
       </Section>

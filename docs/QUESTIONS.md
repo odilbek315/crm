@@ -106,3 +106,10 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 
 - `GET /analytics/forecast`: keyingi 6 oy (ochiq bitim × bosqich ehtimoli, kutilayotgan yopilish oyi bo'yicha; to'lanmagan fakturalar muddati bo'yicha), bosqichma-bosqich kesim; sanasiz/muddati o'tganlar alohida ko'rsatiladi.
 - Audit/Faollik/panelda amal kodlari tarjima qilindi, foydalanuvchi ID o'rniga ism. Audit "Tafsilot" ustuni hali xom JSON.
+
+## 2026-11-26: "Tez orada" bo'limlari va korxona valyutasi
+
+- 15 demo bo'lim "Tez orada" sahifasiga yo'naltirildi (menyuda yig'iladigan ro'yxat). Eski sahifa fayllari saqlangan, import qilinmaydi.
+- Korxona valyutasi: istalgan ISO 4217 kodi (Sozlamalar > Korxona), standart USD. Summalar konvertatsiya qilinmaydi.
+- OCHIQ SAVOL: har bitim/faktura o'z valyutasida bo'lishi (kurs jadvali, hujjatda kurs nusxasi) kerakmi?
+- Lidlar ro'yxatidagi "qiymat" ustuni aslida balni `$` bilan ko'rsatayotgan edi — "Bal" qilindi.

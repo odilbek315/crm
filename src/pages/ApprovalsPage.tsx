@@ -6,8 +6,10 @@ import { Badge } from '../components/ui/badge';
 import { useApprovals, useUpdateApprovalStatus } from '../frontend/hooks/useApprovals';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { useMoney } from '../lib/money';
 
 export function ApprovalsPage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const { data: approvals = [], isLoading, error } = useApprovals();
   const updateStatusMutation = useUpdateApprovalStatus();
@@ -59,7 +61,7 @@ export function ApprovalsPage() {
                     {approval.amount && (
                       <>
                         <span className="text-white/20">•</span>
-                        <span className="text-white font-mono">${approval.amount.toLocaleString()}</span>
+                        <span className="text-white font-mono">{money(approval.amount)}</span>
                       </>
                     )}
                   </div>

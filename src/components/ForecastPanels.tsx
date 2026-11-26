@@ -3,6 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } fro
 import { api, apiErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/core/auth/AuthContext';
+import { useMoney } from '../lib/money';
 
 interface Forecast {
   months: { month: string; weightedDeals: number | null; unpaidInvoices: number | null }[];
@@ -11,11 +12,11 @@ interface Forecast {
   overdueInvoices: number;
 }
 
-const money = (v: number) => '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 });
 const axis = { stroke: 'rgba(255,255,255,0.4)', fontSize: 12, tickLine: false, axisLine: false } as const;
 
 /** Panel: daromad prognozi (oyma-oy) va bitimlar prognozi (bosqichma-bosqich). */
 export function ForecastPanels() {
+  const { money, compact } = useMoney();
   const { t } = useI18n();
   const { activeOrgId } = useAuth();
   const { data, error } = useQuery<Forecast>({
@@ -38,7 +39,7 @@ export function ForecastPanels() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={months} margin={{ top: 0, right: 0, left: -10, bottom: 0 }}>
                 <XAxis dataKey="name" {...axis} />
-                <YAxis {...axis} tickFormatter={(v) => (v >= 1000 ? `$${v / 1000}k` : `$${v}`)} />
+                <YAxis {...axis} tickFormatter={compact} width={90} />
                 <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} formatter={(v) => money(Number(v))}
                   contentStyle={{ backgroundColor: 'rgba(10,10,15,0.9)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)' }} itemStyle={{ color: '#fff' }} />
                 <Legend />

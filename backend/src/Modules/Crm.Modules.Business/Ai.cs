@@ -79,6 +79,14 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
         return (bool)(await q.ExecuteScalarAsync(ct) ?? true);
     }
 
+    private async Task<string> Currency(Guid org, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var q = new NpgsqlCommand("select coalesce(settings->>'currency', 'USD') from organizations where id=@o", c);
+        q.Parameters.AddWithValue("o", org);
+        return (string)(await q.ExecuteScalarAsync(ct) ?? "USD");
+    }
+
     // ---------- bitim bali (mahalliy qoidalar) ----------
     public sealed record ScoreFactor(string Text, int Delta);
 
@@ -139,6 +147,7 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
         if (!TakeQuota(a.UserId)) return Problem(429, "AI so'rovlari soatlik chegaradan oshdi", "ai_rate_limited");
         var prefix = kind == "deals" ? "deals" : "customers";
         var grant = a.Grant(prefix + ".read");
+        var currency = await Currency(a.OrgId, ct);
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
         var sb = new StringBuilder();
@@ -153,7 +162,7 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
             q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
             await using var rd = await q.ExecuteReaderAsync(ct);
             if (!await rd.ReadAsync(ct)) return Problem(404, "Topilmadi");
-            sb.AppendLine($"BITIM: {Clip(rd.GetString(0), 200)}; qiymat: {rd.GetDecimal(1)}; bosqich: {rd.GetString(2)}; natija: {rd.GetString(3)}; kutilgan yopilish: {(rd.IsDBNull(4) ? "yo'q" : rd.GetDateTime(4).ToString("yyyy-MM-dd"))}; yaratilgan: {rd.GetDateTime(5):yyyy-MM-dd}");
+            sb.AppendLine($"BITIM: {Clip(rd.GetString(0), 200)}; qiymat: {rd.GetDecimal(1)} {currency}; bosqich: {rd.GetString(2)}; natija: {rd.GetString(3)}; kutilgan yopilish: {(rd.IsDBNull(4) ? "yo'q" : rd.GetDateTime(4).ToString("yyyy-MM-dd"))}; yaratilgan: {rd.GetDateTime(5):yyyy-MM-dd}");
             if (!rd.IsDBNull(6)) sb.AppendLine($"Mijoz: {Clip(rd.GetString(6), 100)}");
             if (!rd.IsDBNull(7)) sb.AppendLine($"Yo'qotish sababi: {rd.GetString(7)}");
         }

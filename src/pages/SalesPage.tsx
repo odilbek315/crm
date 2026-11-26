@@ -13,8 +13,8 @@ import {
 } from '../frontend/hooks/usePipelines';
 import { FunnelReport } from './sales/FunnelReport';
 import { useI18n } from '../lib/i18n';
+import { useMoney } from '../lib/money';
 
-const money = (n: number) => `$${Number(n || 0).toLocaleString()}`;
 const field = 'w-full p-2.5 rounded-md bg-white/5 border border-white/10 text-white text-sm placeholder:text-white/30 focus:outline-none focus:border-indigo-500';
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
@@ -33,6 +33,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 export function SalesPage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const navigate = useNavigate();
   const { activeOrgId } = useAuth();

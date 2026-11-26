@@ -12,8 +12,10 @@ import { LinkedList } from '../components/LinkedList';
 import { AiPanel } from '../components/AiPanel';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { useMoney } from '../lib/money';
 
 export function CustomerDetailPage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const { id } = useParams();
   
@@ -87,7 +89,7 @@ export function CustomerDetailPage() {
                   </div>
                   <div>
                     <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">{tr('cd.totalRevenue')}</p>
-                    <p className="text-xl font-mono text-white glow-text">${(customer.value || 0).toLocaleString()}</p>
+                    <p className="text-xl font-mono text-white glow-text">{money(customer.value)}</p>
                   </div>
                   <div className="pt-4 border-t border-white/10 space-y-3">
                     <div className="flex items-center gap-3 text-sm text-white/70">

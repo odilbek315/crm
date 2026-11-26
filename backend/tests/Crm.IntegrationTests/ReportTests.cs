@@ -65,6 +65,19 @@ public class ReportTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Currency_is_per_org_any_iso_code_and_visible_to_every_member()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        Assert.Equal("USD", (await J(await owner.Get("/api/v1/org/access"))).GetProperty("currency").GetString());
+        foreach (var bad in new[] { "usd", "SOMM", "S$", "" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.Patch("/api/v1/org/settings", new { currency = bad })).StatusCode);
+        Assert.True((await owner.Patch("/api/v1/org/settings", new { currency = "UZS" })).IsSuccessStatusCode);
+        var sales = await AddMember(owner, SystemRoles.Sales);
+        Assert.Equal("UZS", (await J(await sales.Get("/api/v1/org/access"))).GetProperty("currency").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await sales.Patch("/api/v1/org/settings", new { currency = "EUR" })).StatusCode);
+    }
+
+    [Fact]
     public async Task Yearly_report_counts_real_data_by_scope_and_tenant()
     {
         var (owner, _, _) = await IdentityTests.Onboard(f);

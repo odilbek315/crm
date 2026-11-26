@@ -6,8 +6,10 @@ import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { useProducts } from '../frontend/hooks/useProducts';
 import { useI18n } from '../lib/i18n';
+import { useMoney } from '../lib/money';
 
 export function WarehousePage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -41,7 +43,7 @@ export function WarehousePage() {
             <div className="flex justify-between items-start">
               <div>
                 <p className="text-sm font-medium text-white/50 tracking-wide">{tr('wh.stockValue')}</p>
-                <p className="text-3xl font-display font-bold mt-2 text-white glow-text">${totalStockValue.toLocaleString()}</p>
+                <p className="text-3xl font-display font-bold mt-2 text-white glow-text">{money(totalStockValue)}</p>
               </div>
               <div className="p-3 bg-sky-500/10 rounded-lg">
                 <Tag className="size-5 text-sky-400" />
@@ -140,7 +142,7 @@ export function WarehousePage() {
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-right font-mono text-muted-foreground">
-                      ${product.price.toLocaleString()}
+                      {money(product.price)}
                     </td>
                   </tr>
                 ))}

@@ -20,8 +20,10 @@ import {
 import { useCustomers } from '../frontend/hooks/useCustomers';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { useMoney } from '../lib/money';
 
 export function FinancePage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const [page, setPage] = useState(1);
   const limit = 8;
@@ -167,7 +169,7 @@ export function FinancePage() {
           <CardContent className="p-6">
             <p className="text-sm font-medium text-indigo-300 tracking-wide">{tr('fn.revenue')}</p>
             <p className="text-4xl font-display font-bold mt-2 text-white glow-text">
-              ${stats?.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
+              {money(stats?.totalRevenue)}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="flex items-center text-emerald-400 font-medium bg-emerald-500/10 px-1.5 py-0.5 rounded">
@@ -183,7 +185,7 @@ export function FinancePage() {
           <CardContent className="p-6">
             <p className="text-sm font-medium text-white/50 tracking-wide">{tr('fn.outstanding')}</p>
             <p className="text-3xl font-display font-bold mt-2 text-rose-400">
-              ${stats?.outstandingReceivables.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
+              {money(stats?.outstandingReceivables)}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="text-rose-400 font-medium bg-rose-500/10 px-1.5 py-0.5 rounded">
@@ -198,7 +200,7 @@ export function FinancePage() {
           <CardContent className="p-6">
             <p className="text-sm font-medium text-white/50 tracking-wide">{tr('fn.inventory')}</p>
             <p className="text-3xl font-display font-bold mt-2 text-emerald-400">
-              ${stats?.inventoryValuation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
+              {money(stats?.inventoryValuation)}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="text-emerald-400 font-medium bg-emerald-500/10 px-1.5 py-0.5 rounded">
@@ -223,7 +225,7 @@ export function FinancePage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stats.cashFlow} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                   <XAxis dataKey="month" stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(val) => `$${val.toLocaleString()}`} />
+                  <YAxis stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} tickFormatter={money} width={110} />
                   <RechartsTooltip 
                     cursor={{fill: 'rgba(255,255,255,0.05)'}}
                     contentStyle={{ backgroundColor: '#18181b', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}
@@ -268,7 +270,7 @@ export function FinancePage() {
                     <div className="text-right flex items-center gap-4">
                       <div>
                         <p className="font-mono font-medium text-white">
-                          ${inv.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {money(inv.amount)}
                         </p>
                         <Badge className={`mt-1 text-[10px] leading-tight px-1.5 py-0 bg-transparent border ${
                           inv.status === 'Paid' ? 'border-emerald-500/30 text-emerald-300' : 
@@ -431,15 +433,15 @@ export function FinancePage() {
               <div className="p-4 rounded-lg bg-white/[0.02] border border-white/10 space-y-2 mt-4">
                 <div className="flex justify-between text-sm text-white/50">
                   <span>{tr('fn.subtotal')}</span>
-                  <span>${preview.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span>{money(preview.subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-sm text-white/50">
                   <span>{tr('fn.tax')}</span>
-                  <span>${preview.tax.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span>{money(preview.tax)}</span>
                 </div>
                 <div className="flex justify-between text-base font-bold text-white border-t border-white/5 pt-2">
                   <span>{tr('fn.total')}</span>
-                  <span className="text-emerald-400">${preview.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className="text-emerald-400">{money(preview.total)}</span>
                 </div>
               </div>
 

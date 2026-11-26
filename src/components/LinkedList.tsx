@@ -5,6 +5,7 @@ import { Button } from './ui/button';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { useMoney } from '../lib/money';
 
 interface Props {
   route: 'tasks' | 'documents' | 'invoices';
@@ -17,6 +18,7 @@ interface Props {
 
 /** Mijoz yoki bitimga bog'langan yozuvlar ro'yxati va tez qo'shish. */
 export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: Props) {
+  const { money } = useMoney();
   const { t } = useI18n();
   const qc = useQueryClient();
   const key = ['linked', route, filter];
@@ -52,7 +54,7 @@ export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: 
           {!isLoading && data.length === 0 && <p className="text-sm text-white/40">{empty}</p>}
           {data.map((r) => (
             <div key={r.id} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 text-sm">
-              <span className="text-white">{r.title ?? `${Number(r.amount ?? 0).toLocaleString()}`}</span>
+              <span className="text-white">{r.title ?? money(r.amount)}</span>
               <span className="text-white/50">{subtitle ? subtitle(r) : tv(t, 'lk.', r.status)}</span>
             </div>
           ))}

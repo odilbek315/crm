@@ -12,8 +12,10 @@ import {
 } from '../frontend/hooks/useCustomers';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { useMoney } from '../lib/money';
 
 export function CustomersPage() {
+  const { money } = useMoney();
   const { t } = useI18n();
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
@@ -157,7 +159,7 @@ export function CustomersPage() {
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-right font-mono">
-                      <span className="font-medium text-white">${(customer.value || 0).toLocaleString()}</span>
+                      <span className="font-medium text-white">{money(customer.value)}</span>
                     </td>
                     <td className="px-6 py-4 text-right pr-6">
                       <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">

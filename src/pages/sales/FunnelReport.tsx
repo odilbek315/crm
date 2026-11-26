@@ -3,8 +3,8 @@ import { Loader2 } from 'lucide-react';
 import { apiErrorMessage } from '../../lib/api';
 import { useFunnel } from '../../frontend/hooks/usePipelines';
 import { useI18n } from '../../lib/i18n';
+import { useMoney } from '../../lib/money';
 
-const money = (n: number) => `$${Number(n || 0).toLocaleString()}`;
 const pct = (n: number | null | undefined) => (n == null ? '—' : `${Math.round(n * 1000) / 10}%`);
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -19,6 +19,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 /** Varonka hisoboti: bosqichlar bo'yicha o'tish (konversiya), bosqichda turish vaqti, yutuq ulushi va yo'qotish sabablari. */
 export function FunnelReport({ pipelineId }: { pipelineId: string | null }) {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const [days, setDays] = useState(90);
   const { data, isLoading, error } = useFunnel(pipelineId, days);

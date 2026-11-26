@@ -10,6 +10,7 @@ import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
 import { api, apiErrorMessage, listAll } from '../lib/api';
 import { downloadCsv } from '../lib/csv';
 import { inputClass, selectClass, btnPrimary } from './settings/ui';
+import { useMoney } from '../lib/money';
 
 interface MonthRow { month: number; paid: number | null; won: number | null; newCustomers: number | null; target: number | null }
 interface YearReport { year: number; canEditTargets: boolean; months: MonthRow[] }
@@ -23,9 +24,9 @@ const EXPORTS = [
 ] as const;
 
 const tooltipStyle = { backgroundColor: 'rgba(10,10,15,0.9)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' };
-const compact = (v: number) => (v >= 1_000_000 ? `$${v / 1_000_000}M` : v >= 1000 ? `$${v / 1000}k` : `$${v}`);
 
 export function ReportsPage() {
+  const { money, compact } = useMoney();
   const { t: tr } = useI18n();
   const { activeOrgId } = useAuth();
   const { data: access } = useMyAccess(activeOrgId);
@@ -87,8 +88,8 @@ export function ReportsPage() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chart} margin={{ top: 10, right: 0, left: -10, bottom: 0 }}>
                 <XAxis dataKey="name" {...axis} />
-                <YAxis {...axis} tickFormatter={compact} />
-                <RechartsTooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={tooltipStyle} itemStyle={{ color: '#fff' }} />
+                <YAxis {...axis} tickFormatter={compact} width={90} />
+                <RechartsTooltip formatter={(v) => money(Number(v))} cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={tooltipStyle} itemStyle={{ color: '#fff' }} />
                 <Legend />
                 {has('paid') && <Bar name={tr('rp.paid')} dataKey="paid" fill="#818cf8" radius={[4, 4, 0, 0]} maxBarSize={20} />}
                 {has('won') && <Bar name={tr('rp.won')} dataKey="won" fill="#34d399" radius={[4, 4, 0, 0]} maxBarSize={20} />}

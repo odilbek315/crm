@@ -22,6 +22,7 @@ import { useDashboardSummary } from '../frontend/hooks/useAnalytics';
 import { useI18n } from '../lib/i18n';
 import { actionLabel } from '../lib/i18n-util';
 import { ForecastPanels } from '../components/ForecastPanels';
+import { useMoney } from '../lib/money';
 
 type Trend = { type: 'chart'; color: string; points: string } | { type: 'progress'; value: number } | { type: 'bar'; heights: number[] };
 
@@ -34,7 +35,6 @@ const barHeights = (v: number[]) => {
   const max = Math.max(...v, 0);
   return v.map((x) => (max > 0 ? Math.max(4, (x / max) * 100) : 4));
 };
-const money = (v: number) => '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
 const cards = [
   {
@@ -100,6 +100,7 @@ const cards = [
 ];
 
 export function DashboardPage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const navigate = useNavigate();
   const [activeIndex, setActiveIndex] = useState(2); // Center on 'leads'
@@ -473,7 +474,7 @@ export function DashboardPage() {
                        </div>
                        <div className="flex-1 min-w-0">
                          <p className="text-sm text-white truncate">{cust.name}</p>
-                         <p className="text-xs text-white/50 font-mono">${(cust.value || 0).toLocaleString()}</p>
+                         <p className="text-xs text-white/50 font-mono">{money(cust.value)}</p>
                        </div>
                     </div>
                   ))}
@@ -512,7 +513,7 @@ export function DashboardPage() {
                          <p className="text-sm font-medium text-white truncate pr-2">{app.title}</p>
                          <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 text-[10px] shrink-0">{tr('db.pending')}</Badge>
                        </div>
-                       <p className="text-xs text-white/50">${(app.amount || 0).toLocaleString()}</p>
+                       <p className="text-xs text-white/50">{money(app.amount)}</p>
                     </div>
                   ))}
                   {(!summary?.approvalQueue || summary.approvalQueue.length === 0) && (

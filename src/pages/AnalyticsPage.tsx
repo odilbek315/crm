@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { api, apiErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/core/auth/AuthContext';
+import { useMoney } from '../lib/money';
 
 interface Person { id: string; name: string; customers: number | null; leads: number | null; openDeals: number | null; wonValue: number | null; openTasks: number | null; paid: number | null }
 interface Overview {
@@ -24,6 +25,7 @@ const COLUMNS = [
 ] as const;
 
 export function AnalyticsPage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const { activeOrgId } = useAuth();
   const navigate = useNavigate();
@@ -91,7 +93,7 @@ export function AnalyticsPage() {
                       <td className="py-3 pr-3 text-white">{p.name}</td>
                       {columns.map((c) => {
                         const v = p[c.key];
-                        return <td key={c.key} className="py-3 px-2 text-right font-mono text-white/70">{v === null ? '—' : `${c.money ? '$' : ''}${Number(v).toLocaleString()}`}</td>;
+                        return <td key={c.key} className="py-3 px-2 text-right font-mono text-white/70">{v === null ? '—' : c.money ? money(v) : v.toLocaleString()}</td>;
                       })}
                     </tr>
                   ))}

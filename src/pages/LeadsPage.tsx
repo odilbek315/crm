@@ -103,7 +103,7 @@ export function LeadsPage() {
                 <tr>
                   <th className="px-6 py-4 font-medium">{t('ld.details')}</th>
                   <th className="px-6 py-4 font-medium">{t('c.status')}</th>
-                  <th className="px-6 py-4 font-medium">{t('ld.value')}</th>
+                  <th className="px-6 py-4 font-medium">{t('lp.score')}</th>
                   <th className="px-6 py-4 font-medium text-right">{t('c.actions')}</th>
                 </tr>
               </thead>
@@ -120,7 +120,7 @@ export function LeadsPage() {
                       <Badge variant="outline" className="bg-white/5">{tv(t, 'ls.', lead.status)}</Badge>
                     </td>
                     <td className="px-6 py-4 font-mono text-muted-foreground">
-                      ${(lead.score || 0 * 1000).toLocaleString()}
+                      {lead.score || 0}
                     </td>
                     <td className="px-6 py-4 text-right">
                       <Link to={`/leads/${lead.id}`}>

@@ -217,7 +217,7 @@ const P: Record<string, Row> = {
   'cu.deleteConfirm': ["{name} ni o'chirishni tasdiqlaysizmi?", 'Удалить {name}?', 'Are you sure you want to delete {name}?'],
   'cu.edit': ['Mijozni tahrirlash', 'Изменить клиента', 'Edit customer'],
   'cu.name': ['Ism', 'Имя', 'Name'],
-  'cu.value': ['Tushum qiymati ($)', 'Сумма выручки ($)', 'Revenue value ($)'],
+  'cu.value': ['Tushum qiymati', 'Сумма выручки', 'Revenue value'],
   'cu.saveBtn': ['Mijozni saqlash', 'Сохранить клиента', 'Save customer'],
   'cs.Active': ['Faol', 'Активный', 'Active'], 'cs.Inactive': ['Nofaol', 'Неактивный', 'Inactive'], 'cs.Lead': ['Lid', 'Лид', 'Lead'],
 
@@ -661,6 +661,11 @@ const P: Record<string, Row> = {
   'soon.title': ['Tez orada', 'Скоро', 'Coming soon'],
   'soon.text': ["Bu bo'lim ustida ishlanmoqda.", 'Этот раздел в разработке.', 'This section is in development.'],
   'soon.back': ['Boshqaruv paneliga qaytish', 'Вернуться на панель', 'Back to dashboard'],
+  'org.currency': ['Valyuta', 'Валюта', 'Currency'],
+  'org.currencyHint': ["Barcha summalar shu valyutada ko'rsatiladi. Kiritilgan raqamlar konvertatsiya qilinmaydi.", 'Все суммы показываются в этой валюте. Введённые числа не пересчитываются.', 'All amounts are shown in this currency. Entered numbers are not converted.'],
+  'org.currencyConfirm': ["Valyuta {c} ga o'zgartirilsinmi? Summalar qayta hisoblanmaydi, faqat belgisi o'zgaradi.", 'Сменить валюту на {c}? Суммы не пересчитываются, меняется только обозначение.', 'Change currency to {c}? Amounts are not converted, only the label changes.'],
+  'org.currencyCommon': ["Ko'p ishlatiladigan", 'Популярные', 'Common'],
+  'org.currencyAll': ['Barchasi', 'Все', 'All'],
 };
 
 export const pagesUz: Record<string, string> = {};

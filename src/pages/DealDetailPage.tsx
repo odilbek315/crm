@@ -12,8 +12,10 @@ import { usePipelines } from '../frontend/hooks/usePipelines';
 import { ChevronLeft, Target, Building2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { useI18n } from '../lib/i18n';
+import { useMoney } from '../lib/money';
 
 export function DealDetailPage() {
+  const { money } = useMoney();
   const { t: tr } = useI18n();
   const { id } = useParams();
   const { data: deal, isLoading, isError } = useQuery({
@@ -90,7 +92,7 @@ export function DealDetailPage() {
 
         <Card className="glass-card border-white/10 p-6 flex flex-col justify-center items-center text-center">
            <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">{tr('dd.value')}</p>
-           <p className="text-4xl font-display font-bold text-white glow-text">${Number(deal.value ?? 0).toLocaleString()}</p>
+           <p className="text-4xl font-display font-bold text-white glow-text">{money(deal.value)}</p>
         </Card>
       </div>
 
