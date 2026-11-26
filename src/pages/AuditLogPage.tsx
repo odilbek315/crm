@@ -5,6 +5,7 @@ import { Shield, Search, Filter, Download, Loader2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useI18n } from '../lib/i18n';
+import { actionLabel, actionTone, tv } from '../lib/i18n-util';
 
 export function AuditLogPage() {
   const { t: tr } = useI18n();
@@ -14,7 +15,7 @@ export function AuditLogPage() {
   const { data: auditLogs = [], isLoading, error } = useAuditLogs();
 
   const filteredLogs = auditLogs.filter(log => 
-    log.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    `${log.action} ${actionLabel(tr, log.action)}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
     log.entityType.toLowerCase().includes(searchQuery.toLowerCase()) ||
     log.userId.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -78,17 +79,17 @@ export function AuditLogPage() {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider border font-medium ${
-                          log.action.includes('CREATE') ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
-                          log.action.includes('UPDATE') ? 'bg-sky-500/10 border-sky-500/20 text-sky-400' :
-                          log.action.includes('DELETE') ? 'bg-red-500/10 border-red-500/20 text-red-400' :
+                          actionTone(log.action) === 'create' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
+                          actionTone(log.action) === 'update' ? 'bg-sky-500/10 border-sky-500/20 text-sky-400' :
+                          actionTone(log.action) === 'delete' ? 'bg-red-500/10 border-red-500/20 text-red-400' :
                           'bg-white/10 border-white/20 text-white/70'
                         }`}>
-                          {log.action.replace(/_/g, ' ')}
+                          {actionLabel(tr, log.action)}
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex flex-col">
-                          <span className="text-white/80">{log.entityType}</span>
+                          <span className="text-white/80">{tv(tr, 'act.e.', log.entityType)}</span>
                           <span className="text-white/40 font-mono text-[10px]">ID: {log.entityId}</span>
                         </div>
                       </td>

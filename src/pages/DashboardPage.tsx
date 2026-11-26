@@ -20,6 +20,8 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useDashboardSummary } from '../frontend/hooks/useAnalytics';
 import { useI18n } from '../lib/i18n';
+import { actionLabel } from '../lib/i18n-util';
+import { ForecastPanels } from '../components/ForecastPanels';
 
 type Trend = { type: 'chart'; color: string; points: string } | { type: 'progress'; value: number } | { type: 'bar'; heights: number[] };
 
@@ -438,20 +440,7 @@ export function DashboardPage() {
       
       {/* V2 Enterprise Dashboard Additions */}
       <div className="w-full space-y-6 pb-12 mt-6 px-6 lg:px-12">
-         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="glass-card p-6 flex flex-col min-h-[300px]">
-               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.revForecast')}</h3>
-               <div className="flex-1 flex items-center justify-center border border-dashed border-white/10 rounded-xl text-white/30">
-                  <span>{tr('db.revChart')}</span>
-               </div>
-            </div>
-            <div className="glass-card p-6 flex flex-col min-h-[300px]">
-               <h3 className="text-lg font-semibold text-white mb-4">{tr('db.dealForecast')}</h3>
-               <div className="flex-1 flex items-center justify-center border border-dashed border-white/10 rounded-xl text-white/30">
-                  <span>{tr('db.dealChart')}</span>
-               </div>
-            </div>
-         </div>
+         <ForecastPanels />
 
          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
             <div className="glass-card p-6 flex flex-col lg:col-span-1">
@@ -503,7 +492,7 @@ export function DashboardPage() {
                     <div key={log.id} className="flex gap-3 pb-3 border-b border-white/5">
                        <div className="w-1.5 h-1.5 rounded-full bg-sky-400 mt-1.5 shrink-0" />
                        <div className="min-w-0 flex-1">
-                         <p className="text-sm text-white/80 truncate">{log.action.replace(/_/g, ' ')}</p>
+                         <p className="text-sm text-white/80 truncate">{actionLabel(tr, log.action)}</p>
                          <p className="text-[10px] text-white/40 mt-1">{new Date(log.timestamp).toLocaleTimeString()}</p>
                        </div>
                     </div>

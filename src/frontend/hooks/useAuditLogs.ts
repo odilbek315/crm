@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/core/auth/AuthContext';
+import { useMembers } from './useOrgAdmin';
 
 export interface AuditLogData {
   id: string;
@@ -12,7 +14,9 @@ export interface AuditLogData {
 }
 
 export function useAuditLogs() {
-  return useQuery<AuditLogData[]>({
+  const { activeOrgId } = useAuth();
+  const { data: members = [] } = useMembers(activeOrgId);
+  const logs = useQuery<AuditLogData[]>({
     queryKey: ['audit-logs'],
     queryFn: async () => {
       const res = await api.get('/audit-logs', { params: { limit: 200 } });
@@ -23,6 +27,9 @@ export function useAuditLogs() {
       });
     }
   });
+  // Foydalanuvchi ID o'rniga ism (korxonadan chiqib ketgan bo'lsa ID qoladi)
+  const names = new Map(members.map((m) => [m.userId, m.name]));
+  return { ...logs, data: logs.data?.map((l) => ({ ...l, userId: names.get(l.userId) ?? l.userId })) };
 }
 
 /** Audit zanjiri butunligi (hash zanjiri buzilmaganmi). */

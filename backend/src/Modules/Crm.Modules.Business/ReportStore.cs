@@ -109,6 +109,45 @@ public sealed class ReportStore(NpgsqlDataSource ds, IConfiguration cfg)
         return Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, 200);
     }
 
+    /// <summary>
+    /// Keyingi 6 oy prognozi. Bitimlar: ochiq bitim summasi × bosqich ehtimoli, kutilayotgan yopilish oyi bo'yicha.
+    /// Fakturalar: to'lanmaganlari muddat oyi bo'yicha. Sanasi yo'q yoki o'tib ketganlari alohida ("unscheduled", "overdueInvoices").
+    /// </summary>
+    public async Task<IResult> Forecast(HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access();
+        const string first = "date_trunc('month', now() at time zone @tz)::date";
+        var deals = a.Can("deals.read");
+        var open = deals
+            ? $"select t.value, s.probability, s.name as stage, s.position, p.name as pipeline, p.position as ppos, t.expected_close from deals t join pipeline_stages s on s.id = t.stage_id join pipelines p on p.id = s.pipeline_id where t.deleted_at is null and t.outcome = 'open' and {ScopeFilter.Where(a.Grant("deals.read"), "t")}"
+            : "select 0::numeric as value, 0 as probability, ''::text as stage, 0 as position, ''::text as pipeline, 0 as ppos, null::date as expected_close where false";
+        var inv = a.Can("invoices.read");
+        var unpaid = inv
+            ? $"select t.amount, t.due_date from invoices t where t.deleted_at is null and t.status = 'Unpaid' and {ScopeFilter.Where(a.Grant("invoices.read"), "t")}"
+            : "select 0::numeric as amount, null::date as due_date where false";
+        var weighted = deals ? "(select coalesce(round(sum(value * probability / 100.0), 2), 0) from o where date_trunc('month', expected_close) = m)" : "null::numeric";
+        var due = inv ? "(select coalesce(sum(amount), 0) from i where date_trunc('month', due_date) = m)" : "null::numeric";
+
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        await using var q = new NpgsqlCommand($"""
+            with o as ({open}), i as ({unpaid}),
+                 months as (select ({first} + make_interval(months => g))::date as m from generate_series(0, 5) g)
+            select json_build_object(
+              'months', (select json_agg(json_build_object('month', to_char(m, 'YYYY-MM'), 'weightedDeals', {weighted}, 'unpaidInvoices', {due}) order by m) from months),
+              'stages', (select coalesce(json_agg(json_build_object('pipeline', pipeline, 'stage', stage, 'probability', probability, 'count', n, 'value', v, 'weighted', w) order by ppos, pipeline, position), '[]'::json)
+                           from (select pipeline, ppos, stage, position, probability, count(*) n, sum(value) v, round(sum(value * probability / 100.0), 2) w from o group by 1,2,3,4,5) x),
+              'unscheduled', (select json_build_object('count', count(*), 'weighted', coalesce(round(sum(value * probability / 100.0), 2), 0)) from o where expected_close is null or expected_close < {first}),
+              'overdueInvoices', (select coalesce(sum(amount), 0) from i where due_date < {first})
+            )::text
+            """, c, tx);
+        q.Parameters.AddWithValue("tz", cfg["Reports:TimeZone"] ?? "Asia/Tashkent");
+        q.Parameters.AddWithValue("sc_user", a.UserId);
+        q.Parameters.AddWithValue("sc_teams", a.TeamIds.ToArray());
+        var json = (string)(await q.ExecuteScalarAsync(ct))!;
+        return Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, 200);
+    }
+
     /// <summary>amount=null rejani o'chiradi.</summary>
     public async Task<IResult> SetTarget(int year, int month, TargetRequest req, HttpContext h, CancellationToken ct)
     {

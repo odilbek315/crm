@@ -101,3 +101,8 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 ## 2026-11-26: BI analitika haqiqiy ma'lumotda
 
 - `GET /analytics/overview`. Soxta "Event Volume / Storage / Active Dashboards / Correlation Matrix / Sync Status" o'rniga: 30 kundagi o'zgarishlar, jami yozuvlar, faol xodimlar, xodimlar kesimi jadvali, modullar holati. "Create Custom Report" → Hisobotlar sahifasiga o'tish (alohida hisobot konstruktori yo'q — kerak bo'lsa keyin).
+
+## 2026-11-26: prognoz va amal nomlari
+
+- `GET /analytics/forecast`: keyingi 6 oy (ochiq bitim × bosqich ehtimoli, kutilayotgan yopilish oyi bo'yicha; to'lanmagan fakturalar muddati bo'yicha), bosqichma-bosqich kesim; sanasiz/muddati o'tganlar alohida ko'rsatiladi.
+- Audit/Faollik/panelda amal kodlari tarjima qilindi, foydalanuvchi ID o'rniga ism. Audit "Tafsilot" ustuni hali xom JSON.

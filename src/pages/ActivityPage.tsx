@@ -5,6 +5,7 @@ import { Activity as ActivityIcon, Mail, Phone, Calendar, FileText, RefreshCw, L
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { useI18n } from '../lib/i18n';
+import { actionLabel, actionTone, tv } from '../lib/i18n-util';
 
 export function ActivityPage() {
   const { t: tr } = useI18n();
@@ -14,22 +15,22 @@ export function ActivityPage() {
   const { data: auditLogs = [], isLoading, error } = useAuditLogs();
 
   const filteredLogs = auditLogs.filter(log => 
-    log.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    `${log.action} ${actionLabel(tr, log.action)}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
     log.entityType.toLowerCase().includes(searchQuery.toLowerCase()) ||
     log.userId.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const getIcon = (action: string) => {
-    if (action.includes('CREATE')) return <PlusIcon className="size-4" />;
-    if (action.includes('UPDATE')) return <RefreshCw className="size-4" />;
-    if (action.includes('DELETE')) return <TrashIcon className="size-4" />;
+    if (actionTone(action) === 'create') return <PlusIcon className="size-4" />;
+    if (actionTone(action) === 'update') return <RefreshCw className="size-4" />;
+    if (actionTone(action) === 'delete') return <TrashIcon className="size-4" />;
     return <FileText className="size-4" />;
   };
 
   const getColor = (action: string) => {
-    if (action.includes('CREATE')) return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
-    if (action.includes('UPDATE')) return 'bg-sky-500/10 text-sky-400 border-sky-500/20';
-    if (action.includes('DELETE')) return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+    if (actionTone(action) === 'create') return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+    if (actionTone(action) === 'update') return 'bg-sky-500/10 text-sky-400 border-sky-500/20';
+    if (actionTone(action) === 'delete') return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
     return 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20';
   };
 
@@ -71,7 +72,7 @@ export function ActivityPage() {
                       <div className="flex items-center justify-between gap-4 mb-1">
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-white">{log.userId}</span>
-                          <span className="text-white/50 text-sm">{log.action.replace(/_/g, ' ')}</span>
+                          <span className="text-white/50 text-sm">{actionLabel(tr, log.action)}</span>
                         </div>
                         <span className="text-xs text-white/40 font-mono flex items-center gap-1.5 shrink-0">
                           <ActivityIcon className="size-3" />
@@ -81,7 +82,7 @@ export function ActivityPage() {
                       <p className="text-sm text-white/70 mb-2 leading-relaxed font-mono text-xs truncate max-w-xl">{detailsText}</p>
                       <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-[10px] uppercase tracking-wider bg-white/5 border-white/10 text-white/60">
-                          {log.entityType}
+                          {tv(tr, 'act.e.', log.entityType)}
                         </Badge>
                         <span className="text-xs font-mono text-white/30 truncate max-w-[200px]">ID: {log.entityId}</span>
                       </div>

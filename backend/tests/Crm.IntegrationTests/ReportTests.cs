@@ -44,6 +44,27 @@ public class ReportTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Forecast_weights_open_deals_by_stage_probability()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var month = DateTime.UtcNow.AddHours(5).ToString("yyyy-MM-01");
+        Assert.True((await owner.Post("/api/v1/deals", new { title = "Shu oy", value = 1000, expectedClose = month })).IsSuccessStatusCode);
+        Assert.True((await owner.Post("/api/v1/deals", new { title = "Sanasiz", value = 500 })).IsSuccessStatusCode);
+
+        var r = await J(await owner.Get("/api/v1/analytics/forecast"));
+        var stage = r.GetProperty("stages")[0];
+        var p = stage.GetProperty("probability").GetInt32();
+        Assert.Equal(2, stage.GetProperty("count").GetInt32());
+        Assert.Equal(6, r.GetProperty("months").GetArrayLength());
+        Assert.Equal(1000m * p / 100, r.GetProperty("months")[0].GetProperty("weightedDeals").GetDecimal());
+        Assert.Equal(1, r.GetProperty("unscheduled").GetProperty("count").GetInt32());
+        Assert.Equal(500m * p / 100, r.GetProperty("unscheduled").GetProperty("weighted").GetDecimal());
+
+        var sales = await AddMember(owner, SystemRoles.Sales); // "own": boshqaning bitimi prognozga kirmaydi
+        Assert.Equal(0, (await J(await sales.Get("/api/v1/analytics/forecast"))).GetProperty("stages").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Yearly_report_counts_real_data_by_scope_and_tenant()
     {
         var (owner, _, _) = await IdentityTests.Onboard(f);
