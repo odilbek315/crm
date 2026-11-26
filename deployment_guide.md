@@ -1,3 +1,5 @@
+> **Eskirgan** (eski Node/SQLite tizimi uchun). Joriy o'rnatish: [deploy/README.md](deploy/README.md).
+
 # B2B CRM & ERP Platforma - Phase 7 Production & DevOps Yo'riqnomasi
 
 Ushbu qo'llanmada loyihani Docker yordamida ishlab chiqarish (production) rejimida ishga tushirish hamda **Ngrok** yordamida uni butun dunyoga (internetga) xavfsiz HTTPS protokoli orqali taqdim etish bosqichlari tushuntiriladi.

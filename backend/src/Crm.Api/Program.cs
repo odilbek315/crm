@@ -5,6 +5,7 @@ using Crm.Modules.Chat;
 using Crm.Modules.Identity;
 using Serilog;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -58,7 +59,21 @@ builder.Services.AddExceptionHandler<HttpExceptionHandler>();
 builder.Services.AddHealthChecks();
 builder.Services.AddRequestTimeouts(o => o.DefaultPolicy = new() { Timeout = TimeSpan.FromSeconds(15) });
 
+// Teskari proksi (Caddy/nginx) ortida haqiqiy mijoz IP'si: faqat ko'rsatilgan tarmoqdan kelgan X-Forwarded-* ga ishoniladi.
+// Sozlanmasa sarlavhalar e'tiborsiz (aks holda mijoz IP'ni soxtalashtirib so'rov chegarasini aylanib o'tardi).
+var proxyNet = builder.Configuration["Proxy:TrustedNetwork"];
+if (!string.IsNullOrWhiteSpace(proxyNet))
+    builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+        o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(proxyNet));
+        o.ForwardLimit = 1;
+    });
+
 var app = builder.Build();
+if (!string.IsNullOrWhiteSpace(proxyNet)) app.UseForwardedHeaders();
 
 app.UseExceptionHandler(); // ichki ma'lumot sizmaydi: ProblemDetails
 app.Use(async (ctx, next) =>

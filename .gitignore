@@ -10,3 +10,7 @@ coverage/
 *.db-journal
 .vite/
 *.exe
+
+# deploy sirlari va zaxiralar
+deploy/.env
+deploy/backups/

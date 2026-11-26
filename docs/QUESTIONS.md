@@ -113,3 +113,9 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 - Korxona valyutasi: istalgan ISO 4217 kodi (Sozlamalar > Korxona), standart USD. Summalar konvertatsiya qilinmaydi.
 - OCHIQ SAVOL: har bitim/faktura o'z valyutasida bo'lishi (kurs jadvali, hujjatda kurs nusxasi) kerakmi?
 - Lidlar ro'yxatidagi "qiymat" ustuni aslida balni `$` bilan ko'rsatayotgan edi — "Bal" qilindi.
+
+## 2026-11-26: UAT tayyorgarligi (boshlandi)
+
+- `deploy/`: Dockerfile'lar (root emas), compose.uat.yml, Caddy TLS, init-env, kunlik zaxira + restore, smoke, k6. `Proxy:TrustedNetwork` — proksi ortida haqiqiy IP.
+- HALI TEKSHIRILMAGAN: image'lar qurilmagan va ishga tushirilmagan (faqat sintaksis va `compose config`). ZAP, k6, restore sinovi ham.
+- Ochiq: UAT'da ro'yxatdan o'tishni yopish sozlamasi yo'q.
