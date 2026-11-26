@@ -85,3 +85,9 @@ Qabul qilingan standartlar (o'zgartirish mumkin):
 - Xat matni faqat o'zbekcha (foydalanuvchining tili serverda saqlanmaydi).
 
 Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_assignment`, `track_changes` va h.k.) FORCE RLS jadvallarga yozadi; migrator superuser/BYPASSRLS bo'lmasa shunday muhitda sinab ko'rish shart.
+
+## 2026-11-26: haqiqiy hisobotlar
+
+- Hisobotlar sahifasi namuna ma'lumot o'rniga `GET /analytics/reports?year=` dan oladi; oylik savdo rejasi (`PUT /analytics/targets/{yil}/{oy}`, `org.settings`); CSV yuklab olish; "PDF" = brauzer chop etishi.
+- Standartlar: reja butun korxona uchun bitta (jamoa/xodim rejasi yo'q); valyuta hozircha `$` (korxona valyutasi sozlamasi hali yo'q); oy chegarasi `Reports:TimeZone` (Asia/Tashkent); CSV ko'pi bilan 1000 qator.
+- Brauzerda hali tekshirilmagan.

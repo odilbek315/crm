@@ -470,13 +470,12 @@ const P: Record<string, Row> = {
   'rp.sub': ["Biznes tahlilini ko'ring va ma'lumotlarni eksport qiling.", 'Просматривайте бизнес-аналитику и экспортируйте данные.', 'Visualise business intelligence and export data.'],
   'rp.year': ['Shu yil', 'Этот год', 'This year'],
   'rp.pdf': ['PDF eksport', 'Экспорт в PDF', 'Export PDF'],
-  'rp.demo': ["Namuna ma'lumotlar: haqiqiy hisobotlar backendga ulangach almashtiriladi.", 'Демонстрационные данные: будут заменены реальными отчётами после подключения бэкенда.', 'Sample data: will be replaced with real reports once the backend is connected.'],
   'rp.revTarget': ['Daromad va reja', 'Доход и план', 'Revenue vs target'],
-  'rp.revTargetSub': ['Choraklik samaradorlik tahlili.', 'Квартальный анализ результатов.', 'Quarterly performance analysis.'],
+  'rp.revTargetSub': ["Oyma-oy: to'langan fakturalar, yutilgan bitimlar va reja.", 'По месяцам: оплаченные счета, выигранные сделки и план.', 'By month: paid invoices, won deals and the target.'],
   'rp.acq': ['Mijoz jalb qilish', 'Привлечение клиентов', 'Customer acquisition'],
-  'rp.acqSub': ['Platformaga qo\'shilgan yangi foydalanuvchilar.', 'Новые пользователи платформы.', 'New users joining the platform.'],
-  'rp.list': ['Tayyorlangan hisobotlar', 'Сформированные отчёты', 'Generated reports'],
-  'rp.listSub': ['Eksportlar tarixi va avtomatik tizim hisobotlari.', 'История экспортов и автоматические отчёты системы.', 'Historical exports and automated system reports.'],
+  'rp.acqSub': ["Har oyda qo'shilgan yangi mijozlar.", 'Новые клиенты по месяцам.', 'New customers added each month.'],
+  'rp.list': ["Hisobotlarni yuklab olish", 'Выгрузка отчётов', 'Download reports'],
+  'rp.listSub': ["Joriy ma'lumotlar, sizning huquqingiz doirasida.", 'Текущие данные в пределах ваших прав.', 'Current data within your access.'],
   'rp.download': ['Yuklab olish', 'Скачать', 'Download'],
 
   // Kadrlar
@@ -572,6 +571,20 @@ const P: Record<string, Row> = {
   'ow.label': ["Mas'ul", 'Ответственный', 'Owner'],
   'org.emails': ["Bildirishnomalarni emailga yuborish", 'Отправлять уведомления на email', 'Send notifications by email'],
   'org.emailsHint': ["Vazifa tayinlanganda yoki mas'ul o'zgarganda xodimga xat yuboriladi.", 'Сотруднику приходит письмо при назначении задачи или смене ответственного.', 'Staff get an email when a task is assigned or a record owner changes.'],
+  'rp.paid': ["To'langan", 'Оплачено', 'Paid'],
+  'rp.won': ['Yutilgan bitimlar', 'Выигранные сделки', 'Won deals'],
+  'rp.target': ['Reja', 'План', 'Target'],
+  'rp.newCustomers': ['Yangi mijozlar', 'Новые клиенты', 'New customers'],
+  'rp.plan': ['Savdo rejasi', 'План продаж', 'Sales target'],
+  'rp.planSub': ["Oy uchun summa kiriting. Bo'sh saqlansa, reja o'chiriladi.", 'Введите сумму на месяц. Пустое значение удаляет план.', 'Enter the amount for a month. Saving empty removes it.'],
+  'rp.month': ['Oy', 'Месяц', 'Month'],
+  'rp.noPlan': ['reja yo\'q', 'плана нет', 'no target'],
+  'rp.savePlan': ['Rejani saqlash', 'Сохранить план', 'Save target'],
+  'rp.truncated': ['Faylga birinchi 1000 ta yozuv kirdi.', 'В файл вошли первые 1000 записей.', 'Only the first 1000 records were exported.'],
+  'rp.ex.finance': ['Hisob-fakturalar', 'Счета', 'Invoices'],
+  'rp.ex.sales': ['Bitimlar', 'Сделки', 'Deals'],
+  'rp.ex.warehouse': ['Mahsulot qoldiqlari', 'Остатки товаров', 'Product stock'],
+  'rp.ex.hr': ['Xodimlar', 'Сотрудники', 'Employees'],
 };
 
 export const pagesUz: Record<string, string> = {};

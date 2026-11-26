@@ -21,6 +21,7 @@ public static class BusinessServiceExtensions
         s.AddSingleton<PipelineStore>();
         s.AddSingleton<ActivityStore>();
         s.AddSingleton<NotificationStore>();
+        s.AddSingleton<ReportStore>();
         s.AddSingleton<NotificationMailer>();
         s.AddHostedService(sp => sp.GetRequiredService<NotificationMailer>());
         s.AddSingleton<AiStore>();
@@ -84,6 +85,8 @@ public static class BusinessEndpoints
         api.MapPost("/notifications/read-all", (HttpContext h, NotificationStore s, CancellationToken ct) => s.MarkAllRead(h, ct)).RequireMember();
         api.MapGet("/me/tasks", (ClaimsPrincipal u, BusinessStore s, CancellationToken ct) => s.MyTasks(u, ct)).RequireAuthorization();
 
+        api.MapGet("/analytics/reports", (int? year, HttpContext h, ReportStore s, CancellationToken ct) => s.Yearly(year, h, ct)).RequirePermission("analytics.read");
+        api.MapPut("/analytics/targets/{year:int}/{month:int}", (int year, int month, TargetRequest r, HttpContext h, ReportStore s, CancellationToken ct) => s.SetTarget(year, month, r, h, ct)).RequirePermission("org.settings");
         api.MapGet("/analytics/finance", (HttpContext h, BusinessStore s, CancellationToken ct) => s.FinanceStats(h, ct)).RequirePermission("invoices.read");
         api.MapGet("/analytics/dashboard-summary", (HttpContext h, BusinessStore s, CancellationToken ct) => s.Dashboard(h, ct)).RequirePermission("analytics.read");
     }

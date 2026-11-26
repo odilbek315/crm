@@ -1,38 +1,80 @@
-import React from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
-import { Download, Filter, Calendar } from 'lucide-react';
+import { useState } from 'react';
+import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area, Legend } from 'recharts';
+import { Download } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { useI18n } from '../lib/i18n';
+import { useAuth } from '../lib/core/auth/AuthContext';
+import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
+import { api, apiErrorMessage, listAll } from '../lib/api';
+import { downloadCsv } from '../lib/csv';
+import { inputClass, selectClass, btnPrimary } from './settings/ui';
 
-const performanceData = [
-  { name: 'Q1', revenue: 450000, target: 400000 },
-  { name: 'Q2', revenue: 520000, target: 450000 },
-  { name: 'Q3', revenue: 480000, target: 500000 },
-  { name: 'Q4', revenue: 610000, target: 550000 },
-];
+interface MonthRow { month: number; paid: number | null; won: number | null; newCustomers: number | null; target: number | null }
+interface YearReport { year: number; canEditTargets: boolean; months: MonthRow[] }
+
+/** CSV hisobotlar: har biri mavjud ro'yxat API'sidan, foydalanuvchi huquqi va ko'lami doirasida. */
+const EXPORTS = [
+  { key: 'finance', route: 'invoices', columns: ['customerName', 'amount', 'status', 'dueDate', 'paidAt', 'createdAt'] },
+  { key: 'sales', route: 'deals', columns: ['title', 'customerName', 'value', 'stage', 'outcome', 'expectedClose', 'createdAt'] },
+  { key: 'warehouse', route: 'products', columns: ['name', 'sku', 'category', 'stock', 'price', 'cost', 'status'] },
+  { key: 'hr', route: 'employees', columns: ['name', 'email', 'department', 'role', 'status'] },
+] as const;
+
+const tooltipStyle = { backgroundColor: 'rgba(10,10,15,0.9)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' };
+const compact = (v: number) => (v >= 1_000_000 ? `$${v / 1_000_000}M` : v >= 1000 ? `$${v / 1000}k` : `$${v}`);
 
 export function ReportsPage() {
-  const { t: tr } = useI18n();
+  const { t: tr, language } = useI18n();
+  const { activeOrgId } = useAuth();
+  const { data: access } = useMyAccess(activeOrgId);
+  const qc = useQueryClient();
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(thisYear);
+  const { data, error } = useQuery<YearReport>({
+    queryKey: ['analytics', 'reports', activeOrgId, year],
+    queryFn: async () => (await api.get('/analytics/reports', { params: { year } })).data,
+  });
+
+  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  const [amount, setAmount] = useState('');
+  const saveTarget = useMutation({
+    mutationFn: async () => { await api.put(`/analytics/targets/${year}/${month}`, { amount: amount === '' ? null : Number(amount) }); },
+    onSuccess: () => { setAmount(''); qc.invalidateQueries({ queryKey: ['analytics', 'reports'] }); },
+  });
+  const exportCsv = useMutation({
+    mutationFn: async (x: (typeof EXPORTS)[number]) => {
+      const rows = await listAll<Record<string, unknown>>(`/${x.route}`);
+      downloadCsv(`${x.route}-${new Date().toISOString().slice(0, 10)}.csv`, [...x.columns], rows);
+      if (rows.length >= 1000) alert(tr('rp.truncated'));
+    },
+  });
+
+  const monthName = (m: number) => new Date(2000, m - 1, 1).toLocaleDateString(language === 'en' ? 'en-GB' : language, { month: 'short' });
+  const chart = (data?.months ?? []).map((m) => ({ ...m, name: monthName(m.month) }));
+  const has = (k: keyof MonthRow) => data?.months.some((m) => m[k] !== null) ?? false;
+  const axis = { stroke: 'rgba(255,255,255,0.4)', fontSize: 12, tickLine: false, axisLine: false } as const;
+
   return (
     <div className="space-y-6 pb-10">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('rp.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{tr('rp.sub')}</p>
-          <p className="text-amber-300/80 mt-1 text-xs">{tr('rp.demo')}</p>
         </div>
-        <div className="flex gap-2">
-          <Button className="bg-white/10 text-white border border-white/20 hover:bg-white/20">
-            <Calendar className="size-4 mr-2 text-white/60" />
-            {tr('rp.year')}
-          </Button>
-          <Button className="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30">
+        <div className="flex gap-2 print:hidden">
+          <select className={selectClass} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label={tr('rp.year')}>
+            {[0, 1, 2, 3].map((i) => <option key={i} value={thisYear - i}>{thisYear - i}</option>)}
+          </select>
+          <Button onClick={() => window.print()} className="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30">
             <Download className="size-4 mr-2" />
             {tr('rp.pdf')}
           </Button>
         </div>
       </div>
+
+      {error ? <p role="alert" className="text-sm text-red-400">{apiErrorMessage(error)}</p> : null}
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card className="glass-card border-white/10 backdrop-blur-md">
@@ -42,16 +84,14 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={performanceData} margin={{ top: 20, right: 0, left: -20, bottom: 0 }}>
-                <XAxis dataKey="name" stroke="rgba(255,255,255,0.4)" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="rgba(255,255,255,0.4)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `$${v/1000}k`} />
-                <RechartsTooltip 
-                  cursor={{fill: 'rgba(255,255,255,0.05)'}}
-                  contentStyle={{ backgroundColor: 'rgba(10,10,15,0.9)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}
-                  itemStyle={{ color: '#fff' }}
-                />
-                <Bar dataKey="revenue" fill="#818cf8" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                <Bar dataKey="target" fill="rgba(255,255,255,0.1)" radius={[4, 4, 0, 0]} maxBarSize={40} />
+              <BarChart data={chart} margin={{ top: 10, right: 0, left: -10, bottom: 0 }}>
+                <XAxis dataKey="name" {...axis} />
+                <YAxis {...axis} tickFormatter={compact} />
+                <RechartsTooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} contentStyle={tooltipStyle} itemStyle={{ color: '#fff' }} />
+                <Legend />
+                {has('paid') && <Bar name={tr('rp.paid')} dataKey="paid" fill="#818cf8" radius={[4, 4, 0, 0]} maxBarSize={20} />}
+                {has('won') && <Bar name={tr('rp.won')} dataKey="won" fill="#34d399" radius={[4, 4, 0, 0]} maxBarSize={20} />}
+                {has('target') && <Bar name={tr('rp.target')} dataKey="target" fill="#64748b" radius={[4, 4, 0, 0]} maxBarSize={20} />}
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -64,52 +104,53 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={performanceData} margin={{ top: 20, right: 0, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorAcq" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#34d399" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#34d399" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="name" stroke="rgba(255,255,255,0.4)" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="rgba(255,255,255,0.4)" fontSize={12} tickLine={false} axisLine={false} />
-                <RechartsTooltip 
-                  contentStyle={{ backgroundColor: 'rgba(10,10,15,0.9)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}
-                  itemStyle={{ color: '#fff' }}
-                />
-                <Area type="monotone" dataKey="revenue" stroke="#34d399" strokeWidth={3} fillOpacity={1} fill="url(#colorAcq)" />
+              <AreaChart data={chart} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+                <XAxis dataKey="name" {...axis} />
+                <YAxis {...axis} allowDecimals={false} />
+                <RechartsTooltip contentStyle={tooltipStyle} itemStyle={{ color: '#fff' }} />
+                <Area name={tr('rp.newCustomers')} type="monotone" dataKey="newCustomers" stroke="#34d399" strokeWidth={3} fill="#34d399" fillOpacity={0.15} />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
       </div>
-      
-      <Card className="glass-card border-white/10 backdrop-blur-md overflow-hidden">
-         <div className="p-6 border-b border-white/10">
-            <h3 className="text-lg font-semibold text-white">{tr('rp.list')}</h3>
-            <p className="text-sm text-white/50">{tr('rp.listSub')}</p>
-         </div>
-         <div className="p-0">
-           <table className="w-full text-sm text-left">
-             <tbody className="divide-y divide-white/5">
-                {[
-                  { name: 'Monthly Financial Summary - Oct 2026', type: 'Finance', date: 'Oct 31, 2026' },
-                  { name: 'Q3 Sales Performance Review', type: 'Sales', date: 'Oct 15, 2026' },
-                  { name: 'Inventory Deficit Alert Log', type: 'Warehouse', date: 'Oct 12, 2026' },
-                  { name: 'Employee Attendance Quarterly', type: 'HR', date: 'Oct 01, 2026' },
-                ].map((rep, i) => (
-                  <tr key={i} className="hover:bg-white/[0.03] transition-colors group">
-                     <td className="px-6 py-4 font-medium text-white">{rep.name}</td>
-                     <td className="px-6 py-4 text-white/50 font-mono text-xs">{rep.type}</td>
-                     <td className="px-6 py-4 text-white/40 text-right">{rep.date}</td>
-                     <td className="px-6 py-4 text-right">
-                       <Button size="sm" variant="ghost" className="text-indigo-400 hover:bg-indigo-500/10">{tr('rp.download')}</Button>
-                     </td>
-                  </tr>
-                ))}
-             </tbody>
-           </table>
-         </div>
+
+      {data?.canEditTargets && (
+        <Card className="glass-card border-white/10 p-6 print:hidden">
+          <h3 className="text-lg font-semibold text-white">{tr('rp.plan')}</h3>
+          <p className="text-sm text-white/50 mb-3">{tr('rp.planSub')}</p>
+          <div className="flex flex-wrap gap-2 items-center">
+            <select className={selectClass} value={month} onChange={(e) => setMonth(Number(e.target.value))} aria-label={tr('rp.month')}>
+              {data.months.map((m) => <option key={m.month} value={m.month}>{monthName(m.month)} {year}</option>)}
+            </select>
+            <input className={inputClass} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)}
+              placeholder={String(data.months[month - 1]?.target ?? tr('rp.noPlan'))} aria-label={tr('rp.target')} />
+            <button className={btnPrimary} disabled={saveTarget.isPending} onClick={() => saveTarget.mutate()}>{tr('rp.savePlan')}</button>
+          </div>
+          {saveTarget.error ? <p role="alert" className="text-sm text-red-400 mt-2">{apiErrorMessage(saveTarget.error)}</p> : null}
+        </Card>
+      )}
+
+      <Card className="glass-card border-white/10 backdrop-blur-md overflow-hidden print:hidden">
+        <div className="p-6 border-b border-white/10">
+          <h3 className="text-lg font-semibold text-white">{tr('rp.list')}</h3>
+          <p className="text-sm text-white/50">{tr('rp.listSub')}</p>
+          {exportCsv.error ? <p role="alert" className="text-sm text-red-400 mt-2">{apiErrorMessage(exportCsv.error)}</p> : null}
+        </div>
+        <table className="w-full text-sm text-left">
+          <tbody className="divide-y divide-white/5">
+            {EXPORTS.filter((x) => access && `${x.route}.read` in access.permissions).map((x) => (
+              <tr key={x.key} className="hover:bg-white/[0.03] transition-colors">
+                <td className="px-6 py-4 font-medium text-white">{tr(`rp.ex.${x.key}`)}</td>
+                <td className="px-6 py-4 text-white/50 font-mono text-xs">CSV</td>
+                <td className="px-6 py-4 text-right">
+                  <Button size="sm" variant="ghost" className="text-indigo-400 hover:bg-indigo-500/10"
+                    disabled={exportCsv.isPending} onClick={() => exportCsv.mutate(x)}>{tr('rp.download')}</Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </Card>
     </div>
   );
