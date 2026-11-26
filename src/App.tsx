@@ -7,6 +7,7 @@ import { ProtectedRoute } from './lib/core/security/Guards';
 import { I18nProvider } from './lib/i18n';
 import { ThemeProvider } from './lib/theme';
 import { AuthLayout } from './pages/auth/AuthLayout';
+import { comingSoon } from './lib/comingSoon';
 
 const queryClient = new QueryClient();
 
@@ -31,31 +32,8 @@ const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then(res => ({ 
 const ActivityPage = lazy(() => import('./pages/ActivityPage').then(res => ({ default: res.ActivityPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(res => ({ default: res.SettingsPage })));
 
-// Intelligence Layer Pages
-const IntelligencePage = lazy(() => import('./pages/IntelligencePage').then(res => ({ default: res.IntelligencePage })));
-const WarRoomPage = lazy(() => import('./pages/WarRoomPage').then(res => ({ default: res.WarRoomPage })));
-const SystemHealthPage = lazy(() => import('./pages/SystemHealthPage').then(res => ({ default: res.SystemHealthPage })));
-const KnowledgePage = lazy(() => import('./pages/KnowledgePage').then(res => ({ default: res.KnowledgePage })));
-
-// Ecosystem Pages
-const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(res => ({ default: res.MarketplacePage })));
-const DeveloperCenterPage = lazy(() => import('./pages/DeveloperCenterPage').then(res => ({ default: res.DeveloperCenterPage })));
-const EcosystemBuilderPage = lazy(() => import('./pages/EcosystemBuilderPage').then(res => ({ default: res.EcosystemBuilderPage })));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(res => ({ default: res.AnalyticsPage })));
-
-// Production Readiness Pages
-const ObservabilityPage = lazy(() => import('./pages/ObservabilityPage').then(res => ({ default: res.ObservabilityPage })));
-const SecurityCenterPage = lazy(() => import('./pages/SecurityCenterPage').then(res => ({ default: res.SecurityCenterPage })));
-
-// Autonomous OS Pages
-const BusinessGraphPage = lazy(() => import('./pages/BusinessGraphPage').then(res => ({ default: res.BusinessGraphPage })));
-const DecisionEnginePage = lazy(() => import('./pages/DecisionEnginePage').then(res => ({ default: res.DecisionEnginePage })));
-const CustomerSuccessPage = lazy(() => import('./pages/CustomerSuccessPage').then(res => ({ default: res.CustomerSuccessPage })));
-
-// Self-Evolving Platform Pages
-const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage').then(res => ({ default: res.DigitalTwinPage })));
-const OrgHealthPage = lazy(() => import('./pages/OrgHealthPage').then(res => ({ default: res.OrgHealthPage })));
-const AdoptionAnalyticsPage = lazy(() => import('./pages/AdoptionAnalyticsPage').then(res => ({ default: res.AdoptionAnalyticsPage })));
+const ComingSoonPage = lazy(() => import('./pages/ComingSoonPage').then(res => ({ default: res.ComingSoonPage })));
 
 // Auth pages
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
@@ -97,22 +75,8 @@ export default function App() {
               <Route element={<ProtectedRoute />}>
                 <Route path="/" element={<DashboardLayout />}>
                   <Route index element={<DashboardPage />} />
-                  <Route path="intelligence" element={<IntelligencePage />} />
-                  <Route path="war-room" element={<WarRoomPage />} />
-                  <Route path="system-health" element={<SystemHealthPage />} />
-                  <Route path="knowledge" element={<KnowledgePage />} />
-                  <Route path="marketplace" element={<MarketplacePage />} />
-                  <Route path="developer" element={<DeveloperCenterPage />} />
-                  <Route path="builder" element={<EcosystemBuilderPage />} />
                   <Route path="analytics" element={<AnalyticsPage />} />
-                  <Route path="observability" element={<ObservabilityPage />} />
-                  <Route path="security" element={<SecurityCenterPage />} />
-                  <Route path="graph" element={<BusinessGraphPage />} />
-                  <Route path="decisions" element={<DecisionEnginePage />} />
-                  <Route path="success" element={<CustomerSuccessPage />} />
-                  <Route path="digital-twin" element={<DigitalTwinPage />} />
-                  <Route path="org-health" element={<OrgHealthPage />} />
-                  <Route path="adoption" element={<AdoptionAnalyticsPage />} />
+                  {comingSoon.map((p) => <Route key={p.path} path={p.path} element={<ComingSoonPage titleKey={p.labelKey} />} />)}
                   <Route path="leads" element={<LeadsPage />} />
                   <Route path="leads/:id" element={<LeadDetailPage />} />
                   <Route path="customers" element={<CustomersPage />} />

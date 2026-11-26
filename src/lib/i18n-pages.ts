@@ -658,6 +658,9 @@ const P: Record<string, Row> = {
   'act.e.organization': ['Korxona', 'Организация', 'Organization'],
   'act.e.invite': ['Taklif', 'Приглашение', 'Invitation'],
   'act.e.user': ['Foydalanuvchi', 'Пользователь', 'User'],
+  'soon.title': ['Tez orada', 'Скоро', 'Coming soon'],
+  'soon.text': ["Bu bo'lim ustida ishlanmoqda.", 'Этот раздел в разработке.', 'This section is in development.'],
+  'soon.back': ['Boshqaruv paneliga qaytish', 'Вернуться на панель', 'Back to dashboard'],
 };
 
 export const pagesUz: Record<string, string> = {};

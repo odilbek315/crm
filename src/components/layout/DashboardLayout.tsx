@@ -46,6 +46,7 @@ import {
   Globe
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { comingSoon } from '../../lib/comingSoon';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { useQuery } from '@tanstack/react-query';
@@ -54,7 +55,7 @@ import { languages, useI18n, type Language } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme';
 import { useMarkNotifications, useNotifications } from '../../frontend/hooks/useNotifications';
 
-// Soxta ma'lumotli demo sahifalar (digital-twin, war-room, marketplace va b.) sidebardan yashirilgan; marshrutlar/fayllar saqlangan.
+// Tayyor bo'lmagan bo'limlar pastda alohida, yig'iladigan "Tez orada" ro'yxatida (lib/comingSoon.ts).
 const navGroups = [
   {
     titleKey: 'nav.group.executive',
@@ -109,6 +110,7 @@ export function DashboardLayout() {
   const [showProfile, setShowProfile] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showLanguage, setShowLanguage] = useState(false);
+  const [showSoon, setShowSoon] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   
   const bellRef = useRef<HTMLDivElement>(null);
@@ -441,6 +443,21 @@ export function DashboardLayout() {
                 </div>
               </div>
             ))}
+            {sidebarOpen && (
+              <div className="mb-2">
+                <button type="button" onClick={() => setShowSoon((v) => !v)} aria-expanded={showSoon}
+                  className="w-full flex items-center justify-between text-[10px] uppercase font-semibold text-white/30 hover:text-white/60 tracking-wider py-2 px-3">
+                  <span>{t('soon.title')} ({comingSoon.length})</span>
+                  <ChevronDown className={cn("size-3 transition-transform", showSoon && "rotate-180")} />
+                </button>
+                {showSoon && comingSoon.map((item) => (
+                  <NavLink key={item.path} to={`/${item.path}`}
+                    className={({ isActive }) => cn("block truncate rounded-xl px-3 py-2 text-sm", isActive ? "text-white bg-white/10" : "text-white/35 hover:bg-white/5 hover:text-white/70")}>
+                    {t(item.labelKey)}
+                  </NavLink>
+                ))}
+              </div>
+            )}
           </nav>
 
           <div className="p-4 relative z-10">
