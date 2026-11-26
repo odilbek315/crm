@@ -1,9 +1,23 @@
+node_modules
+dist
+.env
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.git
+.gitignore
+README.md
+test_*.ts
+test_*.js
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# deploy/ Dockerfile.* uchun qo'shimcha
 **/node_modules
 **/bin
 **/obj
-dist
-.git
-.env*
+**/.env*
 **/.dev-secrets
-deploy/.env
 deploy/backups
