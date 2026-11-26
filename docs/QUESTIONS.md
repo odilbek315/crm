@@ -97,3 +97,7 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 - Soxta qiymat va grafiklar (+12, +24.5%, 60%, chiziq/ustunlar) olib tashlanib, `/analytics/dashboard-summary` ga ulandi. Ma'lumot/huquq yo'q bo'lsa "—".
 - Ta'riflar: Savdo = shu oyda to'langan fakturalar; Vazifalar = muddati bugun (halqa = bajarilgani); +N = 7 kunda qo'shilgan lid; o'sish = oy boshidan bugungacha, o'tgan oyning shu davriga nisbatan; eng yaxshi xodimlar = yutilgan bitim summasi (butun davr).
 - Qolgan: "Daromad/Bitimlar prognozi" bo'limlari hali "tez orada"; BI analitika sahifasida (`AnalyticsPage`) soxta raqamlar bor.
+
+## 2026-11-26: BI analitika haqiqiy ma'lumotda
+
+- `GET /analytics/overview`. Soxta "Event Volume / Storage / Active Dashboards / Correlation Matrix / Sync Status" o'rniga: 30 kundagi o'zgarishlar, jami yozuvlar, faol xodimlar, xodimlar kesimi jadvali, modullar holati. "Create Custom Report" → Hisobotlar sahifasiga o'tish (alohida hisobot konstruktori yo'q — kerak bo'lsa keyin).

@@ -54,6 +54,61 @@ public sealed class ReportStore(NpgsqlDataSource ds, IConfiguration cfg)
         return Results.Content($"{{\"year\":{y},\"canEditTargets\":{canEdit},\"months\":{months}}}", "application/json; charset=utf-8", Encoding.UTF8, 200);
     }
 
+    private static readonly string[] Modules = ["customers", "leads", "deals", "tasks", "invoices", "products", "employees", "documents"];
+
+    /// <summary>
+    /// BI ko'rinishi: modullar holati, 30 kunlik o'zgarishlar (record_changes) va xodimlar kesimi.
+    /// Har modul o'z ruxsati va ko'lami bilan; ruxsatsiz modul hisobga kirmaydi.
+    /// </summary>
+    public async Task<IResult> Overview(HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access();
+        var allowed = Modules.Where(m => a.Can(m + ".read")).ToList();
+        string Scoped(string m) => ScopeFilter.Where(a.Grant(m + ".read"), "t", m == "tasks" ? "t.assignee_user_id = @sc_user" : null);
+
+        var modules = allowed.Count == 0 ? "select null::text as key, 0::bigint as records, null::timestamptz as last where false" : string.Join(" union all ",
+            allowed.Select(m => $"select '{m}' as key, count(*) filter (where t.deleted_at is null) as records, max(t.updated_at) as last from {m} t where {Scoped(m)}"));
+        var changes = allowed.Count == 0 ? "select null::uuid as actor, null::timestamptz as at where false" : string.Join(" union all ",
+            allowed.Select(m => $"select rc.actor_user_id as actor, rc.at from record_changes rc where rc.entity = '{m}' and rc.at >= now() - interval '60 days' and exists (select 1 from {m} t where t.id = rc.entity_id and {Scoped(m)})"));
+
+        // Xodimlar kesimi: ustun uchun huquq bo'lmasa null
+        string Col(string m, string value, string who = "t.owner_user_id", string extra = "true") =>
+            a.Can(m + ".read") ? $"(select {value} from {m} t where t.deleted_at is null and {who} = u.id and {extra} and {Scoped(m)})" : "null::numeric";
+
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        await using var q = new NpgsqlCommand($"""
+            with ch as ({changes}),
+            people as (
+              select u.id, u.name,
+                     {Col("customers", "count(*)")} as customers,
+                     {Col("leads", "count(*)")} as leads,
+                     {Col("deals", "count(*)", extra: "t.outcome = 'open'")} as open_deals,
+                     {Col("deals", "coalesce(sum(t.value), 0)", extra: "t.outcome = 'won'")} as won_value,
+                     {Col("tasks", "count(*)", "t.assignee_user_id", "t.status <> 'DONE'")} as open_tasks,
+                     {Col("invoices", "coalesce(sum(t.amount), 0)", extra: "t.status = 'Paid'")} as paid
+                from memberships ms join users u on u.id = ms.user_id
+               where ms.org_id = @org and ms.status = 'active'
+            )
+            select json_build_object(
+              'changes30', (select count(*) from ch where at >= now() - interval '30 days'),
+              'changesPrev30', (select count(*) from ch where at < now() - interval '30 days'),
+              'activeUsers30', (select count(distinct actor) from ch where at >= now() - interval '30 days'),
+              'modules', (select coalesce(json_agg(json_build_object('key', key, 'records', records, 'lastChange', last)), '[]'::json) from ({modules}) m),
+              'people', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'customers', customers, 'leads', leads,
+                                  'openDeals', open_deals, 'wonValue', won_value, 'openTasks', open_tasks, 'paid', paid)
+                                  order by coalesce(won_value, 0) desc, coalesce(paid, 0) desc, name), '[]'::json)
+                           from (select * from people where coalesce(customers, 0) + coalesce(leads, 0) + coalesce(open_deals, 0)
+                                   + coalesce(won_value, 0) + coalesce(open_tasks, 0) + coalesce(paid, 0) > 0 limit 50) p)
+            )::text
+            """, c, tx);
+        q.Parameters.AddWithValue("org", a.OrgId);
+        q.Parameters.AddWithValue("sc_user", a.UserId);
+        q.Parameters.AddWithValue("sc_teams", a.TeamIds.ToArray());
+        var json = (string)(await q.ExecuteScalarAsync(ct))!;
+        return Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, 200);
+    }
+
     /// <summary>amount=null rejani o'chiradi.</summary>
     public async Task<IResult> SetTarget(int year, int month, TargetRequest req, HttpContext h, CancellationToken ct)
     {

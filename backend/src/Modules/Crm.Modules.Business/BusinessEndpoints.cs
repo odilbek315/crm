@@ -87,6 +87,7 @@ public static class BusinessEndpoints
 
         api.MapGet("/analytics/reports", (int? year, HttpContext h, ReportStore s, CancellationToken ct) => s.Yearly(year, h, ct)).RequirePermission("analytics.read");
         api.MapPut("/analytics/targets/{year:int}/{month:int}", (int year, int month, TargetRequest r, HttpContext h, ReportStore s, CancellationToken ct) => s.SetTarget(year, month, r, h, ct)).RequirePermission("org.settings");
+        api.MapGet("/analytics/overview", (HttpContext h, ReportStore s, CancellationToken ct) => s.Overview(h, ct)).RequirePermission("analytics.read");
         api.MapGet("/analytics/finance", (HttpContext h, BusinessStore s, CancellationToken ct) => s.FinanceStats(h, ct)).RequirePermission("invoices.read");
         api.MapGet("/analytics/dashboard-summary", (HttpContext h, BusinessStore s, CancellationToken ct) => s.Dashboard(h, ct)).RequirePermission("analytics.read");
     }

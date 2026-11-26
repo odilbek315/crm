@@ -20,6 +20,30 @@ public class ReportTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Overview_shows_only_data_within_scope_and_tenant()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        Assert.True((await owner.Post("/api/v1/customers", new { name = "A", email = "a@x.uz" })).IsSuccessStatusCode);
+        static JsonElement Module(JsonElement o, string key) => o.GetProperty("modules").EnumerateArray().First(x => x.GetProperty("key").GetString() == key);
+
+        var mine = await J(await owner.Get("/api/v1/analytics/overview"));
+        Assert.Equal(1, Module(mine, "customers").GetProperty("records").GetInt32());
+        Assert.Equal(1, mine.GetProperty("changes30").GetInt32());
+        Assert.Equal(1, mine.GetProperty("activeUsers30").GetInt32());
+        Assert.Equal(1, mine.GetProperty("people")[0].GetProperty("customers").GetInt32());
+
+        var sales = await AddMember(owner, SystemRoles.Sales);
+        var s = await J(await sales.Get("/api/v1/analytics/overview"));
+        Assert.Equal(0, Module(s, "customers").GetProperty("records").GetInt32());
+        Assert.Equal(0, s.GetProperty("changes30").GetInt32());
+        Assert.Equal(0, s.GetProperty("people").GetArrayLength());
+        Assert.DoesNotContain(s.GetProperty("modules").EnumerateArray(), x => x.GetProperty("key").GetString() == "employees"); // huquq yo'q
+
+        var (other, _, _) = await IdentityTests.Onboard(f);
+        Assert.Equal(0, (await J(await other.Get("/api/v1/analytics/overview"))).GetProperty("changes30").GetInt32());
+    }
+
+    [Fact]
     public async Task Yearly_report_counts_real_data_by_scope_and_tenant()
     {
         var (owner, _, _) = await IdentityTests.Onboard(f);
