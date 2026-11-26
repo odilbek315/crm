@@ -113,7 +113,7 @@ export function CustomerDetailPage() {
 
         {activeTab === 'activity' && <Timeline entity="customers" id={id} />}
 
-        {activeTab === 'AI' && <AiPanel kind="customers" id={customer.id} />}
+        {activeTab === 'ai' && <AiPanel kind="customers" id={customer.id} />}
         {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ customerId: id }} empty={tr('cd.noTasks')} />}
         {activeTab === 'docs' && <LinkedList route="documents" filter={{ customerId: id }} empty={tr('cd.noDocs')} />}
         {activeTab === 'invoices' && <LinkedList route="invoices" filter={{ customerId: id }} quickAdd={false} empty={tr('cd.noInvoices')}

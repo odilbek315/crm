@@ -159,7 +159,7 @@ export function DealDetailPage() {
           </div>
         )}
         {activeTab === 'activity' && <Timeline entity="deals" id={id} />}
-        {activeTab === 'AI' && <AiPanel kind="deals" id={deal.id} />}
+        {activeTab === 'ai' && <AiPanel kind="deals" id={deal.id} />}
         {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ dealId: id }} empty={tr('dd.noTasks')} />}
         {activeTab === 'docs' && <LinkedList route="documents" filter={{ dealId: id }} empty={tr('dd.noDocs')} />}
       </div>

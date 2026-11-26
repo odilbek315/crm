@@ -26,7 +26,7 @@ const tooltipStyle = { backgroundColor: 'rgba(10,10,15,0.9)', borderRadius: '12p
 const compact = (v: number) => (v >= 1_000_000 ? `$${v / 1_000_000}M` : v >= 1000 ? `$${v / 1000}k` : `$${v}`);
 
 export function ReportsPage() {
-  const { t: tr, language } = useI18n();
+  const { t: tr } = useI18n();
   const { activeOrgId } = useAuth();
   const { data: access } = useMyAccess(activeOrgId);
   const qc = useQueryClient();
@@ -51,7 +51,8 @@ export function ReportsPage() {
     },
   });
 
-  const monthName = (m: number) => new Date(2000, m - 1, 1).toLocaleDateString(language === 'en' ? 'en-GB' : language, { month: 'short' });
+  const months = tr('c.months').split(','); // Intl'da o'zbekcha oy nomlari hamma brauzerda yo'q
+  const monthName = (m: number) => months[m - 1];
   const chart = (data?.months ?? []).map((m) => ({ ...m, name: monthName(m.month) }));
   const has = (k: keyof MonthRow) => data?.months.some((m) => m[k] !== null) ?? false;
   const axis = { stroke: 'rgba(255,255,255,0.4)', fontSize: 12, tickLine: false, axisLine: false } as const;
@@ -91,7 +92,7 @@ export function ReportsPage() {
                 <Legend />
                 {has('paid') && <Bar name={tr('rp.paid')} dataKey="paid" fill="#818cf8" radius={[4, 4, 0, 0]} maxBarSize={20} />}
                 {has('won') && <Bar name={tr('rp.won')} dataKey="won" fill="#34d399" radius={[4, 4, 0, 0]} maxBarSize={20} />}
-                {has('target') && <Bar name={tr('rp.target')} dataKey="target" fill="#64748b" radius={[4, 4, 0, 0]} maxBarSize={20} />}
+                {has('target') && <Bar name={tr('rp.target')} dataKey="target" fill="#f59e0b" radius={[4, 4, 0, 0]} maxBarSize={20} />}
               </BarChart>
             </ResponsiveContainer>
           </CardContent>

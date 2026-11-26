@@ -585,6 +585,7 @@ const P: Record<string, Row> = {
   'rp.ex.sales': ['Bitimlar', 'Сделки', 'Deals'],
   'rp.ex.warehouse': ['Mahsulot qoldiqlari', 'Остатки товаров', 'Product stock'],
   'rp.ex.hr': ['Xodimlar', 'Сотрудники', 'Employees'],
+  'c.months': ['Yan,Fev,Mar,Apr,May,Iyn,Iyl,Avg,Sen,Okt,Noy,Dek', 'янв,фев,мар,апр,май,июн,июл,авг,сен,окт,ноя,дек', 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec'],
 };
 
 export const pagesUz: Record<string, string> = {};

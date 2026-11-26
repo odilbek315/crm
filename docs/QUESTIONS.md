@@ -90,4 +90,4 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 
 - Hisobotlar sahifasi namuna ma'lumot o'rniga `GET /analytics/reports?year=` dan oladi; oylik savdo rejasi (`PUT /analytics/targets/{yil}/{oy}`, `org.settings`); CSV yuklab olish; "PDF" = brauzer chop etishi.
 - Standartlar: reja butun korxona uchun bitta (jamoa/xodim rejasi yo'q); valyuta hozircha `$` (korxona valyutasi sozlamasi hali yo'q); oy chegarasi `Reports:TimeZone` (Asia/Tashkent); CSV ko'pi bilan 1000 qator.
-- Brauzerda hali tekshirilmagan.
+- Brauzerda tekshirildi (uz): mas'ul almashtirish, qo'ng'iroqcha, Mailpit xati, hisobot va reja, sotuvchi ko'lami, AI kalitsiz. CSV yuklab olish va ru/en ko'rinishi tekshirilmagan.
