@@ -5,6 +5,7 @@ export interface DealData {
   id: string;
   title: string;
   value: number;
+  currency?: string;
   stage: string;
   expectedClose: string | null;
   customerId: string | null;

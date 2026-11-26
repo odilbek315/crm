@@ -21,9 +21,14 @@ import { useCustomers } from '../frontend/hooks/useCustomers';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
+import { CurrencySelect } from '../components/CurrencySelect';
+import { convert, useCurrencies } from '../frontend/hooks/useCurrencies';
 
 export function FinancePage() {
-  const { money } = useMoney();
+  const { money, compact, currency: base } = useMoney();
+  const { data: fx } = useCurrencies();
+  const [picked, setPicked] = useState('');
+  const invoiceCurrency = picked || base;
   const { t: tr } = useI18n();
   const [page, setPage] = useState(1);
   const limit = 8;
@@ -72,17 +77,19 @@ export function FinancePage() {
   // Real-time subtotal calculation for form preview
   const calculateFormPreview = () => {
     let subtotal = 0;
+    let noRate = false;
     formItems.forEach(item => {
       if (item.productId && products) {
         const prod = products.find(p => p.id === item.productId);
         if (prod) {
-          subtotal += prod.price * item.quantity;
+          const price = convert(fx, prod.price, prod.currency, invoiceCurrency);
+          if (price === null) noRate = true; else subtotal += price * item.quantity;
         }
       }
     });
     const tax = subtotal * 0.1;
     const total = subtotal + tax;
-    return { subtotal, tax, total };
+    return { subtotal, tax, total, noRate };
   };
 
   const preview = calculateFormPreview();
@@ -97,6 +104,7 @@ export function FinancePage() {
     createInvoiceMutation.mutate({
       customerId,
       dueDate,
+      currency: invoiceCurrency,
       items: formItems
     }, {
       onSuccess: () => {
@@ -106,7 +114,7 @@ export function FinancePage() {
         setFormItems([{ productId: '', quantity: 1 }]);
       },
       onError: (err: any) => {
-        const errorMsg = err.response?.data?.error || err.message || tr('fn.errGeneric');
+        const errorMsg = err.response?.data?.title || err.response?.data?.error || err.message || tr('fn.errGeneric');
         alert(tr('fn.createErr', { msg: errorMsg }));
       }
     });
@@ -225,7 +233,7 @@ export function FinancePage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stats.cashFlow} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                   <XAxis dataKey="month" stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} tickFormatter={money} width={110} />
+                  <YAxis stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => compact(Number(v))} width={110} />
                   <RechartsTooltip 
                     cursor={{fill: 'rgba(255,255,255,0.05)'}}
                     contentStyle={{ backgroundColor: '#18181b', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}
@@ -270,7 +278,7 @@ export function FinancePage() {
                     <div className="text-right flex items-center gap-4">
                       <div>
                         <p className="font-mono font-medium text-white">
-                          {money(inv.amount)}
+                          {money(inv.amount, inv.currency)}
                         </p>
                         <Badge className={`mt-1 text-[10px] leading-tight px-1.5 py-0 bg-transparent border ${
                           inv.status === 'Paid' ? 'border-emerald-500/30 text-emerald-300' : 
@@ -371,6 +379,12 @@ export function FinancePage() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs text-white/70 mb-1 font-medium">{tr('org.currency')}</label>
+                <CurrencySelect value={invoiceCurrency} onChange={setPicked} className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm" />
+                {preview.noRate && <p className="text-xs text-amber-300 mt-1">{tr('fx.noRatePreview')}</p>}
+              </div>
+
               {/* Items Section */}
               <div className="space-y-3 pt-2">
                 <div className="flex justify-between items-center">
@@ -398,7 +412,7 @@ export function FinancePage() {
                           <option value="" className="bg-[#0a0a0a]">{tr('fn.pickProduct')}</option>
                           {products?.map(p => (
                             <option key={p.id} value={p.id} disabled={p.stock <= 0} className="bg-[#0a0a0a]">
-                              {tr('fn.productOpt', { name: p.name, price: p.price, stock: p.stock })}
+                              {tr('fn.productOpt', { name: p.name, price: money(p.price, p.currency), stock: p.stock })}
                             </option>
                           ))}
                         </select>
@@ -433,15 +447,15 @@ export function FinancePage() {
               <div className="p-4 rounded-lg bg-white/[0.02] border border-white/10 space-y-2 mt-4">
                 <div className="flex justify-between text-sm text-white/50">
                   <span>{tr('fn.subtotal')}</span>
-                  <span>{money(preview.subtotal)}</span>
+                  <span>{money(preview.subtotal, invoiceCurrency)}</span>
                 </div>
                 <div className="flex justify-between text-sm text-white/50">
                   <span>{tr('fn.tax')}</span>
-                  <span>{money(preview.tax)}</span>
+                  <span>{money(preview.tax, invoiceCurrency)}</span>
                 </div>
                 <div className="flex justify-between text-base font-bold text-white border-t border-white/5 pt-2">
                   <span>{tr('fn.total')}</span>
-                  <span className="text-emerald-400">{money(preview.total)}</span>
+                  <span className="text-emerald-400">{money(preview.total, invoiceCurrency)}</span>
                 </div>
               </div>
 

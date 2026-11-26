@@ -14,6 +14,7 @@ import {
 import { FunnelReport } from './sales/FunnelReport';
 import { useI18n } from '../lib/i18n';
 import { useMoney } from '../lib/money';
+import { CurrencySelect } from '../components/CurrencySelect';
 
 const field = 'w-full p-2.5 rounded-md bg-white/5 border border-white/10 text-white text-sm placeholder:text-white/30 focus:outline-none focus:border-indigo-500';
 
@@ -139,7 +140,7 @@ export function SalesPage() {
                         <h4 className="font-semibold text-white text-sm group-hover:text-indigo-300 transition-colors">{deal.title}</h4>
                         <p className="text-xs text-white/50 mb-2 truncate">{deal.customerName || tr('sl.noCustomer')}</p>
                         <div className="flex items-center justify-between mt-2 pt-3 border-t border-white/5">
-                          <span className="font-mono text-sm font-medium text-emerald-400/90">{money(deal.value)}</span>
+                          <span className="font-mono text-sm font-medium text-emerald-400/90">{money(deal.value, deal.currency)}</span>
                           {deal.expectedClose && <span className="text-[10px] text-white/40">{new Date(deal.expectedClose).toLocaleDateString()}</span>}
                         </div>
                       </div>
@@ -201,7 +202,7 @@ export function SalesPage() {
               <h3 className="text-xl font-bold text-white">{selected.title}</h3>
               <p className="text-sm text-indigo-300">{selected.customerName || tr('sl.noCustomer')}</p>
               <div className="grid grid-cols-2 gap-3 pt-3">
-                <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl"><span className="text-[10px] text-white/40 block uppercase tracking-wider font-semibold">{tr('sl.amount')}</span><span className="font-mono text-emerald-400">{money(selected.value)}</span></div>
+                <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl"><span className="text-[10px] text-white/40 block uppercase tracking-wider font-semibold">{tr('sl.amount')}</span><span className="font-mono text-emerald-400">{money(selected.value, selected.currency)}</span></div>
                 <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl"><span className="text-[10px] text-white/40 block uppercase tracking-wider font-semibold">{tr('sl.stage')}</span><span className="text-sm text-white block truncate">{selected.stage}</span></div>
               </div>
               <Button variant="outline" className="w-full mt-2 bg-transparent border-white/10 text-white/70 hover:text-white" onClick={() => navigate(`/deals/${selected.id}`)}>{tr('sl.openFull')}</Button>
@@ -235,17 +236,23 @@ function CreateDeal({ pipelineId, onClose }: { pipelineId: string; onClose: () =
   const create = useCreateDeal();
   const [title, setTitle] = useState('');
   const [value, setValue] = useState('');
+  const { currency: base } = useMoney();
+  const [picked, setPicked] = useState('');
+  const currency = picked || base;
   const [customerId, setCustomerId] = useState('');
   const [close, setClose] = useState('');
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    create.mutate({ title: title.trim(), value: value ? Number(value) : undefined, customerId: customerId || undefined, pipelineId, expectedClose: close || undefined }, { onSuccess: onClose });
+    create.mutate({ title: title.trim(), value: value ? Number(value) : undefined, currency, customerId: customerId || undefined, pipelineId, expectedClose: close || undefined }, { onSuccess: onClose });
   };
   return (
     <Modal title={tr('sl.newDeal')} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         <input required maxLength={200} placeholder={tr('sl.dealName')} value={title} onChange={(e) => setTitle(e.target.value)} className={field} />
-        <input type="number" min={0} step="0.01" placeholder={tr('sl.amountPh')} value={value} onChange={(e) => setValue(e.target.value)} className={field} />
+        <div className="flex gap-2">
+          <input type="number" min={0} step="any" placeholder={tr('sl.amountPh')} value={value} onChange={(e) => setValue(e.target.value)} className={field} />
+          <CurrencySelect short value={currency} onChange={setPicked} className={`${field} !w-28`} />
+        </div>
         <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className={field} aria-label={tr('sl.customer')}>
           <option value="">{tr('sl.customerOpt')}</option>
           {customers?.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

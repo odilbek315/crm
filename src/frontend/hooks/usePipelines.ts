@@ -10,7 +10,7 @@ export interface Pipeline { id: string; name: string; isDefault: boolean; positi
 export interface LossReason { id: string; name: string; position: number }
 
 export interface KanbanDeal {
-  id: string; title: string; value: number; stage: string; stageId: string; expectedClose: string | null;
+  id: string; title: string; value: number; currency: string; stage: string; stageId: string; expectedClose: string | null;
   customerId: string | null; customerName: string | null; outcome: StageKind; closedAt: string | null;
 }
 export interface KanbanStage extends Omit<PipelineStage, 'dealCount'> { count: number; total: number; deals: KanbanDeal[] }
@@ -63,7 +63,7 @@ export function useMoveDeal() {
   });
 }
 
-export interface CreateDealInput { title: string; value?: number; customerId?: string; pipelineId?: string; stageId?: string; expectedClose?: string }
+export interface CreateDealInput { title: string; value?: number; currency?: string; customerId?: string; pipelineId?: string; stageId?: string; expectedClose?: string }
 export function useCreateDeal() {
   const qc = useQueryClient();
   return useMutation({

@@ -92,7 +92,7 @@ export function DealDetailPage() {
 
         <Card className="glass-card border-white/10 p-6 flex flex-col justify-center items-center text-center">
            <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">{tr('dd.value')}</p>
-           <p className="text-4xl font-display font-bold text-white glow-text">{money(deal.value)}</p>
+           <p className="text-4xl font-display font-bold text-white glow-text">{money(deal.value, (deal as any).currency)}</p>
         </Card>
       </div>
 

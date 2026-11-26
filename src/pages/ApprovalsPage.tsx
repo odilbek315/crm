@@ -61,7 +61,7 @@ export function ApprovalsPage() {
                     {approval.amount && (
                       <>
                         <span className="text-white/20">•</span>
-                        <span className="text-white font-mono">{money(approval.amount)}</span>
+                        <span className="text-white font-mono">{money(approval.amount, approval.currency)}</span>
                       </>
                     )}
                   </div>

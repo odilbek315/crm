@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './lib/core/auth/AuthContext';
 import { TenantProvider } from './lib/core/tenant/TenantContext';
 import { ProtectedRoute } from './lib/core/security/Guards';
@@ -9,7 +9,10 @@ import { ThemeProvider } from './lib/theme';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { comingSoon } from './lib/comingSoon';
 
-const queryClient = new QueryClient();
+// Har saqlashdan keyin "kursi yo'q valyuta" ogohlantirishi yangilanadi
+const queryClient: QueryClient = new QueryClient({
+  mutationCache: new MutationCache({ onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['currencies'] }); } }),
+});
 
 // Lazy load layout and pages for Performance (Code Splitting)
 const DashboardLayout = lazy(() => import('./components/layout/DashboardLayout').then(res => ({ default: res.DashboardLayout })));

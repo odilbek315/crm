@@ -513,7 +513,7 @@ export function DashboardPage() {
                          <p className="text-sm font-medium text-white truncate pr-2">{app.title}</p>
                          <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 text-[10px] shrink-0">{tr('db.pending')}</Badge>
                        </div>
-                       <p className="text-xs text-white/50">{money(app.amount)}</p>
+                       <p className="text-xs text-white/50">{money(app.amount, app.currency)}</p>
                     </div>
                   ))}
                   {(!summary?.approvalQueue || summary.approvalQueue.length === 0) && (

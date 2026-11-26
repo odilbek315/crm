@@ -119,3 +119,19 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 - `deploy/`: Dockerfile'lar (root emas), compose.uat.yml, Caddy TLS, init-env, kunlik zaxira + restore, smoke, k6. `Proxy:TrustedNetwork` — proksi ortida haqiqiy IP.
 - HALI TEKSHIRILMAGAN: image'lar qurilmagan va ishga tushirilmagan (faqat sintaksis va `compose config`). ZAP, k6, restore sinovi ham.
 - Ochiq: UAT'da ro'yxatdan o'tishni yopish sozlamasi yo'q.
+
+## 2026-11-26: ko'p valyuta (foydalanuvchi javobi: "barcha turdagi valyutalar bilan ishlay olishi kerak")
+
+- Har yozuvda (mijoz qiymati, bitim, mahsulot, faktura, tasdiqlash, reja) o'z ISO 4217 valyutasi; summalar valyuta kasr xonasigacha (KWD 3, JPY 0).
+- `exchange_rates`: sanali, qo'lda; jami/hisobotlar asosiy valyutaga o'giriladi. To'langan faktura / yopilgan bitim — o'sha kun kursi, ochiqlari — bugungi. Sanagacha kurs bo'lmasa eng birinchi kiritilgani.
+- Kursi yo'q valyuta jamiga qo'shilmaydi va ogohlantirish chiqadi.
+- Hujjatda kurs nusxasi SAQLANMAYDI: o'tgan sanadagi kursni tahrirlash eski hisobotlarni o'zgartiradi. OCHIQ: hujjatga kursni muzlatish kerakmi?
+- OCHIQ: kursni Markaziy bankdan avtomatik olish (tashqi so'rov) — sozlama sifatida qo'shilsinmi?
+- Kripto (4+ harfli kodlar) qo'llanmaydi.
+- Topilgan, o'zgartirilmagan: faktura oynasi "QQS (10%)" ko'rsatadi, server esa soliq qo'shmaydi.
+
+## 2026-11-26: UAT shu kompyuterda tekshirildi
+
+- Image'lar qurildi, stack ishga tushdi, smoke 11/11, eski versiyadan yangilash (V0015) va zaxiradan tiklash sinovdan o'tdi.
+- Tuzatildi: SELinux sababli zaxira ishlamayotgan edi; zaxira fayllari endi root egaligida emas.
+- HALI QILINMAGAN: ZAP, k6 (alohida yuklab olish kerak), haqiqiy SMTP, Gemini.

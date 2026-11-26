@@ -54,7 +54,7 @@ export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: 
           {!isLoading && data.length === 0 && <p className="text-sm text-white/40">{empty}</p>}
           {data.map((r) => (
             <div key={r.id} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 text-sm">
-              <span className="text-white">{r.title ?? money(r.amount)}</span>
+              <span className="text-white">{r.title ?? money(r.amount, r.currency)}</span>
               <span className="text-white/50">{subtitle ? subtitle(r) : tv(t, 'lk.', r.status)}</span>
             </div>
           ))}

@@ -13,9 +13,10 @@ import {
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
+import { CurrencySelect } from '../components/CurrencySelect';
 
 export function CustomersPage() {
-  const { money } = useMoney();
+  const { money, currency } = useMoney();
   const { t } = useI18n();
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
@@ -27,7 +28,8 @@ export function CustomersPage() {
     email: '',
     company: '',
     status: 'Active',
-    value: 0
+    value: 0,
+    currency: ''
   });
 
   // Fetch paginated customers from backend
@@ -46,7 +48,8 @@ export function CustomersPage() {
         email: customer.email,
         company: customer.company || '',
         status: customer.status,
-        value: customer.value || 0
+        value: customer.value || 0,
+        currency: customer.currency || currency
       });
     } else {
       setEditingCustomer(null);
@@ -56,7 +59,7 @@ export function CustomersPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: '', email: '', company: '', status: 'Active', value: 0 });
+    setFormData({ name: '', email: '', company: '', status: 'Active', value: 0, currency: '' });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -64,7 +67,7 @@ export function CustomersPage() {
     if (editingCustomer) {
       updateCustomerMutation.mutate({ 
         id: editingCustomer.id, 
-        data: formData 
+        data: { ...formData, currency: formData.currency || currency } 
       }, {
         onSuccess: () => {
           setIsModalOpen(false);
@@ -73,7 +76,7 @@ export function CustomersPage() {
         }
       });
     } else {
-      createCustomerMutation.mutate(formData, {
+      createCustomerMutation.mutate({ ...formData, currency: formData.currency || currency }, {
         onSuccess: () => {
           setIsModalOpen(false);
           resetForm();
@@ -159,7 +162,7 @@ export function CustomersPage() {
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-right font-mono">
-                      <span className="font-medium text-white">{money(customer.value)}</span>
+                      <span className="font-medium text-white">{money(customer.value, (customer as any).currency)}</span>
                     </td>
                     <td className="px-6 py-4 text-right pr-6">
                       <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -253,7 +256,10 @@ export function CustomersPage() {
               </div>
               <div>
                 <label className="block text-xs text-white/70 mb-1 font-medium">{t('cu.value')}</label>
-                <Input type="number" value={formData.value} onChange={e => setFormData({...formData, value: Number(e.target.value)})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+                <div className="flex gap-2">
+                  <Input type="number" min={0} step="any" value={formData.value} onChange={e => setFormData({...formData, value: Number(e.target.value)})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+                  <CurrencySelect short value={formData.currency || currency} onChange={v => setFormData({...formData, currency: v})} className="h-10 rounded-md bg-white/5 border border-white/10 text-white text-sm px-2" />
+                </div>
               </div>
               <div className="flex justify-end gap-2 mt-6">
                 <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">{t('c.cancel')}</Button>

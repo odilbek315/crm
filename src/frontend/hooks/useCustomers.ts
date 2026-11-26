@@ -9,6 +9,7 @@ export interface CustomerData {
   company?: string | null;
   status?: string;
   value?: number;
+  currency?: string;
 }
 
 export interface PaginatedCustomersResponse {
@@ -40,7 +41,7 @@ export function useCreateCustomer() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: CustomerData) => {
-      const res = await api.post('/customers', pick(data as any, ['name','email','phone','company','status','value']));
+      const res = await api.post('/customers', pick(data as any, ['name','email','phone','company','status','value','currency']));
       return res.data;
     },
     onSuccess: () => {
@@ -55,7 +56,7 @@ export function useUpdateCustomer() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<CustomerData> }) => {
-      const res = await api.patch(`/customers/${id}`, pick(data as any, ['name','email','phone','company','status','value']));
+      const res = await api.patch(`/customers/${id}`, pick(data as any, ['name','email','phone','company','status','value','currency']));
       return res.data;
     },
     onSuccess: () => {

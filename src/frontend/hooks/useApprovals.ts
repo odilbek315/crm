@@ -8,6 +8,7 @@ export interface ApprovalData {
   status?: string;
   requesterId?: string;
   amount?: number;
+  currency?: string;
   createdAt?: string;
   requester?: {
     name: string;
@@ -34,8 +35,8 @@ export function useCreateApproval() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: ApprovalData) => {
-      const { title, type, amount } = data;
-      const res = await api.post('/approvals', { title, type, amount });
+      const { title, type, amount, currency } = data;
+      const res = await api.post('/approvals', { title, type, amount, currency });
       return res.data;
     },
     onSuccess: () => {

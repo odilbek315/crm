@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Shield, Users, KeyRound, Network, Building, Filter, Palette } from 'lucide-react';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
@@ -16,7 +17,8 @@ export function SettingsPage() {
   const { activeOrgId, organizations } = useAuth();
   const { data: access, isLoading } = useMyAccess(activeOrgId);
   const { t: tr } = useI18n();
-  const [tab, setTab] = useState('security');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') ?? 'security');
   const orgName = organizations.find((o) => o.id === activeOrgId)?.name;
 
   const tabs = [

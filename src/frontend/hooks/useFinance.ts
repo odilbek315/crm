@@ -3,7 +3,7 @@ import { api, listAll } from '../../lib/api';
 
 function mapInvoice(i: any): InvoiceData {
   return {
-    id: i.id, amount: Number(i.amount), dueDate: i.dueDate, status: i.status, customerId: i.customerId,
+    id: i.id, amount: Number(i.amount), currency: i.currency, dueDate: i.dueDate, status: i.status, customerId: i.customerId,
     customer: i.customerId ? { id: i.customerId, name: i.customerName ?? '', email: '', company: null } : undefined,
     organizationId: '', createdAt: i.createdAt,
   };
@@ -16,6 +16,7 @@ export interface ProductData {
   category: string;
   price: number;
   cost: number;
+  currency: string;
   stock: number;
   status: string;
   brand?: string | null;
@@ -33,6 +34,7 @@ export interface InvoiceItemData {
 export interface InvoiceData {
   id: string;
   amount: number;
+  currency: string;
   dueDate: string;
   status: string;
   customerId: string;
@@ -72,6 +74,7 @@ export interface FinanceStatsResponse {
 export interface CreateInvoicePayload {
   customerId: string;
   dueDate: string;
+  currency?: string;
   items: {
     productId: string;
     quantity: number;

@@ -89,7 +89,7 @@ export function CustomerDetailPage() {
                   </div>
                   <div>
                     <p className="text-xs text-white/40 uppercase tracking-wider font-semibold mb-1">{tr('cd.totalRevenue')}</p>
-                    <p className="text-xl font-mono text-white glow-text">{money(customer.value)}</p>
+                    <p className="text-xl font-mono text-white glow-text">{money(customer.value, (customer as any).currency)}</p>
                   </div>
                   <div className="pt-4 border-t border-white/10 space-y-3">
                     <div className="flex items-center gap-3 text-sm text-white/70">

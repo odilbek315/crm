@@ -4,6 +4,8 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, useMembers, useOrgMutation, useOrgSettings } from '../../frontend/hooks/useOrgAdmin';
 import { CurrencySetting } from './CurrencySetting';
+import { RatesSetting } from './RatesSetting';
+import { useRefreshMoney } from '../../frontend/hooks/useCurrencies';
 import { Section, Notice, selectClass, inputClass, btnDanger } from './ui';
 
 function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
@@ -21,6 +23,7 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
   const { data: settings } = useOrgSettings(activeOrgId);
   const { data: members = [] } = useMembers(activeOrgId);
   const canSettings = 'org.settings' in access.permissions;
+  const refreshMoney = useRefreshMoney();
   const patch = useOrgMutation(activeOrgId, async (body: object) => api.patch('/org/settings', body), ['settings', 'access']);
   const [target, setTarget] = useState('');
   const [password, setPassword] = useState('');
@@ -43,10 +46,12 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
               checked={settings.aiEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ aiEnabled: v })} />
             <Toggle label={tr('org.emails')} hint={tr('org.emailsHint')}
               checked={settings.notificationEmails} disabled={!canSettings} onChange={(v) => patch.mutate({ notificationEmails: v })} />
-            <CurrencySetting value={settings.currency} disabled={!canSettings} onChange={(v) => patch.mutate({ currency: v })} />
+            <CurrencySetting value={settings.currency} disabled={!canSettings} onChange={(v) => patch.mutate({ currency: v }, { onSuccess: refreshMoney })} />
           </div>
         )}
       </Section>
+
+      {settings && <RatesSetting canEdit={canSettings} />}
 
       {access.isOwner ? (
         <Section title={tr('org.transfer')} hint={tr('org.transferHint')}>

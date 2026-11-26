@@ -662,10 +662,21 @@ const P: Record<string, Row> = {
   'soon.text': ["Bu bo'lim ustida ishlanmoqda.", 'Этот раздел в разработке.', 'This section is in development.'],
   'soon.back': ['Boshqaruv paneliga qaytish', 'Вернуться на панель', 'Back to dashboard'],
   'org.currency': ['Valyuta', 'Валюта', 'Currency'],
-  'org.currencyHint': ["Barcha summalar shu valyutada ko'rsatiladi. Kiritilgan raqamlar konvertatsiya qilinmaydi.", 'Все суммы показываются в этой валюте. Введённые числа не пересчитываются.', 'All amounts are shown in this currency. Entered numbers are not converted.'],
-  'org.currencyConfirm': ["Valyuta {c} ga o'zgartirilsinmi? Summalar qayta hisoblanmaydi, faqat belgisi o'zgaradi.", 'Сменить валюту на {c}? Суммы не пересчитываются, меняется только обозначение.', 'Change currency to {c}? Amounts are not converted, only the label changes.'],
+  'org.currencyHint': ["Asosiy valyuta: jami summalar va hisobotlar shunga o'giriladi. Har yozuv o'z valyutasida saqlanadi.", 'Основная валюта: итоги и отчёты пересчитываются в неё. Каждая запись хранится в своей валюте.', 'Base currency: totals and reports are converted into it. Each record keeps its own currency.'],
+  'org.currencyConfirm': ["Asosiy valyuta {c} ga o'zgartirilsinmi? Yozuvlar o'zgarmaydi, jami summalar kurs bo'yicha qayta hisoblanadi.", 'Сменить основную валюту на {c}? Записи не меняются, итоги пересчитываются по курсу.', 'Change base currency to {c}? Records stay as they are; totals are recalculated using rates.'],
   'org.currencyCommon': ["Ko'p ishlatiladigan", 'Популярные', 'Common'],
   'org.currencyAll': ['Barchasi', 'Все', 'All'],
+  'fx.title': ['Valyuta kurslari', 'Курсы валют', 'Exchange rates'],
+  'fx.hint': ["Kurs asosiy valyutada ({base}) kiritiladi. To'lov va yutilgan bitim o'sha kundagi kurs bilan, ochiqlari bugungi kurs bilan hisoblanadi.", 'Курс вводится в основной валюте ({base}). Оплаты и выигранные сделки считаются по курсу на свой день, открытые — по сегодняшнему.', 'Rates are entered in the base currency ({base}). Payments and won deals use the rate of their day; open items use today\'s rate.'],
+  'fx.rate': ['Kurs', 'Курс', 'Rate'],
+  'fx.date': ['Sana', 'Дата', 'Date'],
+  'fx.save': ['Saqlash', 'Сохранить', 'Save'],
+  'fx.delete': ["O'chirish", 'Удалить', 'Delete'],
+  'fx.none': ['Hali kurs kiritilmagan.', 'Курсы ещё не введены.', 'No rates yet.'],
+  'fx.missing': ['{list} uchun {base} ga kurs kiritilmagan: bu summalar jami hisoblarga qo\'shilmayapti.', 'Нет курса {list} к {base}: эти суммы не входят в итоги.', 'No {list} to {base} rate: those amounts are left out of totals.'],
+  'fx.missingShort': ['Kursi yo\'q valyutalar: {list}', 'Нет курса для: {list}', 'Currencies without a rate: {list}'],
+  'fx.openSettings': ['Kurs kiritish', 'Ввести курс', 'Enter a rate'],
+  'fx.noRatePreview': ["Ba'zi mahsulot narxi uchun kurs yo'q — avval kursni kiriting.", 'Для цены товара нет курса — сначала введите курс.', 'No rate for a product price — enter the rate first.'],
 };
 
 export const pagesUz: Record<string, string> = {};

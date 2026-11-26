@@ -7,9 +7,10 @@ import { Badge } from '../components/ui/badge';
 import { useProducts } from '../frontend/hooks/useProducts';
 import { useI18n } from '../lib/i18n';
 import { useMoney } from '../lib/money';
+import { convert, useCurrencies } from '../frontend/hooks/useCurrencies';
 
 export function WarehousePage() {
-  const { money } = useMoney();
+  const { money, currency } = useMoney();
   const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -21,7 +22,9 @@ export function WarehousePage() {
     p.sku.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const totalStockValue = products.reduce((sum, p) => sum + (p.price * p.stock), 0);
+  const { data: fx } = useCurrencies();
+  // Asosiy valyutaga o'girib qo'shiladi; kursi yo'q mahsulot kirmaydi (tepada ogohlantirish chiqadi)
+  const totalStockValue = products.reduce((sum, p) => sum + (convert(fx, p.price * p.stock, p.currency ?? currency, currency) ?? 0), 0);
   const lowStockAlerts = products.filter(p => p.stock <= 5 || p.status === 'Low Stock' || p.status === 'Out of Stock').length;
 
   return (
@@ -142,7 +145,7 @@ export function WarehousePage() {
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-right font-mono text-muted-foreground">
-                      {money(product.price)}
+                      {money(product.price, product.currency)}
                     </td>
                   </tr>
                 ))}
