@@ -21,6 +21,19 @@ import { Badge } from '../components/ui/badge';
 import { useDashboardSummary } from '../frontend/hooks/useAnalytics';
 import { useI18n } from '../lib/i18n';
 
+type Trend = { type: 'chart'; color: string; points: string } | { type: 'progress'; value: number } | { type: 'bar'; heights: number[] };
+
+/** Oylik qiymatlardan 100×30 chiziq nuqtalari. */
+const linePoints = (v: number[]) => {
+  const max = Math.max(...v, 0);
+  return v.map((x, i) => `${(i * 100) / (v.length - 1)},${28 - (max > 0 ? (x / max) * 26 : 0)}`).join(' ');
+};
+const barHeights = (v: number[]) => {
+  const max = Math.max(...v, 0);
+  return v.map((x) => (max > 0 ? Math.max(4, (x / max) * 100) : 4));
+};
+const money = (v: number) => '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
 const cards = [
   {
     id: 'customers',
@@ -32,8 +45,6 @@ const cards = [
     activeBorderColor: 'border-purple-500/70',
     iconColor: 'text-purple-400',
     glowColor: 'shadow-[0_0_35px_rgba(168,85,247,0.25)]',
-    stats: { label: 'Jami mijozlar', value: '1,248' },
-    trend: { type: 'chart', color: '#a855f7', points: '0,25 20,22 40,28 60,12 80,18 100,8' },
     buttonStyle: 'bg-[#1a122e] text-purple-300 border-purple-500/30 hover:bg-[#251a42]'
   },
   {
@@ -46,8 +57,6 @@ const cards = [
     activeBorderColor: 'border-blue-500/70',
     iconColor: 'text-blue-400',
     glowColor: 'shadow-[0_0_35px_rgba(59,130,246,0.25)]',
-    stats: { label: 'Oylik daromad', value: '$98,450' },
-    trend: { type: 'chart', color: '#3b82f6', points: '0,25 20,15 40,20 60,5 80,10 100,0' },
     buttonStyle: 'bg-[#0c162f] text-blue-300 border-blue-500/30 hover:bg-[#122247]'
   },
   {
@@ -60,9 +69,6 @@ const cards = [
     activeBorderColor: 'border-red-500/85',
     iconColor: 'text-red-400',
     glowColor: 'shadow-[0_0_45px_rgba(239,68,68,0.35)]',
-    stats: { label: 'Yangi leadlar', value: '32', highlight: '+12' },
-    subStats: { label: 'Jarayondagi leadlar', value: '78' },
-    trend: null,
     buttonStyle: 'bg-[#2d1217] text-red-300 border-red-500/30 hover:bg-[#3d181e]'
   },
   {
@@ -75,8 +81,6 @@ const cards = [
     activeBorderColor: 'border-sky-500/70',
     iconColor: 'text-sky-400',
     glowColor: 'shadow-[0_0_35px_rgba(14,165,233,0.25)]',
-    stats: { label: 'Bugungi vazifalar', value: '14' },
-    trend: { type: 'progress', value: 60 },
     buttonStyle: 'bg-[#0a1a2e] text-sky-300 border-sky-500/30 hover:bg-[#102745]'
   },
   {
@@ -89,8 +93,6 @@ const cards = [
     activeBorderColor: 'border-indigo-500/70',
     iconColor: 'text-indigo-400',
     glowColor: 'shadow-[0_0_35px_rgba(99,102,241,0.25)]',
-    stats: { label: 'Umumiy o\'sish', value: '+24.5%', valueColor: 'text-emerald-400' },
-    trend: { type: 'bar' },
     buttonStyle: 'bg-[#111233] text-indigo-300 border-indigo-500/30 hover:bg-[#181a4a]'
   }
 ];
@@ -166,29 +168,43 @@ export function DashboardPage() {
     );
   }
 
-  const dynamicCards = cards.map(card => {
-    if (!summary) return card;
-    const statsCopy = { ...card.stats };
-    const subStatsCopy = card.subStats ? { ...card.subStats } : undefined;
-    
+  // Ma'lumot yo'q yoki huquq yo'q bo'lsa "—" ko'rsatiladi, grafik chizilmaydi
+  const num = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString());
+  const rev = summary?.revenue;
+  const growth = rev && rev.previousSamePeriod > 0 ? ((rev.thisMonth - rev.previousSamePeriod) / rev.previousSamePeriod) * 100 : null;
+  const todays = summary?.tasksToday;
+
+  const dynamicCards = cards.map((card) => {
+    let value = '—';
+    let valueColor: string | undefined;
+    let highlight: string | undefined;
+    let subValue: string | undefined;
+    let trend: Trend | null = null;
+
     if (card.id === 'customers') {
-      statsCopy.value = summary.totalCustomers.toLocaleString();
+      value = num(summary?.totalCustomers);
+      if (summary?.customerTrend) trend = { type: 'chart', color: '#a855f7', points: linePoints(summary.customerTrend) };
     } else if (card.id === 'sales') {
-      statsCopy.value = '$' + summary.monthlyRevenue.toLocaleString(undefined, { maximumFractionDigits: 0 });
-    } else if (card.id === 'leads') {
-      statsCopy.value = String(summary.newLeadsCount);
-      if (subStatsCopy) {
-        subStatsCopy.value = String(summary.inProgressLeadsCount);
+      if (rev) {
+        value = money(rev.thisMonth);
+        trend = { type: 'chart', color: '#3b82f6', points: linePoints(rev.months.slice(-6)) };
       }
+    } else if (card.id === 'leads') {
+      value = num(summary?.newLeadsCount);
+      subValue = num(summary?.inProgressLeadsCount);
+      if (summary?.leadsLast7Days) highlight = `+${summary.leadsLast7Days}`;
     } else if (card.id === 'tasks') {
-      statsCopy.value = String(summary.todayTasksCount);
+      value = num(todays?.total);
+      if (todays && todays.total > 0) trend = { type: 'progress', value: Math.round((todays.done / todays.total) * 100) };
+    } else if (card.id === 'analytics') {
+      if (growth !== null) {
+        value = `${growth > 0 ? '+' : ''}${growth.toFixed(1)}%`;
+        valueColor = growth >= 0 ? 'text-emerald-400' : 'text-red-400';
+      }
+      if (rev) trend = { type: 'bar', heights: barHeights(rev.months) };
     }
-    
-    return {
-      ...card,
-      stats: statsCopy,
-      subStats: subStatsCopy
-    };
+
+    return { ...card, stats: { value, valueColor, highlight }, subValue, trend };
   });
 
   return (
@@ -289,17 +305,17 @@ export function DashboardPage() {
                             {card.stats.value}
                           </span>
                           {card.stats.highlight && (
-                            <span className="text-[9px] lg:text-xs font-semibold px-1.5 lg:px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">
+                            <span title={tr('db.last7')} className="text-[9px] lg:text-xs font-semibold px-1.5 lg:px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">
                               {card.stats.highlight}
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {card.subStats && (
+                      {card.subValue !== undefined && (
                         <div className="pt-3 border-t border-white/10 text-left">
                            <p className="text-[9px] lg:text-[10px] text-white/40 mb-1 uppercase tracking-wider">{tr(`db.${card.id}.s2`)}</p>
-                           <span className="text-lg lg:text-xl font-light text-white">{card.subStats.value}</span>
+                           <span className="text-lg lg:text-xl font-light text-white">{card.subValue}</span>
                         </div>
                       )}
 
@@ -329,7 +345,7 @@ export function DashboardPage() {
                       {/* Mini bar graph */}
                       {card.trend && card.trend.type === 'bar' && (
                          <div className="mt-3 pt-3 border-t border-white/10 flex items-end justify-between h-9 lg:h-11 gap-1 pb-0.5">
-                           {[30, 55, 40, 75, 60, 95, 80].map((h, i) => (
+                           {card.trend.heights.map((h, i) => (
                              <div key={i} className="w-full bg-indigo-500/40 rounded-sm hover:bg-indigo-400 transition-colors" style={{ height: `${h}%` }} />
                            ))}
                          </div>
@@ -404,9 +420,13 @@ export function DashboardPage() {
             <h2 className="font-semibold text-xs font-mono uppercase tracking-wider">{tr('db.ai')}</h2>
           </div>
           <p className="text-xs text-white/95 leading-relaxed">
-            <span className="font-bold text-white">{tr('db.aiLeads', { n: summary?.newLeadsCount || 0 })}</span> {tr('db.aiTail')}
-            <br />
-            {tr('db.aiAdvice')}
+            {summary?.newLeadsCount ? (
+              <>
+                <span className="font-bold text-white">{tr('db.aiLeads', { n: summary.newLeadsCount })}</span> {tr('db.aiTail')}
+                <br />
+                {tr('db.aiAdvice')}
+              </>
+            ) : tr('db.aiNone')}
           </p>
           <Button onClick={() => navigate('/leads')} variant="ghost" className="w-full justify-between bg-[#241f33] hover:bg-[#322c47] text-purple-300 hover:text-purple-200 border border-purple-500/20 text-[11px] py-2 h-9 rounded-xl font-mono mt-1 cursor-pointer">
             {tr('db.details')}
@@ -444,7 +464,7 @@ export function DashboardPage() {
                        </div>
                        <div className="flex-1 min-w-0">
                          <p className="text-sm text-white truncate">{emp.name}</p>
-                         <p className="text-xs text-white/50">{emp.role || emp.department || 'Employee'}</p>
+                         <p className="text-xs text-white/50">{tr('db.won', { n: emp.wonCount })} · {money(emp.wonValue)}</p>
                        </div>
                     </div>
                   ))}

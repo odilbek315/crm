@@ -391,7 +391,7 @@ const P: Record<string, Row> = {
   'db.customers.s': ['Jami mijozlar', 'Всего клиентов', 'Total customers'],
   'db.sales.t': ['Savdo', 'Продажи', 'Sales'],
   'db.sales.d': ['Savdo jarayoni va bitimlarni kuzatish', 'Отслеживание продаж и сделок', 'Track sales and deals'],
-  'db.sales.s': ['Oylik daromad', 'Доход за месяц', 'Monthly revenue'],
+  'db.sales.s': ["Shu oyda to'langan", 'Оплачено в этом месяце', 'Paid this month'],
   'db.leads.t': ['Lidlar', 'Лиды', 'Leads'],
   'db.leads.d': ['Yangi lidlar va ularning holatini boshqarish', 'Новые лиды и управление их статусом', 'New leads and their status'],
   'db.leads.s': ['Yangi lidlar', 'Новые лиды', 'New leads'],
@@ -401,7 +401,7 @@ const P: Record<string, Row> = {
   'db.tasks.s': ['Bugungi vazifalar', 'Задачи на сегодня', 'Tasks today'],
   'db.analytics.t': ['Tahlillar', 'Аналитика', 'Analytics'],
   'db.analytics.d': ['Hisobotlar va biznes tahlillar', 'Отчёты и бизнес-аналитика', 'Reports and business analytics'],
-  'db.analytics.s': ["Umumiy o'sish", 'Общий рост', 'Overall growth'],
+  'db.analytics.s': ["Daromad o'sishi (o'tgan oyga nisbatan)", 'Рост дохода (к прошлому месяцу)', 'Revenue growth (vs last month)'],
   'db.view': ["Ko'rish", 'Открыть', 'View'],
   'db.rotate': ['Kartalarni aylantirish', 'Листать карточки', 'Rotate cards'],
   'db.open': ['Kartani ochish', 'Открыть карточку', 'Open card'],
@@ -415,7 +415,7 @@ const P: Record<string, Row> = {
   'db.dealForecast': ['Bitimlar prognozi', 'Прогноз сделок', 'Deal forecast'],
   'db.dealChart': ['[Voronka prognozi grafigi — tez orada]', '[График прогноза воронки — скоро]', '[Pipeline forecast chart — coming soon]'],
   'db.topEmp': ['Eng yaxshi xodimlar', 'Лучшие сотрудники', 'Top employees'],
-  'db.noEmp': ['Xodimlar mavjud emas.', 'Сотрудников нет.', 'No employees.'],
+  'db.noEmp': ["Hali yutilgan bitim yo'q.", 'Пока нет выигранных сделок.', 'No won deals yet.'],
   'db.topCust': ['Eng yaxshi mijozlar', 'Лучшие клиенты', 'Top customers'],
   'db.noCust': ['Mijozlar mavjud emas.', 'Клиентов нет.', 'No customers.'],
   'db.feed': ['Faollik lentasi', 'Лента активности', 'Activity feed'],
@@ -586,6 +586,9 @@ const P: Record<string, Row> = {
   'rp.ex.warehouse': ['Mahsulot qoldiqlari', 'Остатки товаров', 'Product stock'],
   'rp.ex.hr': ['Xodimlar', 'Сотрудники', 'Employees'],
   'c.months': ['Yan,Fev,Mar,Apr,May,Iyn,Iyl,Avg,Sen,Okt,Noy,Dek', 'янв,фев,мар,апр,май,июн,июл,авг,сен,окт,ноя,дек', 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec'],
+  'db.last7': ["So'nggi 7 kunda qo'shilgan", 'Добавлено за 7 дней', 'Added in the last 7 days'],
+  'db.won': ['{n} ta bitim', 'Сделок: {n}', '{n} deals'],
+  'db.aiNone': ["Hozircha yangi lid yo'q.", 'Новых лидов пока нет.', 'No new leads right now.'],
 };
 
 export const pagesUz: Record<string, string> = {};

@@ -2,13 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { api, listAll } from '../../lib/api';
 
 export interface DashboardSummaryResponse {
-  totalCustomers: number;
+  // null/undefined: foydalanuvchida bu bo'limni ko'rish huquqi yo'q
+  totalCustomers: number | null;
   totalDeals: number;
-  newLeadsCount: number;
-  inProgressLeadsCount: number;
-  todayTasksCount: number;
-  monthlyRevenue: number;
-  topEmployees: any[];
+  newLeadsCount: number | null;
+  inProgressLeadsCount: number | null;
+  leadsLast7Days: number | null;
+  tasksToday: { total: number; done: number } | null;
+  customerTrend: number[] | null;
+  revenue: { thisMonth: number; previousSamePeriod: number; months: number[] } | null;
+  topEmployees: { id: string; name: string; wonValue: number; wonCount: number }[];
   topCustomers: any[];
   activityFeed: any[];
   approvalQueue: any[];
@@ -24,23 +27,24 @@ export function useDashboardSummary() {
   return useQuery<DashboardSummaryResponse>({
     queryKey: ['analytics', 'dashboard-summary'],
     queryFn: async () => {
-      const [sum, approvals, tasks, customers, audit] = await Promise.all([
+      const [sum, approvals, tasks, audit] = await Promise.all([
         api.get('/analytics/dashboard-summary').then((r) => r.data),
         safe(listAll<any>('/approvals', { status: 'Pending', limit: 5 }), []),
         safe(listAll<any>('/tasks', { limit: 20 }), []),
-        safe(listAll<any>('/customers', { limit: 50 }), []),
         safe(api.get('/audit-logs', { params: { limit: 10 } }).then((r) => r.data as any[]), []),
       ]);
-      const leads = sum.leads ?? {};
+      const leads = sum.leads;
       return {
-        totalCustomers: sum.customers?.count ?? 0,
+        totalCustomers: sum.customers?.count ?? null,
         totalDeals: sum.deals?.open ?? 0,
-        newLeadsCount: leads.New ?? 0,
-        inProgressLeadsCount: (leads.Contacted ?? 0) + (leads.Qualified ?? 0),
-        todayTasksCount: (sum.tasks?.TODO ?? 0) + (sum.tasks?.IN_PROGRESS ?? 0),
-        monthlyRevenue: sum.invoices?.paid ?? 0,
-        topEmployees: [],
-        topCustomers: [...customers].sort((a, b) => Number(b.value) - Number(a.value)).slice(0, 5),
+        newLeadsCount: leads ? leads.New ?? 0 : null,
+        inProgressLeadsCount: leads ? (leads.Contacted ?? 0) + (leads.Qualified ?? 0) : null,
+        leadsLast7Days: sum.leadsLast7Days ?? null,
+        tasksToday: sum.tasksToday ?? null,
+        customerTrend: sum.customerTrend ?? null,
+        revenue: sum.revenue ?? null,
+        topEmployees: sum.topSellers ?? [],
+        topCustomers: sum.topCustomers ?? [],
         activityFeed: audit.map((a) => ({ id: String(a.id), action: a.action, entityType: a.entityType, timestamp: a.at })),
         approvalQueue: approvals.map((a) => ({ ...a, requester: { name: a.requesterName ?? '', email: a.requesterEmail ?? '', role: '' } })),
         pendingTasks: tasks.filter((t) => t.status !== 'DONE').slice(0, 5),

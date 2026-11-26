@@ -37,6 +37,23 @@ public class ReportTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(1, m.GetProperty("newCustomers").GetInt32());
         Assert.Equal(1000, m.GetProperty("target").GetDecimal());
 
+        var d = await J(await owner.Get("/api/v1/analytics/dashboard-summary"));
+        Assert.Equal(300, d.GetProperty("revenue").GetProperty("thisMonth").GetDecimal());
+        Assert.Equal(7, d.GetProperty("revenue").GetProperty("months").GetArrayLength());
+        Assert.Equal(300, d.GetProperty("revenue").GetProperty("months")[6].GetDecimal()); // oxirgisi — joriy oy
+        Assert.Equal(1, d.GetProperty("customerTrend")[5].GetInt32());
+        Assert.True((await owner.Post("/api/v1/tasks", new { title = "Bugun", status = "DONE", dueDate = DateTimeOffset.UtcNow.ToString("O") })).IsSuccessStatusCode);
+        Assert.True((await owner.Post("/api/v1/tasks", new { title = "Keyin", dueDate = DateTimeOffset.UtcNow.AddDays(10).ToString("O") })).IsSuccessStatusCode);
+        d = await J(await owner.Get("/api/v1/analytics/dashboard-summary"));
+        Assert.Equal(1, d.GetProperty("tasksToday").GetProperty("total").GetInt32());
+        Assert.Equal(1, d.GetProperty("tasksToday").GetProperty("done").GetInt32());
+        var deal = (await J(await owner.Post("/api/v1/deals", new { title = "Yutuq", value = 700 }))).GetProperty("id").GetGuid();
+        var stages = (await J(await owner.Get("/api/v1/pipelines")))[0].GetProperty("stages");
+        var wonStage = stages.EnumerateArray().First(x => x.GetProperty("kind").GetString() == "won").GetProperty("id").GetGuid();
+        Assert.True((await owner.Patch($"/api/v1/deals/{deal}/stage", new { stageId = wonStage })).IsSuccessStatusCode);
+        var top = (await J(await owner.Get("/api/v1/analytics/dashboard-summary"))).GetProperty("topSellers");
+        Assert.Equal(700, top[0].GetProperty("wonValue").GetDecimal());
+
         // "own" ko'lamidagi sotuvchi: boshqaning summasi va korxona rejasi ko'rinmaydi, rejani o'zgartira olmaydi
         var sales = await AddMember(owner, SystemRoles.Sales);
         var s = Month(await J(await sales.Get($"/api/v1/analytics/reports?year={now.Year}")), now.Month);

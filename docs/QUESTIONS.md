@@ -91,3 +91,9 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 - Hisobotlar sahifasi namuna ma'lumot o'rniga `GET /analytics/reports?year=` dan oladi; oylik savdo rejasi (`PUT /analytics/targets/{yil}/{oy}`, `org.settings`); CSV yuklab olish; "PDF" = brauzer chop etishi.
 - Standartlar: reja butun korxona uchun bitta (jamoa/xodim rejasi yo'q); valyuta hozircha `$` (korxona valyutasi sozlamasi hali yo'q); oy chegarasi `Reports:TimeZone` (Asia/Tashkent); CSV ko'pi bilan 1000 qator.
 - Brauzerda tekshirildi (uz): mas'ul almashtirish, qo'ng'iroqcha, Mailpit xati, hisobot va reja, sotuvchi ko'lami, AI kalitsiz. CSV yuklab olish va ru/en ko'rinishi tekshirilmagan.
+
+## 2026-11-26: boshqaruv paneli haqiqiy ma'lumotda
+
+- Soxta qiymat va grafiklar (+12, +24.5%, 60%, chiziq/ustunlar) olib tashlanib, `/analytics/dashboard-summary` ga ulandi. Ma'lumot/huquq yo'q bo'lsa "—".
+- Ta'riflar: Savdo = shu oyda to'langan fakturalar; Vazifalar = muddati bugun (halqa = bajarilgani); +N = 7 kunda qo'shilgan lid; o'sish = oy boshidan bugungacha, o'tgan oyning shu davriga nisbatan; eng yaxshi xodimlar = yutilgan bitim summasi (butun davr).
+- Qolgan: "Daromad/Bitimlar prognozi" bo'limlari hali "tez orada"; BI analitika sahifasida (`AnalyticsPage`) soxta raqamlar bor.

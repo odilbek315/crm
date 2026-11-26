@@ -6,13 +6,14 @@ using Crm.Infrastructure;
 using Crm.Modules.Access;
 using Crm.SharedKernel;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Crm.Modules.Business;
 
 /// <summary>Resurs qatlamiga sig'maydigan biznes amallar.</summary>
-public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl)
+public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConfiguration cfg)
 {
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
     private static IResult Json(string json, int status = 200) => Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, status);
@@ -231,6 +232,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl)
         async Task<string> Q(string sql, AccessGrant g)
         {
             await using var q = new NpgsqlCommand(sql, c, tx); ScopeFilter.Bind(q, g);
+            q.Parameters.AddWithValue("tz", cfg["Reports:TimeZone"] ?? "Asia/Tashkent"); // "bugun" va "bu oy" chegarasi
             return (string)(await q.ExecuteScalarAsync(ct))!;
         }
         object? Raw(string s) => JsonDocument.Parse(s).RootElement.Clone();
@@ -259,6 +261,54 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl)
         {
             var g = a.Grant("invoices.read");
             result["invoices"] = Raw(await Q($"select jsonb_build_object('paid', coalesce(sum(amount) filter (where status='Paid'),0), 'unpaid', coalesce(sum(amount) filter (where status='Unpaid'),0), 'overdue', count(*) filter (where status='Unpaid' and due_date < current_date))::text from invoices t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+        }
+        // Panel kartalari: faqat haqiqiy yozuvlardan. Ruxsat bo'lmagan bo'lim javobga kiritilmaydi.
+        const string today = "(now() at time zone @tz)::date";
+        const string thisMonth = "date_trunc('month', now() at time zone @tz)";
+        string LastMonths(int n, string value) =>
+            $"(select jsonb_agg({value} order by m.start) from (select {thisMonth} - make_interval(months => g) as start from generate_series(0, {n - 1}) g) m)";
+
+        if (a.Can("customers.read"))
+        {
+            var g = a.Grant("customers.read"); var scope = ScopeFilter.Where(g, "t");
+            var trend = LastMonths(6, $"(select count(*) from customers t where t.deleted_at is null and {scope} and date_trunc('month', t.created_at at time zone @tz) = m.start)");
+            result["customerTrend"] = Raw(await Q($"select {trend}::text", g));
+            result["topCustomers"] = Raw(await Q($"select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'value', value) order by value desc, name), '[]'::jsonb)::text from (select t.id, t.name, t.value from customers t where t.deleted_at is null and t.value > 0 and {scope} order by t.value desc, t.name limit 5) x", g));
+        }
+        if (a.Can("leads.read"))
+        {
+            var g = a.Grant("leads.read");
+            result["leadsLast7Days"] = Raw(await Q($"select count(*)::text from leads t where t.deleted_at is null and t.created_at >= now() - interval '7 days' and {ScopeFilter.Where(g, "t")}", g));
+        }
+        if (a.Can("tasks.read"))
+        {
+            var g = a.Grant("tasks.read");
+            result["tasksToday"] = Raw(await Q($"select jsonb_build_object('total', count(*), 'done', count(*) filter (where t.status = 'DONE'))::text from tasks t where t.deleted_at is null and (t.due_date at time zone @tz)::date = {today} and ({ScopeFilter.Where(g, "t", "t.assignee_user_id = @sc_user")})", g));
+        }
+        if (a.Can("invoices.read"))
+        {
+            var g = a.Grant("invoices.read");
+            var paid = $"from invoices t where t.deleted_at is null and t.status = 'Paid' and {ScopeFilter.Where(g, "t")}";
+            var at = "(t.paid_at at time zone @tz)";
+            var trend = LastMonths(7, $"(select coalesce(sum(t.amount), 0) {paid} and date_trunc('month', {at}) = m.start)");
+            // O'sish bir xil davrlar bilan: oyning 1-kunidan bugungacha va o'tgan oyning 1-kunidan shu sanagacha
+            result["revenue"] = Raw(await Q($"""
+                select jsonb_build_object(
+                  'thisMonth', (select coalesce(sum(t.amount), 0) {paid} and {at} >= {thisMonth}),
+                  'previousSamePeriod', (select coalesce(sum(t.amount), 0) {paid} and {at} >= {thisMonth} - interval '1 month'
+                                           and {at} < least((now() at time zone @tz) - interval '1 month', {thisMonth})),
+                  'months', {trend})::text
+                """, g));
+        }
+        if (a.Can("deals.read"))
+        {
+            var g = a.Grant("deals.read");
+            result["topSellers"] = Raw(await Q($"""
+                select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'wonValue', v, 'wonCount', n) order by v desc, name), '[]'::jsonb)::text
+                  from (select u.id, u.name, sum(t.value) v, count(*) n from deals t join users u on u.id = t.owner_user_id
+                         where t.deleted_at is null and t.outcome = 'won' and {ScopeFilter.Where(g, "t")}
+                         group by u.id, u.name order by v desc, u.name limit 5) x
+                """, g));
         }
         return Results.Ok(result);
     }
