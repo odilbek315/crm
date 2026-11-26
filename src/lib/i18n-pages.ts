@@ -417,7 +417,7 @@ const P: Record<string, Row> = {
   'db.topEmp': ['Eng yaxshi xodimlar', 'Лучшие сотрудники', 'Top employees'],
   'db.noEmp': ["Hali yutilgan bitim yo'q.", 'Пока нет выигранных сделок.', 'No won deals yet.'],
   'db.topCust': ['Eng yaxshi mijozlar', 'Лучшие клиенты', 'Top customers'],
-  'db.noCust': ['Mijozlar mavjud emas.', 'Клиентов нет.', 'No customers.'],
+  'db.noCust': ["Qiymati kiritilgan mijoz yo'q.", 'Нет клиентов с указанной суммой.', 'No customers with a value yet.'],
   'db.feed': ['Faollik lentasi', 'Лента активности', 'Activity feed'],
   'db.noFeed': ['Faolliklar mavjud emas.', 'Активности нет.', 'No activity.'],
   'db.approvals': ['Tasdiqlash navbati', 'Очередь согласований', 'Approval queue'],
