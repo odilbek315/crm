@@ -40,6 +40,8 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
               checked={settings.teamScopeIncludesChildren} disabled={!canSettings} onChange={(v) => patch.mutate({ teamScopeIncludesChildren: v })} />
             <Toggle label={tr('org.ai')} hint={tr('org.aiHint')}
               checked={settings.aiEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ aiEnabled: v })} />
+            <Toggle label={tr('org.emails')} hint={tr('org.emailsHint')}
+              checked={settings.notificationEmails} disabled={!canSettings} onChange={(v) => patch.mutate({ notificationEmails: v })} />
           </div>
         )}
       </Section>

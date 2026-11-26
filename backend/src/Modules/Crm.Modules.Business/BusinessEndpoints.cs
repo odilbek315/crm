@@ -21,6 +21,8 @@ public static class BusinessServiceExtensions
         s.AddSingleton<PipelineStore>();
         s.AddSingleton<ActivityStore>();
         s.AddSingleton<NotificationStore>();
+        s.AddSingleton<NotificationMailer>();
+        s.AddHostedService(sp => sp.GetRequiredService<NotificationMailer>());
         s.AddSingleton<AiStore>();
         s.AddSingleton<AiCache>();
         s.AddHttpClient<IAiProvider, GeminiProvider>();
@@ -33,6 +35,11 @@ public static class BusinessEndpoints
     public static void MapBusiness(this IEndpointRouteBuilder api)
     {
         foreach (var d in Resources.All) MapResource(api, d);
+
+        // Egalikni o'zgartirish (mijoz, lid, bitim)
+        foreach (var d in new[] { Resources.Customers, Resources.Leads, Resources.Deals })
+            api.MapPut($"/{d.Route}/{{id:guid}}/owner", (Guid id, OwnerRequest req, HttpContext h, ResourceEngine e, IAccessService acl, CancellationToken ct) =>
+                e.ChangeOwner(d, id, req, h, acl, ct)).RequirePermission(d.Prefix + ".write");
 
         // Bitimlar: bosqich o'zgartirish (tarix bilan), kanban, tarix
         api.MapGet("/deals/kanban", (Guid? pipelineId, HttpContext h, PipelineStore s, CancellationToken ct) => s.Kanban(pipelineId, h, ct)).RequirePermission("deals.read");
@@ -96,3 +103,4 @@ public static class BusinessEndpoints
 public sealed record InvoiceItemRequest(Guid? ProductId, string? Description, decimal Quantity, decimal? UnitPrice);
 public sealed record InvoiceRequest(Guid CustomerId, string DueDate, List<InvoiceItemRequest> Items);
 public sealed record DecisionRequest(string Status);
+public sealed record OwnerRequest(Guid UserId);

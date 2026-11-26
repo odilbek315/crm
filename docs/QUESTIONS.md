@@ -72,3 +72,16 @@ Har bandda: savol, mening hozirgi tanlovim (o'sha bilan davom etaman) va qaytari
 - Hisobotlar sahifasi hali namuna ma'lumot (backendga ulanmagan); Dashboard prognoz bloklari bo'sh joy.
 - Bildirishnomalar (V0012): vazifa ijrochisi tayinlanganda DB trigger yozadi; RLS faqat egasiga; 30 s polling. Egalikni o'zgartirish (reassign) endpointi hali yo'q — `owner_assigned` trigger tayyor, endpoint qo'shilganda ishlaydi.
 - Keyingi: bildirishnoma email/WebSocket push, mention, muddat eslatmasi; rol ruxsat tavsiflarini (backend katalogi) tarjima qilish.
+
+## 2026-11-26: egalikni o'zgartirish va email bildirishnomalar
+
+Qilindi:
+- `PUT /{customers|leads|deals}/{id}/owner`; batafsil sahifalarda "Mas'ul" tanlovi; tarixda UUID o'rniga ism.
+- Bildirishnomalar email bilan ham ketadi (fon jarayoni, 15 s; `Notifications:PollSeconds`). O'qib bo'lingan va 1 kundan eskilari yuborilmaydi, 3 marta urinadi.
+
+Qabul qilingan standartlar (o'zgartirish mumkin):
+- Egalikni faqat jamoa/korxona ko'lamida yozish huquqi borlar o'zgartiradi ("own" ko'lamidagi sotuvchi o'zinikini ham bera olmaydi). Jamoa ko'lamida faqat o'z jamoasi a'zosiga.
+- Email korxona bo'yicha standart holatda YOQIQ (Sozlamalar > Korxona). Shaxsiy o'chirish sozlamasi yo'q.
+- Xat matni faqat o'zbekcha (foydalanuvchining tili serverda saqlanmaydi).
+
+Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_assignment`, `track_changes` va h.k.) FORCE RLS jadvallarga yozadi; migrator superuser/BYPASSRLS bo'lmasa shunday muhitda sinab ko'rish shart.

@@ -301,6 +301,43 @@ public sealed class ResourceEngine(NpgsqlDataSource ds)
         catch (PostgresException e) when (MapDbError(e) is { } r) { return r; }
     }
 
+    // ---------- egalikni o'zgartirish ----------
+    /// <summary>
+    /// Faqat jamoa yoki korxona ko'lamida yozish huquqi borlar. Jamoa ko'lamida yangi ega ham shu jamoalardan bo'lishi shart.
+    /// Yozuv yangi egasining jamoasiga o'tadi. Bildirishnoma va o'zgarish tarixini DB trigger yozadi.
+    /// </summary>
+    public async Task<IResult> ChangeOwner(ResourceDef d, Guid id, OwnerRequest req, HttpContext h, IAccessService acl, CancellationToken ct)
+    {
+        var a = h.Access(); var perm = d.Prefix + ".write"; var grant = a.Grant(perm);
+        if (grant.Scope == Scope.Own) return Problem(403, "Egalikni o'zgartirish uchun jamoa yoki korxona ko'lami kerak", "reassign_scope");
+        var target = await acl.Get(a.OrgId, req.UserId, ct); // faqat faol a'zo uchun qiymat qaytaradi
+        if (target is null) return Problem(400, "Foydalanuvchi bu korxona a'zosi emas", "bad_reference");
+        if (!target.Can(d.Prefix + ".read")) return Problem(400, "Yangi egada bu bo'limni ko'rish huquqi yo'q", "owner_no_access");
+        if (grant.Scope == Scope.Team && req.UserId != a.UserId && !(target.TeamId is { } tt && grant.TeamIds.Contains(tt)))
+            return Problem(403, "Faqat o'z jamoangiz a'zosiga bera olasiz", "reassign_scope");
+
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        var scopeSql = ScopeFilter.Where(grant, "t", d.ExtraOwn);
+        Guid previous;
+        await using (var q = new NpgsqlCommand($"select owner_user_id from {d.Table} t where t.id=@id and t.deleted_at is null and {scopeSql} for update", c, tx))
+        {
+            q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+            if (await q.ExecuteScalarAsync(ct) is not Guid g) return Problem(404, "Topilmadi");
+            previous = g;
+        }
+        if (previous != req.UserId)
+        {
+            await using var u = new NpgsqlCommand($"update {d.Table} set owner_user_id=@u, team_id=@team, row_version=row_version+1, updated_at=now() where id=@id", c, tx);
+            u.Parameters.AddWithValue("id", id); u.Parameters.AddWithValue("u", req.UserId);
+            u.Parameters.AddWithValue("team", (object?)target.TeamId ?? DBNull.Value);
+            await u.ExecuteNonQueryAsync(ct);
+            await AuditLog.Append(c, tx, $"{d.Entity}.owner_changed", d.Entity, id.ToString(), new { from = previous, to = req.UserId }, Ip(h), ct);
+            await tx.CommitAsync(ct);
+        }
+        return Results.NoContent();
+    }
+
     // ---------- o'chirish (yumshoq) ----------
     public async Task<IResult> Delete(ResourceDef d, Guid id, HttpContext h, CancellationToken ct)
     {

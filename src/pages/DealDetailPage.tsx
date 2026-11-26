@@ -4,6 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { api } from '../lib/api';
 import { Timeline } from '../components/Timeline';
+import { OwnerSelect } from '../components/OwnerSelect';
 import { LinkedList } from '../components/LinkedList';
 import { AiPanel } from '../components/AiPanel';
 import { useAuth } from '../lib/core/auth/AuthContext';
@@ -60,6 +61,7 @@ export function DealDetailPage() {
             <Building2 className="size-4" /> {customer?.name || tr('sl.noCustomer')} • {tr('dd.expected')}: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
           </p>
         </div>
+        <OwnerSelect resource="deals" id={deal.id} ownerUserId={deal.ownerUserId} />
       </div>
 
       <div className="grid md:grid-cols-4 gap-6 shrink-0">

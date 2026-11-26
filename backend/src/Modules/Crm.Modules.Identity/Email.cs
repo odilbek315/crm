@@ -1,14 +1,10 @@
+using Crm.SharedKernel;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
 
 namespace Crm.Modules.Identity;
-
-public interface IEmailSender
-{
-    Task Send(string to, string subject, string textBody, CancellationToken ct = default);
-}
 
 public sealed class SmtpOptions
 {

@@ -11,7 +11,7 @@ export interface PermissionDef { code: string; description: string; scoped: bool
 export interface RoleView { id: string; name: string; key: string | null; isSystem: boolean; members: number; permissions: Record<string, Scope> }
 export interface MemberView { userId: string; name: string; email: string; roleId: string; roleName: string; isOwner: boolean; teamId: string | null; status: string }
 export interface TeamView { id: string; parentId: string | null; name: string; kind: 'branch' | 'department' | 'group'; path: string }
-export interface OrgSettings { mfaRequired: boolean; crossOrgTasksEnabled: boolean; teamScopeIncludesChildren: boolean; aiEnabled: boolean }
+export interface OrgSettings { mfaRequired: boolean; crossOrgTasksEnabled: boolean; teamScopeIncludesChildren: boolean; aiEnabled: boolean; notificationEmails: boolean }
 export interface SessionView { id: string; ip: string | null; device: string | null; lastActive: string; current: boolean }
 
 /** Interfeysni huquqqa qarab ko'rsatish uchun. Haqiqiy tekshiruv doim serverda. */

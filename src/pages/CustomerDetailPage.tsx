@@ -7,6 +7,7 @@ import { Badge } from '../components/ui/badge';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { Timeline } from '../components/Timeline';
+import { OwnerSelect } from '../components/OwnerSelect';
 import { LinkedList } from '../components/LinkedList';
 import { AiPanel } from '../components/AiPanel';
 import { useI18n } from '../lib/i18n';
@@ -49,6 +50,7 @@ export function CustomerDetailPage() {
             <Building2 className="size-4" /> {customer.company || '—'} • ID: {customer.id}
           </p>
         </div>
+        <OwnerSelect resource="customers" id={customer.id} ownerUserId={customer.ownerUserId} />
       </div>
 
       <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-2 shrink-0 border-b border-white/10">

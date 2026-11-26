@@ -11,6 +11,7 @@ export interface LeadData {
   status?: string;
   score?: number;
   createdAt?: string;
+  ownerUserId?: string;
 }
 
 export function useLeads() {

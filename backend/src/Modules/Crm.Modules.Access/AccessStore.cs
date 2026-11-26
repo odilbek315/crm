@@ -8,7 +8,7 @@ public sealed record PermissionDef(string Code, string Description, bool Scoped,
 public sealed record RoleView(Guid Id, string Name, string? Key, bool IsSystem, int Members, Dictionary<string, string> Permissions);
 public sealed record MemberView(Guid UserId, string Name, string Email, Guid RoleId, string RoleName, bool IsOwner, Guid? TeamId, string Status);
 public sealed record TeamView(Guid Id, Guid? ParentId, string Name, string Kind, string Path);
-public sealed record OrgSettings(bool MfaRequired, bool CrossOrgTasksEnabled, bool TeamScopeIncludesChildren, bool AiEnabled);
+public sealed record OrgSettings(bool MfaRequired, bool CrossOrgTasksEnabled, bool TeamScopeIncludesChildren, bool AiEnabled, bool NotificationEmails);
 public sealed record AuditRow(long Id, Guid? Actor, string Action, string? EntityType, string? EntityId, string Data, DateTimeOffset At);
 
 public sealed class AccessStore(NpgsqlDataSource ds)
@@ -64,7 +64,7 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         q.Parameters.AddWithValue("o", org);
         var doc = System.Text.Json.JsonDocument.Parse((string)(await q.ExecuteScalarAsync(ct))!).RootElement;
         bool B(string k, bool d) => doc.TryGetProperty(k, out var v) && v.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False ? v.GetBoolean() : d;
-        return new(B("mfa_required", false), B("cross_org_tasks_enabled", true), B("team_scope_includes_children", true), B("ai_enabled", true));
+        return new(B("mfa_required", false), B("cross_org_tasks_enabled", true), B("team_scope_includes_children", true), B("ai_enabled", true), B("notification_emails", true));
     }
 
     public async Task<bool> UserHasTotp(Guid user, CancellationToken ct)
@@ -373,7 +373,7 @@ public sealed class AccessStore(NpgsqlDataSource ds)
     }
 
     // ---------- sozlamalar ----------
-    public async Task UpdateSettings(Guid org, Guid user, bool? mfa, bool? crossOrg, bool? teamChildren, bool? ai, string? ip, CancellationToken ct)
+    public async Task UpdateSettings(Guid org, Guid user, bool? mfa, bool? crossOrg, bool? teamChildren, bool? ai, bool? emails, string? ip, CancellationToken ct)
     {
         var (c, t) = await Open(org, user, ct);
         await using var _ = c; await using var __ = t;
@@ -382,6 +382,7 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         if (crossOrg is { } b) patch["cross_org_tasks_enabled"] = b;
         if (teamChildren is { } d) patch["team_scope_includes_children"] = d;
         if (ai is { } e) patch["ai_enabled"] = e;
+        if (emails is { } m) patch["notification_emails"] = m;
         await using (var q = Cmd("update organizations set settings = settings || @p::jsonb where id=@o", c, t))
         { q.Parameters.AddWithValue("p", System.Text.Json.JsonSerializer.Serialize(patch)); q.Parameters.AddWithValue("o", org); await q.ExecuteNonQueryAsync(ct); }
         await AuditLog.Append(c, t, "org.settings_changed", "organization", org.ToString(), patch, ip, ct);

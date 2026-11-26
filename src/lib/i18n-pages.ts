@@ -569,6 +569,9 @@ const P: Record<string, Row> = {
   'nt.someone': ['Kimdir', 'Кто-то', 'Someone'],
   'nt.title': ['Bildirishnomalar', 'Уведомления', 'Notifications'],
   'nt.markAll': ["Hammasini o'qilgan deb belgilash", 'Отметить все прочитанными', 'Mark all as read'],
+  'ow.label': ["Mas'ul", 'Ответственный', 'Owner'],
+  'org.emails': ["Bildirishnomalarni emailga yuborish", 'Отправлять уведомления на email', 'Send notifications by email'],
+  'org.emailsHint': ["Vazifa tayinlanganda yoki mas'ul o'zgarganda xodimga xat yuboriladi.", 'Сотруднику приходит письмо при назначении задачи или смене ответственного.', 'Staff get an email when a task is assigned or a record owner changes.'],
 };
 
 export const pagesUz: Record<string, string> = {};

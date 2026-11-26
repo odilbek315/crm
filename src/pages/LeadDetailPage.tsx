@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useLeadDetail } from '../frontend/hooks/useLeads';
 import { Timeline } from '../components/Timeline';
+import { OwnerSelect } from '../components/OwnerSelect';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 
@@ -55,7 +56,8 @@ export function LeadDetailPage() {
             <Target className="size-4" /> {lead.name} • {tr('lp.source', { s: lead.source || tr('lp.unknown') })}
           </p>
         </div>
-        <div className="ml-auto flex gap-3">
+        <OwnerSelect resource="leads" id={id!} ownerUserId={lead.ownerUserId} />
+        <div className="flex gap-3">
           <Button onClick={() => alert(tr('lp.convertInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Trophy className="size-4 mr-2" />
             {tr('lp.convert')}

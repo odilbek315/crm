@@ -3,6 +3,7 @@ import { Phone, Users, Mail, StickyNote, Pencil, Trash2, History, ArrowRight, Pl
 import { Card, CardContent } from './ui/card';
 import { Button } from './ui/button';
 import { useAuth } from '../lib/core/auth/AuthContext';
+import { useMembers } from '../frontend/hooks/useOrgAdmin';
 import { useI18n } from '../lib/i18n';
 import {
   ActivityKind, TimelineEntity, TimelineItem, useActivityMutations, useActivityVersions, useTimeline,
@@ -36,6 +37,9 @@ function Row({ item, canEditId, onEdit, onDelete }: {
 }) {
   const { t } = useI18n();
   const [showVersions, setShowVersions] = useState(false);
+  const { activeOrgId } = useAuth();
+  const { data: members = [] } = useMembers(activeOrgId);
+  const person = (v: unknown) => members.find((m) => m.userId === v)?.name ?? fmt(v);
   let icon = <RefreshCw className="size-4" />;
   let content: React.ReactNode = null;
 
@@ -72,11 +76,14 @@ function Row({ item, canEditId, onEdit, onDelete }: {
       const d = (item.data ?? {}) as Record<string, { old: unknown; new: unknown }>;
       content = (
         <div className="space-y-1">
-          {Object.entries(d).map(([f, v]) => (
+          {Object.entries(d).map(([f, v]) => {
+            const show = f === 'owner_user_id' || f === 'assignee_user_id' ? person : fmt; // UUID o'rniga ism
+            return (
             <p key={f} className="text-sm text-white/80">
-              <span className="text-white/50">{(() => { const l = t('f.' + f); return l === 'f.' + f ? f : l; })()}:</span> <span className="line-through text-white/40">{fmt(v.old)}</span> → <span className="text-white">{fmt(v.new)}</span>
+              <span className="text-white/50">{(() => { const l = t('f.' + f); return l === 'f.' + f ? f : l; })()}:</span> <span className="line-through text-white/40">{show(v.old)}</span> → <span className="text-white">{show(v.new)}</span>
             </p>
-          ))}
+            );
+          })}
         </div>
       );
     }

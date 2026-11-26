@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Crm.Infrastructure;
+using Crm.SharedKernel;
 using Crm.Modules.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -43,6 +44,7 @@ public class TestingFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder b)
     {
         b.UseEnvironment("Testing");
+        b.UseSetting("Notifications:PollSeconds", "0"); // testlar navbatni qo'lda ishlatadi
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
         b.ConfigureServices(sv =>
         {
