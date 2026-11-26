@@ -17,7 +17,7 @@ public sealed record LossReasonRequest(string Name);
 public sealed record DealStageRequest(Guid StageId, string? Notes, Guid? LostReasonId, string? LostNote);
 
 /// <summary>Savdo varonkalari, bosqichlar, yo'qotish sabablari, kanban va varonka hisoboti.</summary>
-public sealed partial class PipelineStore(NpgsqlDataSource ds)
+public sealed partial class PipelineStore(NpgsqlDataSource ds, Microsoft.Extensions.Configuration.IConfiguration cfg)
 {
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
     private static IResult Json(string json, int status = 200) => Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, status);
@@ -317,9 +317,9 @@ public sealed partial class PipelineStore(NpgsqlDataSource ds)
               'stages', (select jsonb_agg(jsonb_build_object(
                   'id', s.id, 'name', s.name, 'color', s.color, 'probability', s.probability, 'kind', s.kind, 'position', s.position,
                   'count', (select count(*) from deals d2 where d2.stage_id = s.id and d2.deleted_at is null and {scope}),
-                  'total', (select coalesce(sum(value),0) from deals d2 where d2.stage_id = s.id and d2.deleted_at is null and {scope}),
+                  'total', (select coalesce(sum({Fx.Base("d2.value", "d2.currency")}),0) from deals d2 where d2.stage_id = s.id and d2.deleted_at is null and {scope}),
                   'deals', coalesce((select jsonb_agg(to_jsonb(x)) from (
-                     select d2.id, d2.title, d2.value, d2.stage, d2.stage_id as "stageId", d2.expected_close as "expectedClose",
+                     select d2.id, d2.title, d2.value, d2.currency, d2.stage, d2.stage_id as "stageId", d2.expected_close as "expectedClose",
                             d2.customer_id as "customerId", cu.name as "customerName", d2.outcome, d2.closed_at as "closedAt"
                      from deals d2 left join customers cu on cu.id = d2.customer_id and cu.org_id = d2.org_id
                      where d2.deleted_at is null and d2.stage_id = s.id and {scope}
@@ -329,6 +329,7 @@ public sealed partial class PipelineStore(NpgsqlDataSource ds)
             """, c, tx);
         q.Parameters.AddWithValue("p", NpgsqlTypes.NpgsqlDbType.Uuid, (object?)pipelineId ?? DBNull.Value);
         ScopeFilter.Bind(q, grant);
+        q.Parameters.AddWithValue("tz", cfg["Reports:TimeZone"] ?? "Asia/Tashkent");
         var json = (string)(await q.ExecuteScalarAsync(ct))!;
         await tx.CommitAsync(ct);
         if (json.Contains("\"pipeline\": null")) return Problem(404, "Varonka topilmadi");
@@ -345,7 +346,7 @@ public sealed partial class PipelineStore(NpgsqlDataSource ds)
         await Seed(c, tx, a.OrgId, ct);
         await using var q = new NpgsqlCommand($"""
             with p as (select id, name from pipelines where archived_at is null and (@p::uuid is null and is_default or id = @p::uuid)),
-            dl as (select t.id, t.value, t.outcome, t.created_at, t.closed_at, t.stage_id, t.lost_reason_id from deals t
+            dl as (select t.id, {Fx.Base("t.value", "t.currency", "t.closed_at")} as value, t.outcome, t.created_at, t.closed_at, t.stage_id, t.lost_reason_id from deals t
                    where t.deleted_at is null and t.pipeline_id = (select id from p) and t.created_at >= now() - make_interval(days => @d) and {scope}),
             h as (select s.deal_id, s.to_stage_id, s.changed_at,
                          lead(s.changed_at) over (partition by s.deal_id order by s.changed_at, s.id) as left_at
@@ -381,6 +382,7 @@ public sealed partial class PipelineStore(NpgsqlDataSource ds)
         q.Parameters.AddWithValue("p", NpgsqlTypes.NpgsqlDbType.Uuid, (object?)pipelineId ?? DBNull.Value);
         q.Parameters.AddWithValue("d", d);
         ScopeFilter.Bind(q, grant);
+        q.Parameters.AddWithValue("tz", cfg["Reports:TimeZone"] ?? "Asia/Tashkent");
         var json = (string)(await q.ExecuteScalarAsync(ct))!;
         await tx.CommitAsync(ct);
         if (json.Contains("\"pipeline\": null")) return Problem(404, "Varonka topilmadi");

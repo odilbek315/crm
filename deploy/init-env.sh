@@ -8,6 +8,7 @@ host="${1:?host yoki IP bering, masalan: ./init-env.sh crm.example.uz admin@exam
 tls="${2:-internal}"
 rnd() { head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 umask 077
+mkdir -p backups   # docker yaratsa root egaligida bo'lib qoladi
 cat > .env <<ENV
 SITE_ADDRESS=$host
 PUBLIC_URL=https://$host
@@ -29,5 +30,7 @@ SMTP_FROM="CRM <no-reply@$host>"
 MAILPIT_PORT=8025
 GEMINI_API_KEY=
 BACKUP_KEEP_DAYS=14
+BACKUP_UID=$(id -u)
+BACKUP_GID=$(id -g)
 ENV
 echo "deploy/.env yaratildi. Standart bo'lmagan port bo'lsa HTTPS_PORT va PUBLIC_URL ni birga o'zgartiring."

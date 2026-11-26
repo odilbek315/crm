@@ -22,6 +22,7 @@ public static class BusinessServiceExtensions
         s.AddSingleton<ActivityStore>();
         s.AddSingleton<NotificationStore>();
         s.AddSingleton<ReportStore>();
+        s.AddSingleton<CurrencyStore>();
         s.AddSingleton<NotificationMailer>();
         s.AddHostedService(sp => sp.GetRequiredService<NotificationMailer>());
         s.AddSingleton<AiStore>();
@@ -85,6 +86,11 @@ public static class BusinessEndpoints
         api.MapPost("/notifications/read-all", (HttpContext h, NotificationStore s, CancellationToken ct) => s.MarkAllRead(h, ct)).RequireMember();
         api.MapGet("/me/tasks", (ClaimsPrincipal u, BusinessStore s, CancellationToken ct) => s.MyTasks(u, ct)).RequireAuthorization();
 
+        // Valyuta kurslari: o'qish hamma a'zoga (summalarni tushunish uchun), yozish korxona sozlamasi huquqi bilan
+        api.MapGet("/currencies/rates", (HttpContext h, CurrencyStore s, CancellationToken ct) => s.List(h, ct)).RequireMember();
+        api.MapPut("/currencies/rates", (RateRequest r, HttpContext h, CurrencyStore s, CancellationToken ct) => s.Set(r, h, ct)).RequirePermission("org.settings");
+        api.MapDelete("/currencies/rates/{currency}/{date}", (string currency, string date, HttpContext h, CurrencyStore s, CancellationToken ct) => s.Delete(currency, date, h, ct)).RequirePermission("org.settings");
+
         api.MapGet("/analytics/reports", (int? year, HttpContext h, ReportStore s, CancellationToken ct) => s.Yearly(year, h, ct)).RequirePermission("analytics.read");
         api.MapPut("/analytics/targets/{year:int}/{month:int}", (int year, int month, TargetRequest r, HttpContext h, ReportStore s, CancellationToken ct) => s.SetTarget(year, month, r, h, ct)).RequirePermission("org.settings");
         api.MapGet("/analytics/overview", (HttpContext h, ReportStore s, CancellationToken ct) => s.Overview(h, ct)).RequirePermission("analytics.read");
@@ -106,6 +112,6 @@ public static class BusinessEndpoints
 }
 
 public sealed record InvoiceItemRequest(Guid? ProductId, string? Description, decimal Quantity, decimal? UnitPrice);
-public sealed record InvoiceRequest(Guid CustomerId, string DueDate, List<InvoiceItemRequest> Items);
+public sealed record InvoiceRequest(Guid CustomerId, string DueDate, List<InvoiceItemRequest> Items, string? Currency = null);
 public sealed record DecisionRequest(string Status);
 public sealed record OwnerRequest(Guid UserId);

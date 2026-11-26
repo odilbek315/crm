@@ -33,11 +33,11 @@ public sealed class ReportStore(NpgsqlDataSource ds, IConfiguration cfg)
             return $"(select coalesce({agg}, 0) from {table} t where t.deleted_at is null and {extra} and {ScopeFilter.Where(a.Grant(perm), "t")} " +
                    $"and extract(year from {dateExpr}) = @y and extract(month from {dateExpr}) = m)";
         }
-        var paid = Monthly("invoices.read", "invoices", "(t.paid_at at time zone @tz)", "sum(t.amount)", "t.status = 'Paid'");
-        var won = Monthly("deals.read", "deals", "(t.closed_at at time zone @tz)", "sum(t.value)", "t.outcome = 'won'");
+        var paid = Monthly("invoices.read", "invoices", "(t.paid_at at time zone @tz)", $"sum({Fx.Base("t.amount", "t.currency", "t.paid_at")})", "t.status = 'Paid'");
+        var won = Monthly("deals.read", "deals", "(t.closed_at at time zone @tz)", $"sum({Fx.Base("t.value", "t.currency", "t.closed_at")})", "t.outcome = 'won'");
         var customers = Monthly("customers.read", "customers", "(t.created_at at time zone @tz)", "count(*)");
         var seesTarget = a.ScopeOf("invoices.read") == Scope.Org;
-        var target = seesTarget ? "(select amount from sales_targets s where s.year = @y and s.month = m)" : "null::numeric";
+        var target = seesTarget ? "(select to_base(s.amount, s.currency, make_date(@y, m, 1)) from sales_targets s where s.year = @y and s.month = m)" : "null::numeric";
 
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
@@ -84,9 +84,9 @@ public sealed class ReportStore(NpgsqlDataSource ds, IConfiguration cfg)
                      {Col("customers", "count(*)")} as customers,
                      {Col("leads", "count(*)")} as leads,
                      {Col("deals", "count(*)", extra: "t.outcome = 'open'")} as open_deals,
-                     {Col("deals", "coalesce(sum(t.value), 0)", extra: "t.outcome = 'won'")} as won_value,
+                     {Col("deals", $"coalesce(sum({Fx.Base("t.value", "t.currency", "t.closed_at")}), 0)", extra: "t.outcome = 'won'")} as won_value,
                      {Col("tasks", "count(*)", "t.assignee_user_id", "t.status <> 'DONE'")} as open_tasks,
-                     {Col("invoices", "coalesce(sum(t.amount), 0)", extra: "t.status = 'Paid'")} as paid
+                     {Col("invoices", $"coalesce(sum({Fx.Base("t.amount", "t.currency", "t.paid_at")}), 0)", extra: "t.status = 'Paid'")} as paid
                 from memberships ms join users u on u.id = ms.user_id
                where ms.org_id = @org and ms.status = 'active'
             )
@@ -103,6 +103,7 @@ public sealed class ReportStore(NpgsqlDataSource ds, IConfiguration cfg)
             )::text
             """, c, tx);
         q.Parameters.AddWithValue("org", a.OrgId);
+        q.Parameters.AddWithValue("tz", cfg["Reports:TimeZone"] ?? "Asia/Tashkent");
         q.Parameters.AddWithValue("sc_user", a.UserId);
         q.Parameters.AddWithValue("sc_teams", a.TeamIds.ToArray());
         var json = (string)(await q.ExecuteScalarAsync(ct))!;
@@ -119,11 +120,11 @@ public sealed class ReportStore(NpgsqlDataSource ds, IConfiguration cfg)
         const string first = "date_trunc('month', now() at time zone @tz)::date";
         var deals = a.Can("deals.read");
         var open = deals
-            ? $"select t.value, s.probability, s.name as stage, s.position, p.name as pipeline, p.position as ppos, t.expected_close from deals t join pipeline_stages s on s.id = t.stage_id join pipelines p on p.id = s.pipeline_id where t.deleted_at is null and t.outcome = 'open' and {ScopeFilter.Where(a.Grant("deals.read"), "t")}"
+            ? $"select {Fx.Base("t.value", "t.currency")} as value, s.probability, s.name as stage, s.position, p.name as pipeline, p.position as ppos, t.expected_close from deals t join pipeline_stages s on s.id = t.stage_id join pipelines p on p.id = s.pipeline_id where t.deleted_at is null and t.outcome = 'open' and {ScopeFilter.Where(a.Grant("deals.read"), "t")}"
             : "select 0::numeric as value, 0 as probability, ''::text as stage, 0 as position, ''::text as pipeline, 0 as ppos, null::date as expected_close where false";
         var inv = a.Can("invoices.read");
         var unpaid = inv
-            ? $"select t.amount, t.due_date from invoices t where t.deleted_at is null and t.status = 'Unpaid' and {ScopeFilter.Where(a.Grant("invoices.read"), "t")}"
+            ? $"select {Fx.Base("t.amount", "t.currency")} as amount, t.due_date from invoices t where t.deleted_at is null and t.status = 'Unpaid' and {ScopeFilter.Where(a.Grant("invoices.read"), "t")}"
             : "select 0::numeric as amount, null::date as due_date where false";
         var weighted = deals ? "(select coalesce(round(sum(value * probability / 100.0), 2), 0) from o where date_trunc('month', expected_close) = m)" : "null::numeric";
         var due = inv ? "(select coalesce(sum(amount), 0) from i where date_trunc('month', due_date) = m)" : "null::numeric";
@@ -153,14 +154,14 @@ public sealed class ReportStore(NpgsqlDataSource ds, IConfiguration cfg)
     {
         var a = h.Access();
         if (year is < 2000 or > 2100 || month is < 1 or > 12) return Problem(400, "Yil yoki oy noto'g'ri");
-        if (req.Amount is < 0 or > 1_000_000_000_000m) return Problem(400, "Summa chegaradan tashqarida");
+        if (req.Amount is < 0 or > 100_000_000_000_000m) return Problem(400, "Summa chegaradan tashqarida");
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
         await using var q = new NpgsqlCommand(req.Amount is null
             ? "delete from sales_targets where year=@y and month=@m"
             : """
               insert into sales_targets(org_id, year, month, amount, updated_by) values (@o, @y, @m, @a, @u)
-              on conflict (org_id, year, month) do update set amount = excluded.amount, updated_by = excluded.updated_by, updated_at = now()
+              on conflict (org_id, year, month) do update set amount = excluded.amount, currency = excluded.currency, updated_by = excluded.updated_by, updated_at = now()
               """, c, tx);
         q.Parameters.AddWithValue("y", year); q.Parameters.AddWithValue("m", month);
         if (req.Amount is { } amount)

@@ -36,6 +36,11 @@ public sealed class ResourceEngine(NpgsqlDataSource ds)
     // ---------- tekshiruv ----------
     private static (object? Value, string? Error) Parse(Field f, JsonElement el)
     {
+        if (f.Type == FieldType.Currency)
+        {
+            var code = el.ValueKind == JsonValueKind.String ? el.GetString()! : "";
+            return code.Length == 3 && code.All(char.IsAsciiLetterUpper) ? (code, null) : (null, $"{f.Name}: 3 ta lotin bosh harfi (ISO 4217)");
+        }
         if (el.ValueKind == JsonValueKind.Null)
             return f.Required ? (null, $"{f.Name} majburiy") : (DBNull.Value, null);
         try
@@ -65,7 +70,7 @@ public sealed class ResourceEngine(NpgsqlDataSource ds)
                     {
                         if (el.ValueKind != JsonValueKind.Number || !el.TryGetDecimal(out var n)) return (null, $"{f.Name} son bo'lishi kerak");
                         if (n < (f.Min ?? decimal.MinValue) || n > (f.Max ?? decimal.MaxValue)) return (null, $"{f.Name} chegaradan tashqarida");
-                        return (Math.Round(n, 2), null);
+                        return (Math.Round(n, 4), null); // valyuta kasr xonasigacha bazadagi trigger yaxlitlaydi
                     }
                 case FieldType.Date:
                     return el.ValueKind == JsonValueKind.String && DateOnly.TryParseExact(el.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)

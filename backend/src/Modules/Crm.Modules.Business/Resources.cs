@@ -16,7 +16,8 @@ public static class Resources
             new("phone", "phone", FieldType.Text, MaxLength: 50),
             new("company", "company", FieldType.Text, MaxLength: 200),
             new("status", "status", FieldType.Text, Allowed: ["Active", "Inactive", "Lead", "Churned"], Filter: true),
-            new("value", "value", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
+            new("value", "value", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
+            new("currency", "currency", FieldType.Currency),
         ],
     };
 
@@ -50,7 +51,8 @@ public static class Resources
         Fields =
         [
             new("title", "title", FieldType.Text, Required: true, MaxLength: 200),
-            new("value", "value", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
+            new("value", "value", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
+            new("currency", "currency", FieldType.Currency),
             // Bosqich/varonka yaratishda beriladi (bo'lmasa standart varonkaning birinchi bosqichi); keyin faqat /stage orqali (tarix yoziladi)
             new("pipelineId", "pipeline_id", FieldType.Guid, Update: false, Filter: true),
             new("stageId", "stage_id", FieldType.Guid, Update: false, Filter: true),
@@ -92,8 +94,9 @@ public static class Resources
             new("name", "name", FieldType.Text, Required: true, MaxLength: 200),
             new("sku", "sku", FieldType.Text, Required: true, MaxLength: 100),
             new("category", "category", FieldType.Text, Required: true, MaxLength: 100, Filter: true),
-            new("price", "price", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
-            new("cost", "cost", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m),
+            new("price", "price", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
+            new("cost", "cost", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
+            new("currency", "currency", FieldType.Currency),
             new("stock", "stock", FieldType.Int, Min: 0, Max: 1_000_000_000),
             new("status", "status", FieldType.Text, Allowed: ["In Stock", "Low Stock", "Out of Stock"], Filter: true),
             new("brand", "brand", FieldType.Text, MaxLength: 100),
@@ -151,7 +154,8 @@ public static class Resources
         [
             new("title", "title", FieldType.Text, Required: true, MaxLength: 300, Update: false),
             new("type", "type", FieldType.Text, MaxLength: 50, Update: false, Filter: true),
-            new("amount", "amount", FieldType.Decimal, Min: 0, Max: 1_000_000_000_000m, Update: false),
+            new("amount", "amount", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m, Update: false),
+            new("currency", "currency", FieldType.Currency, Update: false),
             new("status", "status", FieldType.Text, Create: false, Update: false, Filter: true),   // faqat /decision orqali o'zgaradi
             new("decidedBy", "decided_by", FieldType.Guid, Create: false, Update: false),
             new("decidedAt", "decided_at", FieldType.Timestamp, Create: false, Update: false),
@@ -175,6 +179,7 @@ public static class Resources
         [
             new("customerId", "customer_id", FieldType.Guid, Create: false, Update: false, Filter: true),
             new("amount", "amount", FieldType.Decimal, Create: false, Update: false),
+            new("currency", "currency", FieldType.Currency, Create: false, Update: false),
             new("dueDate", "due_date", FieldType.Date),
             new("status", "status", FieldType.Text, Create: false, Update: false, Filter: true),
             new("paidAt", "paid_at", FieldType.Timestamp, Create: false, Update: false),

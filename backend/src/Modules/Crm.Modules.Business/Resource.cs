@@ -1,6 +1,6 @@
 namespace Crm.Modules.Business;
 
-public enum FieldType { Text, Email, Int, Decimal, Date, Timestamp, Guid }
+public enum FieldType { Text, Email, Int, Decimal, Date, Timestamp, Guid, Currency }
 
 /// <summary>Resurs maydoni: JSON nomi, ustun, tur va tekshiruv qoidalari.</summary>
 public sealed record Field(string Name, string Column, FieldType Type, bool Required = false, int MaxLength = 200,

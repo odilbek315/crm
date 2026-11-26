@@ -2,7 +2,7 @@
 name: crm-uat
 
 x-api-env: &api-env
-  ConnectionStrings__App: "Host=postgres;Port=5432;Username=crm_app;Password=${APP_DB_PASSWORD};Database=crm"
+  ConnectionStrings__App: "Host=postgres;Port=5432;Username=crm_app;Password=${APP_DB_PASSWORD};Database=crm;GSS Encryption Mode=Disable"
   ConnectionStrings__Redis: "redis:6379"
   Auth__AppRolePassword: ${APP_DB_PASSWORD}
   Auth__SigningKey: ${SIGNING_KEY}
@@ -48,7 +48,7 @@ services:
     command: ["migrate"]
     environment:
       <<: *api-env
-      ConnectionStrings__Migrator: "Host=postgres;Port=5432;Username=postgres;Password=${POSTGRES_PASSWORD};Database=crm"
+      ConnectionStrings__Migrator: "Host=postgres;Port=5432;Username=postgres;Password=${POSTGRES_PASSWORD};Database=crm;GSS Encryption Mode=Disable"
     depends_on: { postgres: { condition: service_healthy } }
     networks: [internal]
 
@@ -86,7 +86,8 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment: { PGPASSWORD: "${POSTGRES_PASSWORD}", BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS}" }
-    volumes: [./backups:/backups, ./backup-loop.sh:/backup-loop.sh:ro]
+    user: "${BACKUP_UID}:${BACKUP_GID}"   # zaxira fayllari root emas, o'rnatgan foydalanuvchi nomida qoladi
+    volumes: ["./backups:/backups:z", "./backup-loop.sh:/backup-loop.sh:ro,z"]   # :z — SELinux (Fedora/RHEL)
     entrypoint: ["bash", "/backup-loop.sh"]
     depends_on: { migrate: { condition: service_completed_successfully } }
     networks: [internal]

@@ -44,43 +44,56 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         var a = h.Access();
         if (!DateOnly.TryParseExact(req.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)) return Problem(400, "dueDate YYYY-MM-DD bo'lishi kerak");
         if (req.Items is null || req.Items.Count is < 1 or > 200) return Problem(400, "Hisob-fakturada 1–200 qator bo'lishi kerak");
-        if (req.Items.Any(i => i.Quantity <= 0 || i.Quantity > 1_000_000 || i.UnitPrice is < 0 or > 1_000_000_000_000m)) return Problem(400, "Miqdor yoki narx noto'g'ri");
+        if (req.Items.Any(i => i.Quantity <= 0 || i.Quantity > 1_000_000 || i.UnitPrice is < 0 or > 100_000_000_000_000m)) return Problem(400, "Miqdor yoki narx noto'g'ri");
         if (req.Items.Any(i => i.ProductId is null && string.IsNullOrWhiteSpace(i.Description))) return Problem(400, "Mahsulotsiz qatorda tavsif kerak");
         if (req.Items.Any(i => i.ProductId is null && i.UnitPrice is null)) return Problem(400, "Mahsulotsiz qatorda narx kerak");
         if (req.Items.Any(i => i.Description is { Length: > 500 })) return Problem(400, "Tavsif juda uzun");
+
+        if (req.Currency is { } code && !(code.Length == 3 && code.All(char.IsAsciiLetterUpper))) return Problem(400, "Valyuta kodi 3 ta lotin bosh harfi bo'lishi kerak (ISO 4217)");
 
         var id = Guid.NewGuid();
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
         try
         {
-            await using (var ins = new NpgsqlCommand("insert into invoices(id,org_id,owner_user_id,team_id,customer_id,due_date) values (@id,@o,@u,@t,@c,@d)", c, tx))
+            await using (var ins = new NpgsqlCommand("insert into invoices(id,org_id,owner_user_id,team_id,customer_id,due_date,currency) values (@id,@o,@u,@t,@c,@d,@cur)", c, tx))
             {
                 ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("o", a.OrgId); ins.Parameters.AddWithValue("u", a.UserId);
                 ins.Parameters.AddWithValue("t", (object?)a.TeamId ?? DBNull.Value); ins.Parameters.AddWithValue("c", req.CustomerId); ins.Parameters.AddWithValue("d", due);
+                ins.Parameters.AddWithValue("cur", NpgsqlTypes.NpgsqlDbType.Text, (object?)req.Currency ?? DBNull.Value); // bo'sh bo'lsa trigger asosiy valyutani qo'yadi
                 await ins.ExecuteNonQueryAsync(ct);
             }
             foreach (var it in req.Items)
             {
-                // Mahsulot ko'rsatilsa, narx va tavsif bazadan olinadi (mijoz yuborgan narxga ishonmaymiz, lekin aniq narx berilsa ruxsat)
-                await using var line = new NpgsqlCommand("""
+                // Mahsulot ko'rsatilsa, narx va tavsif bazadan olinadi (aniq narx berilsa ruxsat). Mahsulot narxi boshqa valyutada
+                // bo'lsa bugungi kurs bilan faktura valyutasiga o'giriladi (to'g'ridan-to'g'ri yoki asosiy valyuta orqali).
+                const string day = "(now() at time zone @tz)::date";
+                await using var line = new NpgsqlCommand($"""
                     insert into invoice_items(org_id, invoice_id, product_id, description, quantity, unit_price)
-                    select @o, @i, p.id, coalesce(nullif(@desc,''), p.name), @q, coalesce(@price, p.price) from products p where p.id=@p and p.org_id=@o and p.deleted_at is null
+                    select @o, @i, p.id, coalesce(nullif(@desc,''), p.name), @q,
+                           round(coalesce(@price, p.price * coalesce(fx_rate(p.currency, i.currency, {day}),
+                                 fx_rate(p.currency, org_base_currency(), {day}) / fx_rate(i.currency, org_base_currency(), {day}))), currency_digits(i.currency))
+                      from products p, invoices i where p.id=@p and p.org_id=@o and p.deleted_at is null and i.id=@i
                     """, c, tx);
                 if (it.ProductId is null)
-                    line.CommandText = "insert into invoice_items(org_id, invoice_id, product_id, description, quantity, unit_price) values (@o,@i,null,@desc,@q,@price)";
+                    line.CommandText = "insert into invoice_items(org_id, invoice_id, product_id, description, quantity, unit_price) select @o,@i,null,@desc,@q,round(@price, currency_digits(currency)) from invoices where id=@i";
+                else line.Parameters.AddWithValue("tz", cfg["Reports:TimeZone"] ?? "Asia/Tashkent");
                 line.Parameters.AddWithValue("o", a.OrgId); line.Parameters.AddWithValue("i", id);
                 line.Parameters.AddWithValue("desc", (object?)it.Description?.Trim() ?? "");
                 line.Parameters.AddWithValue("q", it.Quantity);
-                line.Parameters.AddWithValue("price", (object?)it.UnitPrice ?? DBNull.Value);
+                line.Parameters.AddWithValue("price", NpgsqlTypes.NpgsqlDbType.Numeric, (object?)it.UnitPrice ?? DBNull.Value);
                 if (it.ProductId is { } pid) line.Parameters.AddWithValue("p", pid);
                 if (await line.ExecuteNonQueryAsync(ct) == 0) return Problem(400, "Mahsulot topilmadi", "bad_reference");
             }
-            await using (var total = new NpgsqlCommand("update invoices set amount=(select coalesce(sum(round(quantity*unit_price,2)),0) from invoice_items where invoice_id=@i) where id=@i", c, tx))
+            await using (var total = new NpgsqlCommand("update invoices set amount=(select coalesce(sum(round(quantity*unit_price,currency_digits(invoices.currency))),0) from invoice_items where invoice_id=@i) where id=@i", c, tx))
             { total.Parameters.AddWithValue("i", id); await total.ExecuteNonQueryAsync(ct); }
             await AuditLog.Append(c, tx, "invoice.created", "invoice", id.ToString(), new { items = req.Items.Count, customerId = req.CustomerId }, Ip(h), ct);
             await tx.CommitAsync(ct);
             return Json(JsonSerializer.Serialize(new { id }), 201);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.NotNullViolation && e.ColumnName == "unit_price")
+        {
+            return Problem(400, "Mahsulot valyutasi uchun kurs kiritilmagan (Sozlamalar → Korxona)", "missing_rate");
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
         {
@@ -95,8 +108,8 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         await using var _ = c; await using var __ = tx;
         await using var q = new NpgsqlCommand($"""
             select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb)::text from (
-              select i.id, i.product_id as "productId", i.description, i.quantity, i.unit_price as "unitPrice", round(i.quantity*i.unit_price,2) as "lineTotal"
-              from invoice_items i where i.invoice_id=@id
+              select i.id, i.product_id as "productId", i.description, i.quantity, i.unit_price as "unitPrice", round(i.quantity*i.unit_price, currency_digits(v.currency)) as "lineTotal"
+              from invoice_items i join invoices v on v.id=i.invoice_id where i.invoice_id=@id
                 and exists (select 1 from invoices t where t.id=i.invoice_id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")})
             ) r
             """, c, tx);
@@ -195,24 +208,27 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         var scope = ScopeFilter.Where(g, "t");
         await using var q = new NpgsqlCommand($"""
             select jsonb_build_object(
-              'totalRevenue', coalesce(sum(amount) filter (where status='Paid'),0),
-              'outstandingReceivables', coalesce(sum(amount) filter (where status='Unpaid'),0),
+              'totalRevenue', coalesce(sum({Fx.Base("amount", "currency", "paid_at")}) filter (where status='Paid'),0),
+              'outstandingReceivables', coalesce(sum({Fx.Base("amount", "currency", "paid_at")}) filter (where status='Unpaid'),0),
               'paidCount', count(*) filter (where status='Paid'),
               'unpaidCount', count(*) filter (where status='Unpaid'),
               'overdueCount', count(*) filter (where status='Unpaid' and due_date < current_date),
               'totalInvoicesCount', count(*),
               'paidRatio', case when count(*) = 0 then 0 else round(100.0 * count(*) filter (where status='Paid') / count(*), 1) end,
               'cashFlow', coalesce((select jsonb_agg(jsonb_build_object('month', to_char(m, 'YYYY-MM'), 'income',
-                  coalesce((select sum(i.amount) from invoices i where i.deleted_at is null and i.status='Paid' and date_trunc('month', i.paid_at) = m and {ScopeFilter.Where(g, "i")}), 0), 'expense', 0) order by m)
+                  coalesce((select sum({Fx.Base("i.amount", "i.currency", "i.paid_at")}) from invoices i where i.deleted_at is null and i.status='Paid' and date_trunc('month', i.paid_at) = m and {ScopeFilter.Where(g, "i")}), 0), 'expense', 0) order by m)
                   from generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m), '[]'::jsonb)
             )::text from invoices t where t.deleted_at is null and {scope}
             """, c, tx);
         ScopeFilter.Bind(q, g);
+        var tz = cfg["Reports:TimeZone"] ?? "Asia/Tashkent";
+        q.Parameters.AddWithValue("tz", tz);
         var stats = JsonDocument.Parse((string)(await q.ExecuteScalarAsync(ct))!).RootElement;
         decimal valuation = 0;
         if (a.Can("products.read"))
         {
-            await using var p = new NpgsqlCommand("select coalesce(sum(cost * stock),0) from products where deleted_at is null", c, tx);
+            await using var p = new NpgsqlCommand($"select coalesce(sum({Fx.Base("cost * stock", "currency")}),0) from products where deleted_at is null", c, tx);
+            p.Parameters.AddWithValue("tz", tz);
             valuation = (decimal)(await p.ExecuteScalarAsync(ct))!;
         }
         var d = new Dictionary<string, object?>();
@@ -240,7 +256,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         if (a.Can("customers.read"))
         {
             var g = a.Grant("customers.read");
-            result["customers"] = Raw(await Q($"select jsonb_build_object('count', count(*), 'totalValue', coalesce(sum(value),0))::text from customers t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+            result["customers"] = Raw(await Q($"select jsonb_build_object('count', count(*), 'totalValue', coalesce(sum({Fx.Base("value", "currency")}),0))::text from customers t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
         }
         if (a.Can("leads.read"))
         {
@@ -250,7 +266,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         if (a.Can("deals.read"))
         {
             var g = a.Grant("deals.read");
-            result["deals"] = Raw(await Q($"select jsonb_build_object('open', count(*) filter (where outcome='open'), 'openValue', coalesce(sum(value) filter (where outcome='open'),0), 'wonValue', coalesce(sum(value) filter (where outcome='won'),0), 'lostCount', count(*) filter (where outcome='lost'))::text from deals t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+            result["deals"] = Raw(await Q($"select jsonb_build_object('open', count(*) filter (where outcome='open'), 'openValue', coalesce(sum({Fx.Base("value", "currency", "closed_at")}) filter (where outcome='open'),0), 'wonValue', coalesce(sum({Fx.Base("value", "currency", "closed_at")}) filter (where outcome='won'),0), 'lostCount', count(*) filter (where outcome='lost'))::text from deals t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
         }
         if (a.Can("tasks.read"))
         {
@@ -260,7 +276,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         if (a.Can("invoices.read"))
         {
             var g = a.Grant("invoices.read");
-            result["invoices"] = Raw(await Q($"select jsonb_build_object('paid', coalesce(sum(amount) filter (where status='Paid'),0), 'unpaid', coalesce(sum(amount) filter (where status='Unpaid'),0), 'overdue', count(*) filter (where status='Unpaid' and due_date < current_date))::text from invoices t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
+            result["invoices"] = Raw(await Q($"select jsonb_build_object('paid', coalesce(sum({Fx.Base("amount", "currency", "paid_at")}) filter (where status='Paid'),0), 'unpaid', coalesce(sum({Fx.Base("amount", "currency", "paid_at")}) filter (where status='Unpaid'),0), 'overdue', count(*) filter (where status='Unpaid' and due_date < current_date))::text from invoices t where t.deleted_at is null and {ScopeFilter.Where(g, "t")}", g));
         }
         // Panel kartalari: faqat haqiqiy yozuvlardan. Ruxsat bo'lmagan bo'lim javobga kiritilmaydi.
         const string today = "(now() at time zone @tz)::date";
@@ -273,7 +289,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
             var g = a.Grant("customers.read"); var scope = ScopeFilter.Where(g, "t");
             var trend = LastMonths(6, $"(select count(*) from customers t where t.deleted_at is null and {scope} and date_trunc('month', t.created_at at time zone @tz) = m.start)");
             result["customerTrend"] = Raw(await Q($"select {trend}::text", g));
-            result["topCustomers"] = Raw(await Q($"select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'value', value) order by value desc, name), '[]'::jsonb)::text from (select t.id, t.name, t.value from customers t where t.deleted_at is null and t.value > 0 and {scope} order by t.value desc, t.name limit 5) x", g));
+            result["topCustomers"] = Raw(await Q($"select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'value', value) order by value desc, name), '[]'::jsonb)::text from (select t.id, t.name, {Fx.Base("t.value", "t.currency")} as value from customers t where t.deleted_at is null and t.value > 0 and {scope} order by value desc nulls last, t.name limit 5) x", g));
         }
         if (a.Can("leads.read"))
         {
@@ -288,14 +304,15 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         if (a.Can("invoices.read"))
         {
             var g = a.Grant("invoices.read");
+            var paidBase = Fx.Base("t.amount", "t.currency", "t.paid_at");
             var paid = $"from invoices t where t.deleted_at is null and t.status = 'Paid' and {ScopeFilter.Where(g, "t")}";
             var at = "(t.paid_at at time zone @tz)";
-            var trend = LastMonths(7, $"(select coalesce(sum(t.amount), 0) {paid} and date_trunc('month', {at}) = m.start)");
+            var trend = LastMonths(7, $"(select coalesce(sum({paidBase}), 0) {paid} and date_trunc('month', {at}) = m.start)");
             // O'sish bir xil davrlar bilan: oyning 1-kunidan bugungacha va o'tgan oyning 1-kunidan shu sanagacha
             result["revenue"] = Raw(await Q($"""
                 select jsonb_build_object(
-                  'thisMonth', (select coalesce(sum(t.amount), 0) {paid} and {at} >= {thisMonth}),
-                  'previousSamePeriod', (select coalesce(sum(t.amount), 0) {paid} and {at} >= {thisMonth} - interval '1 month'
+                  'thisMonth', (select coalesce(sum({paidBase}), 0) {paid} and {at} >= {thisMonth}),
+                  'previousSamePeriod', (select coalesce(sum({paidBase}), 0) {paid} and {at} >= {thisMonth} - interval '1 month'
                                            and {at} < least((now() at time zone @tz) - interval '1 month', {thisMonth})),
                   'months', {trend})::text
                 """, g));
@@ -305,7 +322,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
             var g = a.Grant("deals.read");
             result["topSellers"] = Raw(await Q($"""
                 select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'wonValue', v, 'wonCount', n) order by v desc, name), '[]'::jsonb)::text
-                  from (select u.id, u.name, sum(t.value) v, count(*) n from deals t join users u on u.id = t.owner_user_id
+                  from (select u.id, u.name, coalesce(sum({Fx.Base("t.value", "t.currency", "t.closed_at")}), 0) v, count(*) n from deals t join users u on u.id = t.owner_user_id
                          where t.deleted_at is null and t.outcome = 'won' and {ScopeFilter.Where(g, "t")}
                          group by u.id, u.name order by v desc, u.name limit 5) x
                 """, g));
