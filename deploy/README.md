@@ -24,6 +24,11 @@ To'xtatish: `docker compose -f compose.uat.yml --profile mailpit stop` · qayta 
 - Sertifikat o'zimizniki: har qurilmada birinchi kirishda ogohlantirish chiqadi.
 - Sinov pochtasi faqat server kompyuterida ochiladi (unda parol tiklash havolalari bor — tarmoqqa ochmang). Taklif havolasini hodimga o'zingiz yuboring yoki haqiqiy SMTP ulang.
 
+## Ikkinchi manzil (masalan Tailscale)
+`.env` ga: `EXTRA_HOST=server.tailnet.ts.net`, `EXTRA_ORIGIN=https://server.tailnet.ts.net`, `EXTRA_HTTP_PORT=100.x.y.z:80`, `EXTRA_HTTPS_PORT=100.x.y.z:443`, so'ng `up -d --build`. Faqat NOM bilan oching (IP bilan emas).
+- Emaildagi havolalar asosiy manzilga (`PUBLIC_URL`) olib boradi.
+- Kompyuter yonganda Tailscale yoki tarmoq kech ko'tarilsa `web` ishga tushmasligi mumkin: shu `up -d` ni qayta bajaring.
+
 ## Valyutalar va QQS
 Sozlamalar → Korxona: asosiy valyuta, QQS (o'chiq / narx ichida / narx ustiga, stavka), kurslar (qo'lda yoki Markaziy bankdan avtomatik). O'tgan kun kursi o'zgartirilmaydi.
 

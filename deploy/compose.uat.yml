@@ -8,6 +8,7 @@ x-api-env: &api-env
   Auth__SigningKey: ${SIGNING_KEY}
   Auth__DataKey: ${DATA_KEY}
   Auth__AllowedOrigins__0: ${PUBLIC_URL}
+  Auth__AllowedOrigins__1: ${EXTRA_ORIGIN:-}   # ikkinchi manzil (masalan Tailscale), bo'sh bo'lsa e'tiborsiz
   Auth__AppBaseUrl: ${PUBLIC_URL}
   Email__Host: ${SMTP_HOST}
   Email__Port: ${SMTP_PORT}
@@ -73,8 +74,12 @@ services:
     build: { context: .., dockerfile: deploy/Dockerfile.web }
     image: crm-uat-web
     restart: unless-stopped
-    environment: { SITE_ADDRESS: "${SITE_ADDRESS}", TLS_MODE: "${TLS_MODE}" }
-    ports: ["${HTTP_PORT}:8080", "${HTTPS_PORT}:8443"]
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS}", EXTRA_SITE: "${EXTRA_HOST:+, ${EXTRA_HOST}}", TLS_MODE: "${TLS_MODE}" }
+    ports:
+      - "${HTTP_PORT}:8080"
+      - "${HTTPS_PORT}:8443"
+      - "${EXTRA_HTTP_PORT:-127.0.0.1:8081}:8080"   # ishlatilmasa faqat serverning o'zida
+      - "${EXTRA_HTTPS_PORT:-127.0.0.1:8444}:8443"
     volumes: [caddy_data:/data, caddy_config:/config]
     depends_on: { api: { condition: service_healthy } }
     cap_drop: [ALL]

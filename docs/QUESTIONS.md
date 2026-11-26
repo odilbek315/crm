@@ -142,3 +142,4 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 - O'tgan kun kursi o'zgartirilmaydi/o'chirilmaydi; to'langan faktura va yopilgan bitimda kurs saqlanadi. O'tgan kunda xato kiritilgan kursni interfeysdan tuzatib bo'lmaydi.
 - Markaziy bank (cbu.uz) kursi: sozlama, standart o'chiq.
 - UAT ofis tarmog'iga ochildi. Ro'yxatdan o'tishni yopish sozlamasi hali yo'q (tasdiqlash xati faqat serverdagi sinov pochtasiga boradi).
+- Foydalanuvchi so'rovi bilan UAT Tailscale'ga ham ochildi (ikkinchi manzil). Tailscale ruxsat qoidalari o'zgartirilmagan, hech kim taklif qilinmagan.

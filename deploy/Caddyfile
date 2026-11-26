@@ -5,7 +5,7 @@
 	admin off
 }
 
-{$SITE_ADDRESS} {
+{$SITE_ADDRESS}{$EXTRA_SITE} {
 	# TLS_MODE: "internal" (o'z sertifikati: IP/lokal) yoki email (Let's Encrypt, domen kerak)
 	tls {$TLS_MODE}
 	encode zstd gzip
