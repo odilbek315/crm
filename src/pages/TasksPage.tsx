@@ -1,4 +1,9 @@
 import React, { useState } from 'react';
+import { FormModal, toBody, type FormValues } from '../components/FormModal';
+import { useDeleteTask, type TaskData } from '../frontend/hooks/useTasks';
+import { useMembers } from '../frontend/hooks/useOrgAdmin';
+import { useAuth } from '../lib/core/auth/AuthContext';
+import { apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
 import { Plus, Search, Loader2, Calendar, Clock, X } from 'lucide-react';
 import { Card } from '../components/ui/card';
@@ -21,8 +26,15 @@ export function TasksPage() {
     description: '',
     status: 'TODO',
     priority: 'MEDIUM',
-    dueDate: ''
+    dueDate: '',
+    assigneeUserId: ''
   });
+  const { activeOrgId } = useAuth();
+  const { data: members = [] } = useMembers(activeOrgId);
+  const assignees = members.filter((m) => m.status === 'active');
+  const nameOf = (id?: string | null) => members.find((m) => m.userId === id)?.name;
+  const [editing, setEditing] = useState<TaskData | null>(null);
+  const removeTask = useDeleteTask();
 
   // Fetch tasks and mutations
   const { data: tasks = [], isLoading, error } = useTasks();
@@ -41,7 +53,7 @@ export function TasksPage() {
     createTaskMutation.mutate(formData, {
       onSuccess: () => {
         setIsModalOpen(false);
-        setFormData({ title: '', description: '', status: 'TODO', priority: 'MEDIUM', dueDate: '' });
+        setFormData({ title: '', description: '', status: 'TODO', priority: 'MEDIUM', dueDate: '', assigneeUserId: '' });
       }
     });
   };
@@ -108,7 +120,7 @@ export function TasksPage() {
                   </div>
                   <div className="flex flex-col gap-3 overflow-y-auto custom-scrollbar flex-1 pr-1">
                     {stageTasks.map(task => (
-                      <TaskCard key={task.id} task={task} onStatusChange={handleUpdateStatus} />
+                      <TaskCard key={task.id} task={task} onStatusChange={handleUpdateStatus} onOpen={setEditing} assignee={nameOf(task.assigneeUserId)} />
                     ))}
                     {stageTasks.length === 0 && (
                       <div className="p-8 text-center text-xs text-white/20 border border-dashed border-white/5 rounded-xl">
@@ -137,7 +149,8 @@ export function TasksPage() {
                 {filteredTasks.map((task) => (
                   <tr key={task.id} className="hover:bg-white/[0.03] transition-colors group">
                     <td className="px-6 py-4">
-                      <div className="font-medium text-white">{task.title}</div>
+                      <button type="button" disabled={!can('tasks.write')} onClick={() => setEditing(task)} className="font-medium text-white text-left enabled:hover:text-sky-300">{task.title}</button>
+                      {task.assigneeUserId && <div className="text-[11px] text-white/40">{nameOf(task.assigneeUserId)}</div>}
                       <div className="text-xs text-white/50 mt-1 truncate max-w-xs">{task.description || tr('tk.noDesc')}</div>
                     </td>
                     <td className="px-6 py-4">
@@ -205,6 +218,14 @@ export function TasksPage() {
                   <Input type="date" value={formData.dueDate} onChange={e => setFormData({...formData, dueDate: e.target.value})} className="bg-white/5 border-white/10 text-white" />
                 </div>
               </div>
+              <div>
+                <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.assignee')}</label>
+                <select className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
+                  value={formData.assigneeUserId} onChange={e => setFormData({...formData, assigneeUserId: e.target.value})}>
+                  <option value="" className="bg-[#0a0a0a]">{tr('tk.noAssignee')}</option>
+                  {assignees.map((m) => <option key={m.userId} value={m.userId} className="bg-[#0a0a0a]">{m.name}</option>)}
+                </select>
+              </div>
               <div className="flex justify-end gap-2 mt-6">
                 <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">{tr('c.cancel')}</Button>
                 <Button 
@@ -218,6 +239,27 @@ export function TasksPage() {
             </form>
           </Card>
         </div>
+      )}
+
+      {editing && (
+        <FormModal
+          title={tr('tk.edit')}
+          initial={{ title: editing.title, description: editing.description ?? '', priority: editing.priority ?? 'MEDIUM',
+            dueDate: editing.dueDate ? new Date(editing.dueDate).toLocaleDateString('en-CA') : '', assigneeUserId: editing.assigneeUserId ?? '' }}
+          fields={[
+            { name: 'title', label: tr('tk.f.title'), required: true, maxLength: 300 },
+            { name: 'description', label: tr('tk.f.desc'), type: 'textarea' },
+            { name: 'priority', label: tr('tk.col.priority'), type: 'select', options: ['LOW', 'MEDIUM', 'HIGH'].map((p) => ({ value: p, label: tr(`tk.pr.${p}`) })) },
+            { name: 'dueDate', label: tr('tk.col.due'), type: 'date' },
+            { name: 'assigneeUserId', label: tr('tk.f.assignee'), type: 'select', options: [{ value: '', label: tr('tk.noAssignee') }, ...assignees.map((m) => ({ value: m.userId, label: m.name }))] },
+          ]}
+          onSubmit={(v: FormValues) => updateTaskMutation.mutateAsync({ id: editing.id!, data: toBody(v, [], true) as Partial<TaskData> })}
+          onClose={() => setEditing(null)}
+          extraAction={can('tasks.delete') ? { label: tr('c.delete'), onClick: () => {
+            if (!confirm(tr('c.deleteConfirm', { name: editing.title }))) return;
+            removeTask.mutate(editing.id!, { onSuccess: () => setEditing(null), onError: (e) => alert(apiErrorMessage(e)) });
+          } } : undefined}
+        />
       )}
     </div>
   );
@@ -238,7 +280,7 @@ function PriorityBadge({ priority }: { priority: string }) {
   );
 }
 
-function TaskCard({ task, onStatusChange }: { task: any; onStatusChange: (id: string, newStatus: string) => void }) {
+function TaskCard({ task, onStatusChange, onOpen, assignee }: { task: any; onStatusChange: (id: string, newStatus: string) => void; onOpen: (task: TaskData) => void; assignee?: string }) {
   const { t: tr } = useI18n();
   const can = useCan();
   return (
@@ -257,7 +299,9 @@ function TaskCard({ task, onStatusChange }: { task: any; onStatusChange: (id: st
         </select>
       </div>
       
-      <h4 className="font-semibold text-white text-sm group-hover:text-sky-300 transition-colors mb-1">{task.title}</h4>
+      <h4 className="font-semibold text-white text-sm group-hover:text-sky-300 transition-colors mb-1">
+        <button type="button" disabled={!can('tasks.write')} onClick={() => onOpen(task)} className="text-left">{task.title}</button>
+      </h4>
       <p className="text-xs text-white/50 mt-0.5 line-clamp-2">{task.description || tr('tk.noDesc')}</p>
       
       <div className="flex items-center justify-between mt-4 border-t border-white/10 pt-3">
@@ -265,6 +309,7 @@ function TaskCard({ task, onStatusChange }: { task: any; onStatusChange: (id: st
            <Clock className="size-3" />
            <span className="text-[10px] font-mono">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : tr('tk.dueNA')}</span>
         </div>
+        {assignee && <span className="text-[10px] text-white/50 truncate max-w-[110px]">{assignee}</span>}
       </div>
     </div>
   );

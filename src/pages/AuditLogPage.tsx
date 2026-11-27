@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { downloadCsv } from '../lib/csv';
 import { Card } from '../components/ui/card';
 import { useAuditLogs } from '../frontend/hooks/useAuditLogs';
 import { Shield, Search, Filter, Download, Loader2 } from 'lucide-react';
@@ -28,7 +29,9 @@ export function AuditLogPage() {
           <p className="text-white/60 mt-1 text-sm">{tr('au2.sub')}</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => alert(tr('au2.exportInfo'))} variant="outline" className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer">
+          <Button onClick={() => downloadCsv(`audit-${new Date().toISOString().slice(0, 10)}.csv`,
+            ['timestamp', 'user', 'action', 'entityType', 'entityId', 'details'],
+            filteredLogs.map((l) => ({ timestamp: l.timestamp, user: l.userId, action: l.action, entityType: l.entityType, entityId: l.entityId, details: l.changes ? JSON.stringify(l.changes) : '' })))} variant="outline" className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer">
             <Download className="size-4 mr-2" />
             {tr('au2.export')}
           </Button>

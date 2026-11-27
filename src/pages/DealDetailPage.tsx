@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { FormModal, toBody, type FormValues } from '../components/FormModal';
+import { useCustomers } from '../frontend/hooks/useCustomers';
+import { apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
@@ -33,6 +38,16 @@ export function DealDetailPage() {
   const { activeOrgId } = useAuth();
   const { data: pipelines = [] } = usePipelines(activeOrgId);
   const [activeTab, setActiveTab] = useState('overview');
+  const [editing, setEditing] = useState(false);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { data: customerList } = useCustomers(1, 100);
+  const edit = useMutation({ mutationFn: async (v: FormValues) => api.patch(`/deals/${id}`, toBody(v, ['value'], true)), onSuccess: () => qc.invalidateQueries() });
+  const remove = useMutation({
+    mutationFn: async () => api.delete(`/deals/${id}`),
+    onSuccess: () => { qc.invalidateQueries(); navigate('/sales'); },
+    onError: (e) => alert(apiErrorMessage(e)),
+  });
 
   if (isLoading) return <p className="text-white/50 p-6">{tr('c.loading')}</p>;
   if (isError || !deal) {
@@ -66,6 +81,10 @@ export function DealDetailPage() {
           </p>
         </div>
         <OwnerSelect resource="deals" id={deal.id} ownerUserId={deal.ownerUserId} />
+        <div className="flex gap-2">
+          {can('deals.write') && <Button variant="outline" onClick={() => setEditing(true)} className="bg-transparent border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
+          {can('deals.delete') && <Button variant="outline" onClick={() => confirm(tr('c.deleteConfirm', { name: deal.title })) && remove.mutate()} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
+        </div>
       </div>
 
       <div className="grid md:grid-cols-4 gap-6 shrink-0">
@@ -167,6 +186,26 @@ export function DealDetailPage() {
         {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ dealId: id }} empty={tr('dd.noTasks')} />}
         {activeTab === 'docs' && <LinkedList route="documents" filter={{ dealId: id }} empty={tr('dd.noDocs')} />}
       </div>
+
+      {editing && (
+        <FormModal
+          title={tr('dd.editTitle')}
+          initial={{ title: deal.title, value: String(deal.value ?? ''), currency: deal.currency, expectedClose: deal.expectedClose ?? '', customerId: deal.customerId ?? '' }}
+          fields={[
+            { name: 'title', label: tr('sl.dealName'), required: true },
+            { name: 'value', label: tr('sl.amount'), type: 'number', min: 0, required: true },
+            { name: 'currency', label: tr('org.currency'), type: 'currency' },
+            { name: 'expectedClose', label: tr('sl.expected'), type: 'date' },
+            { name: 'customerId', label: tr('sl.customer'), type: 'select', options: [
+              { value: '', label: tr('sl.noCustomer') },
+              ...(customer && !customerList?.data.some((c) => c.id === customer.id) ? [{ value: customer.id as string, label: customer.name as string }] : []),
+              ...(customerList?.data ?? []).map((c) => ({ value: c.id!, label: c.name })),
+            ] },
+          ]}
+          onSubmit={(v) => edit.mutateAsync(v)}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useAuth } from '../lib/core/auth/AuthContext';
+import { FormModal, toBody } from '../components/FormModal';
+import { useCreateApproval, type ApprovalData } from '../frontend/hooks/useApprovals';
 import { useCan } from '../frontend/hooks/useCan';
 import { Card } from '../components/ui/card';
-import { CheckCircle, XCircle, FileText, Loader2 } from 'lucide-react';
+import { CheckCircle, XCircle, FileText, Loader2, Plus } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useApprovals, useUpdateApprovalStatus } from '../frontend/hooks/useApprovals';
@@ -11,7 +14,10 @@ import { useMoney } from '../lib/money';
 
 export function ApprovalsPage() {
   const can = useCan();
-  const { money } = useMoney();
+  const { money, currency } = useMoney();
+  const create = useCreateApproval();
+  const { user } = useAuth();
+  const [creating, setCreating] = useState(false);
   const { t: tr } = useI18n();
   const { data: approvals = [], isLoading, error } = useApprovals();
   const updateStatusMutation = useUpdateApprovalStatus();
@@ -27,6 +33,11 @@ export function ApprovalsPage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('ap2.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{tr('ap2.sub')}</p>
         </div>
+        {can('approvals.write') && (
+          <Button onClick={() => setCreating(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 cursor-pointer">
+            <Plus className="size-4 mr-2" />{tr('ap2.new')}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -78,7 +89,7 @@ export function ApprovalsPage() {
                     </div>
                   </div>
 
-                  {approval.status === 'Pending' && can('approvals.decide') && (
+                  {approval.status === 'Pending' && can('approvals.decide') && approval.requesterId !== user?.id && (
                     <div className="flex gap-3">
                       <Button 
                         disabled={updateStatusMutation.isPending}
@@ -118,6 +129,21 @@ export function ApprovalsPage() {
             </div>
           )}
         </div>
+      )}
+
+      {creating && (
+        <FormModal
+          title={tr('ap2.new')}
+          initial={{ currency }}
+          fields={[
+            { name: 'title', label: tr('ap2.f.title'), required: true, maxLength: 300 },
+            { name: 'type', label: tr('ap2.f.type'), maxLength: 50 },
+            { name: 'amount', label: tr('sl.amount'), type: 'number', min: 0 },
+            { name: 'currency', label: tr('org.currency'), type: 'currency' },
+          ]}
+          onSubmit={(v) => create.mutateAsync(toBody(v, ['amount']) as unknown as ApprovalData)}
+          onClose={() => setCreating(false)}
+        />
       )}
     </div>
   );

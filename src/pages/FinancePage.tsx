@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { downloadCsv } from '../lib/csv';
+import { listAll, apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer
@@ -169,7 +171,13 @@ export function FinancePage() {
             {tr('fn.issue')}
           </Button>)}
           <Button 
-            onClick={() => alert(tr('fn.exportInfo'))}
+            onClick={async () => {
+              try {
+                downloadCsv(`invoices-${new Date().toISOString().slice(0, 10)}.csv`,
+                  ['customerName', 'amount', 'currency', 'vatMode', 'vatRate', 'vatAmount', 'status', 'dueDate', 'paidAt', 'createdAt'],
+                  await listAll('/invoices'));
+              } catch (e) { alert(apiErrorMessage(e)); }
+            }}
             variant="outline" 
             className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer"
           >

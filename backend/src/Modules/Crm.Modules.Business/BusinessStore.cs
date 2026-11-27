@@ -156,6 +156,64 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         return Results.NoContent();
     }
 
+    // ---------- lidni aylantirish ----------
+    /// <summary>Mijoz (va xohlansa bitim) yaratib, lidni "Converted" qiladi: hammasi bitta tranzaksiyada. Egasi va jamoasi liddan olinadi.</summary>
+    public async Task<IResult> ConvertLead(Guid id, ConvertRequest req, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("leads.write");
+        var title = req.DealTitle?.Trim();
+        var withDeal = !string.IsNullOrEmpty(title);
+        if (!a.Can("customers.write") || (withDeal && !a.Can("deals.write"))) return Problem(403, "Ruxsat yo'q", "forbidden");
+        if (title?.Length > 200) return Problem(400, "Bitim nomi 200 belgidan oshmasin");
+        if (req.Value is < 0 or > 100_000_000_000_000m) return Problem(400, "Summa noto'g'ri");
+        if (req.Currency is { Length: > 0 } code && !(code.Length == 3 && code.All(char.IsAsciiLetterUpper))) return Problem(400, "Valyuta kodi noto'g'ri");
+
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        string status;
+        await using (var q = new NpgsqlCommand($"select status from leads t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")} for update", c, tx))
+        {
+            q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+            if (await q.ExecuteScalarAsync(ct) is not string s) return Problem(404, "Topilmadi");
+            status = s;
+        }
+        if (status == "Converted") return Problem(409, "Lid allaqachon aylantirilgan", "already_converted");
+
+        var customerId = Guid.NewGuid();
+        Guid? dealId = withDeal ? Guid.NewGuid() : null;
+        try
+        {
+            await using (var q = new NpgsqlCommand("""
+                insert into customers(id, org_id, owner_user_id, team_id, name, email, company, status)
+                select @c, org_id, owner_user_id, team_id, name, email, company, 'Active' from leads where id=@id
+                """, c, tx))
+            { q.Parameters.AddWithValue("c", customerId); q.Parameters.AddWithValue("id", id); await q.ExecuteNonQueryAsync(ct); }
+
+            if (dealId is { } d)
+            {
+                await using (var seed = new NpgsqlCommand("select seed_sales_defaults(@o)", c, tx))
+                { seed.Parameters.AddWithValue("o", a.OrgId); await seed.ExecuteNonQueryAsync(ct); }
+                await using var q = new NpgsqlCommand("""
+                    insert into deals(id, org_id, owner_user_id, team_id, title, value, currency, customer_id)
+                    select @d, org_id, owner_user_id, team_id, @t, @v, @cur, @c from leads where id=@id
+                    """, c, tx);
+                q.Parameters.AddWithValue("d", d); q.Parameters.AddWithValue("t", title!); q.Parameters.AddWithValue("v", req.Value ?? 0m);
+                q.Parameters.AddWithValue("cur", NpgsqlTypes.NpgsqlDbType.Text, string.IsNullOrEmpty(req.Currency) ? DBNull.Value : req.Currency); // null: asosiy valyuta (trigger)
+                q.Parameters.AddWithValue("c", customerId); q.Parameters.AddWithValue("id", id);
+                await q.ExecuteNonQueryAsync(ct);
+            }
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return Problem(409, "Bu email bilan mijoz allaqachon mavjud", "duplicate");
+        }
+        await using (var u = new NpgsqlCommand("update leads set status='Converted', row_version=row_version+1, updated_at=now() where id=@id", c, tx))
+        { u.Parameters.AddWithValue("id", id); await u.ExecuteNonQueryAsync(ct); }
+        await AuditLog.Append(c, tx, "lead.converted", "lead", id.ToString(), new { customerId, dealId }, Ip(h), ct);
+        await tx.CommitAsync(ct);
+        return Json(JsonSerializer.Serialize(new { customerId, dealId }), 201);
+    }
+
     // ---------- tasdiqlash ----------
     public async Task<IResult> Decide(Guid id, DecisionRequest req, HttpContext h, CancellationToken ct)
     {

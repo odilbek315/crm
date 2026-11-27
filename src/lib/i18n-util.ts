@@ -15,7 +15,7 @@ export function actionLabel(t: (k: string, p?: Record<string, string | number>) 
 /** Amal turi — rang va belgi tanlash uchun. */
 export function actionTone(action: string): 'create' | 'update' | 'delete' | 'other' {
   if (/(created|joined|invited)$/.test(action)) return 'create';
-  if (/(updated|changed|paid|decided|reordered|set)$/.test(action)) return 'update';
+  if (/(updated|changed|paid|decided|reordered|set|converted)$/.test(action)) return 'update';
   if (/(deleted|archived|removed|left)$/.test(action)) return 'delete';
   return 'other';
 }

@@ -46,6 +46,9 @@ public static class BusinessEndpoints
             api.MapPut($"/{d.Route}/{{id:guid}}/owner", (Guid id, OwnerRequest req, HttpContext h, ResourceEngine e, IAccessService acl, CancellationToken ct) =>
                 e.ChangeOwner(d, id, req, h, acl, ct)).RequirePermission(d.Prefix + ".write");
 
+        // Lidni mijozga (va xohlansa bitimga) aylantirish; customers.write / deals.write handler ichida tekshiriladi
+        api.MapPost("/leads/{id:guid}/convert", (Guid id, ConvertRequest req, HttpContext h, BusinessStore s, CancellationToken ct) => s.ConvertLead(id, req, h, ct)).RequirePermission("leads.write");
+
         // Bitimlar: bosqich o'zgartirish (tarix bilan), kanban, tarix
         api.MapGet("/deals/kanban", (Guid? pipelineId, HttpContext h, PipelineStore s, CancellationToken ct) => s.Kanban(pipelineId, h, ct)).RequirePermission("deals.read");
         api.MapPatch("/deals/{id:guid}/stage", (Guid id, DealStageRequest req, HttpContext h, PipelineStore s, CancellationToken ct) => s.ChangeStage(id, req, h, ct)).RequirePermission("deals.write");
@@ -117,4 +120,5 @@ public static class BusinessEndpoints
 public sealed record InvoiceItemRequest(Guid? ProductId, string? Description, decimal Quantity, decimal? UnitPrice);
 public sealed record InvoiceRequest(Guid CustomerId, string DueDate, List<InvoiceItemRequest> Items, string? Currency = null, string? VatMode = null);
 public sealed record DecisionRequest(string Status);
+public sealed record ConvertRequest(string? DealTitle = null, decimal? Value = null, string? Currency = null);
 public sealed record OwnerRequest(Guid UserId);

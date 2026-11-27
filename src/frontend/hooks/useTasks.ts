@@ -8,6 +8,7 @@ export interface TaskData {
   status?: string;
   priority?: string;
   dueDate?: string | null;
+  assigneeUserId?: string | null;
 }
 
 export function useTasks() {

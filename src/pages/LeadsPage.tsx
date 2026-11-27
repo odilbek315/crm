@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { FormModal, toBody } from '../components/FormModal';
+import { useCreateLead, type LeadData } from '../frontend/hooks/useLeads';
 import { useCan } from '../frontend/hooks/useCan';
 import { Plus, Search, Loader2, Mail, Phone, ExternalLink } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -10,7 +12,7 @@ import { Link } from 'react-router-dom';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 
-const STAGES = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const;
+const STAGES = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Unqualified', 'Converted'] as const;
 
 export function LeadsPage() {
   const can = useCan();
@@ -20,6 +22,8 @@ export function LeadsPage() {
 
   // Fetch leads from database
   const { data: leads = [], isLoading, error } = useLeads();
+  const create = useCreateLead();
+  const [creating, setCreating] = useState(false);
 
   const filteredLeads = leads.filter(lead => 
     (lead.company || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -33,7 +37,7 @@ export function LeadsPage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{t('ld.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{t('ld.sub')}</p>
         </div>
-        {can('leads.write') && (<Button onClick={() => alert(t('ld.addInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+        {can('leads.write') && (<Button onClick={() => setCreating(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
           {t('ld.add')}
         </Button>)}
@@ -137,6 +141,20 @@ export function LeadsPage() {
             </table>
           </div>
         </Card>
+      )}
+
+      {creating && (
+        <FormModal
+          title={t('ld.add')}
+          fields={[
+            { name: 'name', label: t('lp.fullName'), required: true },
+            { name: 'email', label: t('c.email'), type: 'email', required: true },
+            { name: 'company', label: t('lp.companyName') },
+            { name: 'source', label: t('lp.sourceLbl'), maxLength: 100 },
+          ]}
+          onSubmit={(v) => create.mutateAsync(toBody(v) as unknown as LeadData)}
+          onClose={() => setCreating(false)}
+        />
       )}
     </div>
   );

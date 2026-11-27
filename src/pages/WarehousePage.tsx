@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
+import { FormModal, toBody, type FormValues } from '../components/FormModal';
+import { useCreateProduct, useDeleteProduct, useUpdateProduct, type ProductData } from '../frontend/hooks/useProducts';
+import { apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
-import { PackageSearch, Plus, ArrowUpDown, Tag, AlertTriangle, Loader2 } from 'lucide-react';
+import { PackageSearch, Plus, ArrowUpDown, Tag, AlertTriangle, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -18,6 +21,15 @@ export function WarehousePage() {
 
   // Fetch products from database
   const { data: products = [], isLoading, error } = useProducts();
+  const create = useCreateProduct();
+  const update = useUpdateProduct();
+  const remove = useDeleteProduct();
+  const [editing, setEditing] = useState<ProductData | 'new' | null>(null);
+
+  const save = (v: FormValues) => {
+    const body = toBody(v, ['price', 'cost', 'stock']) as unknown as ProductData;
+    return editing === 'new' || !editing ? create.mutateAsync(body) : update.mutateAsync({ id: editing.id!, data: body });
+  };
 
   const filteredProducts = products.filter(p => 
     p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -36,7 +48,7 @@ export function WarehousePage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('wh.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{tr('wh.sub')}</p>
         </div>
-        {can('products.write') && (<Button onClick={() => alert(tr('wh.addInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+        {can('products.write') && (<Button onClick={() => setEditing('new')} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
           {tr('wh.add')}
         </Button>)}
@@ -120,6 +132,7 @@ export function WarehousePage() {
                   <th className="px-6 py-4 font-medium text-right">{tr('wh.stock')}</th>
                   <th className="px-6 py-4 font-medium">{tr('c.status')}</th>
                   <th className="px-6 py-4 font-medium text-right">{tr('wh.unitPrice')}</th>
+                  <th className="px-6 py-4 font-medium text-right">{tr('c.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -149,6 +162,11 @@ export function WarehousePage() {
                     <td className="px-6 py-4 text-right font-mono text-muted-foreground">
                       {money(product.price, product.currency)}
                     </td>
+                    <td className="px-6 py-4 text-right">
+                      {can('products.write') && <Button variant="ghost" size="icon" aria-label={tr('c.edit')} onClick={() => setEditing(product)}><Pencil className="size-4 text-white/60" /></Button>}
+                      {can('products.delete') && <Button variant="ghost" size="icon" aria-label={tr('c.delete')}
+                        onClick={() => confirm(tr('c.deleteConfirm', { name: product.name })) && remove.mutate(product.id!, { onError: (e) => alert(apiErrorMessage(e)) })}><Trash2 className="size-4 text-white/60" /></Button>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -161,6 +179,28 @@ export function WarehousePage() {
           )}
         </div>
       </Card>
+
+      {editing && (
+        <FormModal
+          title={editing === 'new' ? tr('wh.add') : tr('wh.edit')}
+          initial={editing === 'new' ? { currency, price: '0', cost: '0', stock: '0' } : {
+            name: editing.name, sku: editing.sku, category: editing.category, brand: editing.brand ?? '',
+            price: String(editing.price), cost: String(editing.cost ?? 0), currency: editing.currency ?? currency, stock: String(editing.stock),
+          }}
+          fields={[
+            { name: 'name', label: tr('wh.name'), required: true },
+            { name: 'sku', label: 'SKU', required: true, maxLength: 100 },
+            { name: 'category', label: tr('wh.category'), required: true, maxLength: 100 },
+            { name: 'brand', label: tr('wh.brand'), maxLength: 100 },
+            { name: 'price', label: tr('wh.unitPrice'), type: 'number', min: 0, required: true },
+            { name: 'cost', label: tr('wh.cost'), type: 'number', min: 0 },
+            { name: 'currency', label: tr('org.currency'), type: 'currency' },
+            { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true },
+          ]}
+          onSubmit={save}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

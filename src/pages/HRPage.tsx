@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
+import { FormModal, toBody, type FormValues } from '../components/FormModal';
+import { useCreateEmployee, useDeleteEmployee, useUpdateEmployee, type EmployeeData } from '../frontend/hooks/useEmployees';
+import { apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
-import { Plus, Search, Filter, Loader2, Briefcase, Calendar } from 'lucide-react';
+import { Plus, Search, Filter, Loader2, Briefcase, Calendar, Pencil, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -16,6 +19,15 @@ export function HRPage() {
 
   // Fetch employees
   const { data: employees = [], isLoading, error } = useEmployees();
+  const create = useCreateEmployee();
+  const update = useUpdateEmployee();
+  const remove = useDeleteEmployee();
+  const [editing, setEditing] = useState<EmployeeData | 'new' | null>(null);
+
+  const save = (v: FormValues) => {
+    const body = toBody(v) as unknown as EmployeeData;
+    return editing === 'new' || !editing ? create.mutateAsync(body) : update.mutateAsync({ id: editing.id!, data: body });
+  };
 
   const filteredEmployees = employees.filter(e => 
     e.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -30,7 +42,7 @@ export function HRPage() {
           <p className="text-white/60 mt-1 text-sm">{tr('hr.sub')}</p>
         </div>
         <div className="flex gap-2">
-          {can('employees.write') && (<Button onClick={() => alert(tr('hr.addInfo'))} className="bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.15)] cursor-pointer">
+          {can('employees.write') && (<Button onClick={() => setEditing('new')} className="bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.15)] cursor-pointer">
             <Plus className="size-4 mr-2" />
             {tr('hr.add')}
           </Button>)}
@@ -84,6 +96,7 @@ export function HRPage() {
                   <th className="px-6 py-5 font-medium">{tr('hr.dept')}</th>
                   <th className="px-6 py-5 font-medium">{tr('hr.role')}</th>
                   <th className="px-6 py-5 font-medium">{tr('c.status')}</th>
+                  <th className="px-6 py-5 font-medium text-right">{tr('c.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -113,6 +126,11 @@ export function HRPage() {
                         {tv(tr, 'cs.', employee.status)}
                       </Badge>
                     </td>
+                    <td className="px-6 py-4 text-right">
+                      {can('employees.write') && <Button variant="ghost" size="icon" aria-label={tr('c.edit')} onClick={() => setEditing(employee)}><Pencil className="size-4 text-white/60" /></Button>}
+                      {can('employees.delete') && <Button variant="ghost" size="icon" aria-label={tr('c.delete')}
+                        onClick={() => confirm(tr('c.deleteConfirm', { name: employee.name })) && remove.mutate(employee.id!, { onError: (e) => alert(apiErrorMessage(e)) })}><Trash2 className="size-4 text-white/60" /></Button>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -125,6 +143,24 @@ export function HRPage() {
           )}
         </div>
       </Card>
+
+      {editing && (
+        <FormModal
+          title={editing === 'new' ? tr('hr.add') : tr('hr.edit')}
+          initial={editing === 'new' ? { status: 'Active' } : {
+            name: editing.name, email: editing.email, department: editing.department ?? '', role: editing.role ?? '', status: editing.status ?? 'Active',
+          }}
+          fields={[
+            { name: 'name', label: tr('lp.fullName'), required: true },
+            { name: 'email', label: tr('c.email'), type: 'email', required: true },
+            { name: 'department', label: tr('hr.dept'), maxLength: 100 },
+            { name: 'role', label: tr('hr.role'), maxLength: 100 },
+            { name: 'status', label: tr('c.status'), type: 'select', options: ['Active', 'On Leave', 'Terminated'].map((s) => ({ value: s, label: tv(tr, 'cs.', s) })) },
+          ]}
+          onSubmit={save}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

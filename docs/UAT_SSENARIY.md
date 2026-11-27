@@ -6,20 +6,7 @@
 
 ## 0. Boshlashdan oldin o'qing
 
-Quyidagilar **hozircha interfeysda yo'q**. Bular xato sifatida yozilmaydi, lekin UAT'ni to'liq yakunlashga to'sqinlik qiladi:
-
-| Nima ishlamaydi | Oqibati |
-|---|---|
-| Mahsulot qo'shish | Yangi bazada **hisob-faktura yaratib bo'lmaydi** (H bo'limi bloklangan) |
-| Lid qo'shish va mijozga aylantirish | Lidlar sinalmaydi |
-| Tasdiqlash so'rovi yaratish | Tasdiqlar sinalmaydi |
-| Xodim (HR) va hujjat fayli qo'shish | HR sinalmaydi; hujjat faqat nom bilan, mijoz/bitim ichidan |
-| Bitimni tahrirlash/o'chirish | Bitim summasi yaratishda to'g'ri kiritilsin |
-| Vazifaga ijrochi tanlash | Vazifa o'zingizga yoziladi |
-| Moliya va Audit sahifasidagi "Eksport" | Faqat Hisobotlarda CSV/PDF bor |
-| "Tez orada" bo'limlari | Sinalmaydi |
-
-Boshqa cheklovlar: haqiqiy email yuborilmaydi; AI uchun Gemini kaliti qo'yilmagan.
+Quyidagilar hozircha yo'q, xato sifatida yozilmaydi: hujjat faylini yuklash (hujjat faqat nom bilan, mijoz yoki bitim ichidan), "Tez orada" bo'limlari, haqiqiy email, AI uchun Gemini kaliti.
 
 ## 1. Tayyorgarlik
 
@@ -120,7 +107,9 @@ Asosiy valyuta UZS. Tartib bilan bajaring.
 | G7 | "Markaziy bank kursi" ni yoqing, 2 daqiqa kutib sahifani yangilang | "MB" belgili kurslar paydo bo'ladi; qo'lda kiritilgani o'zgarmaydi (internet kerak) | |
 | G8 | S1: Sozlamalarda kurs kiritishga urining | Forma yo'q yoki rad etiladi | |
 
-## H. QQS va hisob-faktura — ⏭ mahsulot qo'shish formasi tayyor bo'lguncha bloklangan
+## H. QQS va hisob-faktura
+
+Oldin OWN Ombor bo'limida narxi 100 000 UZS mahsulot qo'shsin (N1).
 
 | ID | Kim | Qadam | Kutilgan natija | Natija |
 |---|---|---|---|---|
@@ -140,7 +129,7 @@ Asosiy valyuta UZS. Tartib bilan bajaring.
 | I2 | KUZ | Bitimni boshqa bosqichga suring | Karta surilmaydi | |
 | I3 | BUX | Lidlar va Vazifalarni oching | Ma'lumot ko'rinmaydi | |
 | I4 | S1 | Sozlamalarda a'zo taklif qilish, rol o'zgartirish | Imkon yo'q | |
-| I5 | OWN | S2 ni korxonadan chiqaring | S2 darhol (yoki sahifa yangilanganda) kira olmaydi | |
+| I5 | OWN | S2 ni korxonadan chiqaring | S2 sahifani yangilaganda "Siz bu korxonaga a'zo emassiz" xabari | |
 
 ## J. Chat
 
@@ -180,6 +169,23 @@ Asosiy valyuta UZS. Tartib bilan bajaring.
 | M3 | `backups/` ni tekshiring | Bugungi zaxira bor | |
 | M4 | Sinov oxirida: yozuv qo'shing, `./restore.sh backups/<fayl> --yes` (**joriy ma'lumot o'rniga zaxira keladi**) | Zaxiradan keyingi yozuv yo'q, qolgani joyida | |
 
+## N. Mahsulot, lid, tasdiqlash, xodim
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| N1 | OWN | Ombor → "Mahsulot qo'shish" (narx 100 000 UZS) | Ro'yxatda; tahrirlash mumkin | |
+| N2 | OWN | Xuddi shu SKU bilan yana mahsulot | "Allaqachon mavjud" xatosi | |
+| N3 | S1 | Lidlar → "Lid qo'shish" | "Yangi" ustunida | |
+| N4 | S1 | Lidni tahrirlang: holat "Taklif yuborildi", ball 60 | Doskada ko'chadi | |
+| N5 | S1 | "Mijozga aylantirish", bitim nomi va summa bilan | Bitim ochiladi; Mijozlarda yangi mijoz; lid "Mijozga aylangan" | |
+| N6 | S1 | Bitimni tahrirlang (nom, summa, mijoz, sana) | Saqlanadi, tarixda yoziladi | |
+| N7 | OWN | Bitimni o'chiring | Doskadan yo'qoladi | |
+| N8 | MEN | Vazifa yarating, ijrochi S1; keyin sarlavhani bosib tahrirlang | S1 da ko'rinadi, bildirishnoma keladi | |
+| N9 | S1 | Tasdiqlar → "Yangi so'rov" | "Kutilmoqda" holatida; o'zida tasdiqlash tugmasi yo'q | |
+| N10 | MEN | Shu so'rovni tasdiqlang | Holat "Tasdiqlandi" | |
+| N11 | OWN | HR → "Xodim qo'shish", keyin tahrirlang | Ro'yxatda | |
+| N12 | OWN | Moliya va Audit sahifalarida "Eksport" | CSV fayl yuklanadi | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.
@@ -194,6 +200,6 @@ Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, v
 
 - 1-darajali xato yo'q; 2-darajalilar tuzatilgan yoki muddati kelishilgan.
 - D, E, I, J bo'limlaridagi huquq sinovlari to'liq o'tgan.
-- 0-bo'limdagi yetishmayotgan formalar bo'yicha qaror qabul qilingan (qo'shiladi / keyinga qoldiriladi).
+- H va N bo'limlari o'tgan.
 
 Sinovchi: ______________  Sana: ______________  Qaror: ☐ qabul qilindi ☐ qayta sinov

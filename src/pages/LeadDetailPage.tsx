@@ -1,4 +1,9 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { FormModal, toBody, type FormValues } from '../components/FormModal';
+import { api, apiErrorMessage } from '../lib/api';
+import { useMoney } from '../lib/money';
 import { useCan } from '../frontend/hooks/useCan';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
@@ -19,10 +24,25 @@ export function LeadDetailPage() {
 
   // Fetch lead details and audit log
   const { data: lead, isLoading, error } = useLeadDetail(id);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { currency } = useMoney();
+  const [dialog, setDialog] = useState<'edit' | 'convert' | null>(null);
+  const refresh = () => qc.invalidateQueries();
+  const edit = useMutation({ mutationFn: async (v: FormValues) => api.patch(`/leads/${id}`, toBody(v, ['score'], true)), onSuccess: refresh });
+  const remove = useMutation({
+    mutationFn: async () => api.delete(`/leads/${id}`),
+    onSuccess: () => { refresh(); navigate('/leads'); },
+    onError: (e) => alert(apiErrorMessage(e)),
+  });
+  const convert = useMutation({
+    mutationFn: async (v: FormValues) => (await api.post(`/leads/${id}/convert`, toBody(v, ['value']))).data as { customerId: string; dealId: string | null },
+    onSuccess: (r) => { refresh(); navigate(r.dealId ? `/deals/${r.dealId}` : `/customers/${r.customerId}`); },
+  });
 
   const tabs = ['profile', 'activity'];
 
-  const workflowStages = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'];
+  const workflowStages = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost'];
   const currentStageIndex = lead ? workflowStages.findIndex(s => s === lead.status) : 0;
 
   if (isLoading) {
@@ -60,7 +80,9 @@ export function LeadDetailPage() {
         </div>
         <OwnerSelect resource="leads" id={id!} ownerUserId={lead.ownerUserId} />
         <div className="flex gap-3">
-          {can('leads.write') && (<Button onClick={() => alert(tr('lp.convertInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+          {can('leads.write') && <Button variant="outline" onClick={() => setDialog('edit')} className="bg-transparent border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
+          {can('leads.delete') && <Button variant="outline" onClick={() => confirm(tr('c.deleteConfirm', { name: lead.name })) && remove.mutate()} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
+          {can('leads.write') && can('customers.write') && lead.status !== 'Converted' && (<Button onClick={() => setDialog('convert')} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Trophy className="size-4 mr-2" />
             {tr('lp.convert')}
           </Button>)}
@@ -166,6 +188,37 @@ export function LeadDetailPage() {
 
         {activeTab === 'activity' && <Timeline entity="leads" id={id} canWrite={can('leads.write')} />}
       </div>
+
+      {dialog === 'edit' && (
+        <FormModal
+          title={tr('lp.editTitle')}
+          initial={{ name: lead.name, email: lead.email, company: lead.company ?? '', source: lead.source ?? '', status: lead.status ?? 'New', score: String(lead.score ?? 0) }}
+          fields={[
+            { name: 'name', label: tr('lp.fullName'), required: true },
+            { name: 'email', label: tr('c.email'), type: 'email', required: true },
+            { name: 'company', label: tr('lp.companyName') },
+            { name: 'source', label: tr('lp.sourceLbl'), maxLength: 100 },
+            { name: 'status', label: tr('c.status'), type: 'select', options: [...workflowStages, 'Unqualified', ...(lead.status === 'Converted' ? ['Converted'] : [])].map((s) => ({ value: s, label: tv(tr, 'ls.', s) })) },
+            { name: 'score', label: tr('lp.score'), type: 'number', min: 0, max: 100 },
+          ]}
+          onSubmit={(v) => edit.mutateAsync(v)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'convert' && (
+        <FormModal
+          title={tr('lp.convert')}
+          submitLabel={tr('lp.convert')}
+          initial={{ dealTitle: lead.company || lead.name, currency }}
+          fields={can('deals.write') ? [
+            { name: 'dealTitle', label: tr('lp.dealTitle') },
+            { name: 'value', label: tr('sl.amount'), type: 'number', min: 0 },
+            { name: 'currency', label: tr('org.currency'), type: 'currency' },
+          ] : []}
+          onSubmit={(v) => convert.mutateAsync(can('deals.write') ? v : {})}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }
