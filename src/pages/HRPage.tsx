@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { Plus, Search, Filter, Loader2, Briefcase, Calendar } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -9,6 +10,7 @@ import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 
 export function HRPage() {
+  const can = useCan();
   const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -28,10 +30,10 @@ export function HRPage() {
           <p className="text-white/60 mt-1 text-sm">{tr('hr.sub')}</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => alert(tr('hr.addInfo'))} className="bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.15)] cursor-pointer">
+          {can('employees.write') && (<Button onClick={() => alert(tr('hr.addInfo'))} className="bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.15)] cursor-pointer">
             <Plus className="size-4 mr-2" />
             {tr('hr.add')}
-          </Button>
+          </Button>)}
         </div>
       </div>
 

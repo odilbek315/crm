@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { PackageSearch, Plus, ArrowUpDown, Tag, AlertTriangle, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -10,6 +11,7 @@ import { useMoney } from '../lib/money';
 import { convert, useCurrencies } from '../frontend/hooks/useCurrencies';
 
 export function WarehousePage() {
+  const can = useCan();
   const { money, currency } = useMoney();
   const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,10 +36,10 @@ export function WarehousePage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('wh.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{tr('wh.sub')}</p>
         </div>
-        <Button onClick={() => alert(tr('wh.addInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+        {can('products.write') && (<Button onClick={() => alert(tr('wh.addInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
           {tr('wh.add')}
-        </Button>
+        </Button>)}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">

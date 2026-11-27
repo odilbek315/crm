@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { Plus, Search, Loader2, Trash2, Edit, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -16,6 +17,7 @@ import { useMoney } from '../lib/money';
 import { CurrencySelect } from '../components/CurrencySelect';
 
 export function CustomersPage() {
+  const can = useCan();
   const { money, currency } = useMoney();
   const { t } = useI18n();
   const [page, setPage] = useState(1);
@@ -103,10 +105,10 @@ export function CustomersPage() {
           <p className="text-white/60 mt-1 text-sm">{t('cu.sub')}</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => handleOpenModal()} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+          {can('customers.write') && (<Button onClick={() => handleOpenModal()} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Plus className="size-4 mr-2" />
             {t('cu.new')}
-          </Button>
+          </Button>)}
         </div>
       </div>
 
@@ -166,16 +168,16 @@ export function CustomersPage() {
                     </td>
                     <td className="px-6 py-4 text-right pr-6">
                       <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => handleOpenModal(customer)}>
+                        {can('customers.write') && (<Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => handleOpenModal(customer)}>
                           <Edit className="size-4 text-white/60 hover:text-sky-400" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => {
+                        </Button>)}
+                        {can('customers.delete') && (<Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => {
                           if (confirm(t('cu.deleteConfirm', { name: customer.name }))) {
                             deleteCustomerMutation.mutate(customer.id!);
                           }
                         }}>
                           <Trash2 className="size-4 text-white/60 hover:text-red-400" />
-                        </Button>
+                        </Button>)}
                       </div>
                     </td>
                   </tr>

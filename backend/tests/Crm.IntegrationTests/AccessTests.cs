@@ -258,6 +258,18 @@ public class AccessTests(DbApiFactory f) : IClassFixture<DbApiFactory>
 
     // ---------- audit ----------
     [Fact]
+    public async Task Audit_keeps_the_name_of_a_removed_member() // UAT: o'chirilgan a'zo ID bo'lib ko'rinardi
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var (member, _, memberId) = await AddMember(owner, SystemRoles.Sales);
+        Assert.True((await member.Post("/api/v1/customers", new { name = "A", email = "a@x.uz" })).IsSuccessStatusCode);
+        Assert.True((await owner.Delete($"/api/v1/members/{memberId}")).IsSuccessStatusCode);
+        var log = await ApiClient.Json(await owner.Get("/api/v1/audit-logs"));
+        var row = log.EnumerateArray().First(x => x.GetProperty("action").GetString() == "customer.created");
+        Assert.Equal("Member", row.GetProperty("actorName").GetString());
+    }
+
+    [Fact]
     public async Task Audit_records_changes_and_detects_tampering()
     {
         var (owner, _, orgId) = await IdentityTests.Onboard(f);

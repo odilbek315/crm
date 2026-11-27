@@ -33,7 +33,7 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
 
   return (
     <div className="space-y-6">
-      <Section title={tr('org.settings')}>
+      {canSettings && <Section title={tr('org.settings')}>
         <Notice error={patch.error} />
         {settings && (
           <div className="divide-y divide-white/5">
@@ -53,7 +53,7 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
               checked={settings.cbuRates} disabled={!canSettings} onChange={(v) => patch.mutate({ cbuRates: v })} />
           </div>
         )}
-      </Section>
+      </Section>}
 
       {settings && <RatesSetting canEdit={canSettings} />}
 

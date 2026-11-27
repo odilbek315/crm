@@ -202,4 +202,18 @@ public class CurrencyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await other.Delete($"/api/v1/currencies/rates/EUR/{Today}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.Delete($"/api/v1/currencies/rates/EUR/{Today}")).StatusCode);
     }
+
+    [Fact]
+    public async Task Board_total_keeps_the_rate_frozen_on_a_won_deal() // UAT G6
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        await Rate(owner, "EUR", 2m);
+        var deal = await Id(await owner.Post("/api/v1/deals", new { title = "EUR", value = 100, currency = "EUR" }));
+        var stages = (await J(await owner.Get("/api/v1/deals/kanban"))).GetProperty("stages").EnumerateArray().ToArray();
+        var won = stages.Single(s => s.GetProperty("kind").GetString() == "won").GetProperty("id").GetGuid();
+        Assert.True((await owner.Patch($"/api/v1/deals/{deal}/stage", new { stageId = won })).IsSuccessStatusCode);
+        await Rate(owner, "EUR", 3m);
+        var column = (await J(await owner.Get("/api/v1/deals/kanban"))).GetProperty("stages").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == won);
+        Assert.Equal(200, column.GetProperty("total").GetDecimal());
+    }
 }

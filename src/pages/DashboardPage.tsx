@@ -270,7 +270,7 @@ export function DashboardPage() {
                   key={card.id}
                   className={cn(
                     "absolute top-1/2 left-1/2 rounded-3xl transition-all duration-700 ease-out cursor-pointer",
-                    "bg-gradient-to-b border flex flex-col",
+                    "on-dark bg-gradient-to-b border flex flex-col",
                     card.color,
                     isCenter ? cn(card.activeBorderColor, card.glowColor) : card.borderColor
                   )}

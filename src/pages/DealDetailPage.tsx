@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
@@ -15,6 +16,7 @@ import { useI18n } from '../lib/i18n';
 import { useMoney } from '../lib/money';
 
 export function DealDetailPage() {
+  const can = useCan();
   const { money } = useMoney();
   const { t: tr } = useI18n();
   const { id } = useParams();
@@ -160,7 +162,7 @@ export function DealDetailPage() {
             </Card>
           </div>
         )}
-        {activeTab === 'activity' && <Timeline entity="deals" id={id} />}
+        {activeTab === 'activity' && <Timeline entity="deals" id={id} canWrite={can('deals.write')} />}
         {activeTab === 'ai' && <AiPanel kind="deals" id={deal.id} />}
         {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ dealId: id }} empty={tr('dd.noTasks')} />}
         {activeTab === 'docs' && <LinkedList route="documents" filter={{ dealId: id }} empty={tr('dd.noDocs')} />}

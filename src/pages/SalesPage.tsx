@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, Loader2, X, History, MessageSquare, BarChart3, Kanban as KanbanIcon } from 'lucide-react';
 import { Card } from '../components/ui/card';
@@ -34,6 +35,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 export function SalesPage() {
+  const can = useCan();
   const { money } = useMoney();
   const { t: tr } = useI18n();
   const navigate = useNavigate();
@@ -90,7 +92,7 @@ export function SalesPage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('sl.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{tr('sl.sub')}</p>
         </div>
-        <Button onClick={() => setCreating(true)} className="bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer"><Plus className="size-4 mr-2" />{tr('sl.newDeal')}</Button>
+        {can('deals.write') && (<Button onClick={() => setCreating(true)} className="bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer"><Plus className="size-4 mr-2" />{tr('sl.newDeal')}</Button>)}
       </div>
 
       <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center shrink-0">
@@ -134,7 +136,7 @@ export function SalesPage() {
                   </div>
                   <div className="flex flex-col gap-3 overflow-y-auto custom-scrollbar flex-1 pr-1 min-h-[400px]">
                     {stage.deals.map((deal) => (
-                      <div key={deal.id} draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
+                      <div key={deal.id} draggable={can('deals.write')} onDragStart={(e) => { e.dataTransfer.setData('text/plain', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
                         onClick={() => setSelectedId(deal.id)}
                         className="p-4 rounded-xl bg-black/40 border border-white/5 hover:bg-black/60 transition-all cursor-pointer group">
                         <h4 className="font-semibold text-white text-sm group-hover:text-indigo-300 transition-colors">{deal.title}</h4>

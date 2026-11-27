@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { Mail, Phone, Clock, Target, Trophy, Flame, Loader2, ChevronLeft } from 'lucide-react';
@@ -11,6 +12,7 @@ import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 
 export function LeadDetailPage() {
+  const can = useCan();
   const { t: tr } = useI18n();
   const { id } = useParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState('profile');
@@ -58,10 +60,10 @@ export function LeadDetailPage() {
         </div>
         <OwnerSelect resource="leads" id={id!} ownerUserId={lead.ownerUserId} />
         <div className="flex gap-3">
-          <Button onClick={() => alert(tr('lp.convertInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+          {can('leads.write') && (<Button onClick={() => alert(tr('lp.convertInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Trophy className="size-4 mr-2" />
             {tr('lp.convert')}
-          </Button>
+          </Button>)}
         </div>
       </div>
 
@@ -162,7 +164,7 @@ export function LeadDetailPage() {
           </div>
         )}
 
-        {activeTab === 'activity' && <Timeline entity="leads" id={id} />}
+        {activeTab === 'activity' && <Timeline entity="leads" id={id} canWrite={can('leads.write')} />}
       </div>
     </div>
   );

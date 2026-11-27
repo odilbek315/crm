@@ -1,4 +1,5 @@
 import React from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { Card } from '../components/ui/card';
 import { CheckCircle, XCircle, FileText, Loader2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -9,6 +10,7 @@ import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 
 export function ApprovalsPage() {
+  const can = useCan();
   const { money } = useMoney();
   const { t: tr } = useI18n();
   const { data: approvals = [], isLoading, error } = useApprovals();
@@ -76,7 +78,7 @@ export function ApprovalsPage() {
                     </div>
                   </div>
 
-                  {approval.status === 'Pending' && (
+                  {approval.status === 'Pending' && can('approvals.decide') && (
                     <div className="flex gap-3">
                       <Button 
                         disabled={updateStatusMutation.isPending}

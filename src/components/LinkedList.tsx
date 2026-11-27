@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -18,6 +19,7 @@ interface Props {
 
 /** Mijoz yoki bitimga bog'langan yozuvlar ro'yxati va tez qo'shish. */
 export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: Props) {
+  const can = useCan();
   const { money } = useMoney();
   const { t } = useI18n();
   const qc = useQueryClient();
@@ -36,7 +38,7 @@ export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: 
 
   return (
     <div className="space-y-3">
-      {quickAdd && (
+      {quickAdd && can(`${route}.write`) && (
         <Card className="glass-card border-white/10">
           <CardContent className="p-3 flex gap-2">
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300}

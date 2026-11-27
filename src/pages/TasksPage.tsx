@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { Plus, Search, Loader2, Calendar, Clock, X } from 'lucide-react';
 import { Card } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -10,6 +11,7 @@ import { useI18n } from '../lib/i18n';
 const TASK_STAGES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
 
 export function TasksPage() {
+  const can = useCan();
   const { t: tr } = useI18n();
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,10 +57,10 @@ export function TasksPage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('tk.title')}</h1>
           <p className="text-muted-foreground mt-1 text-sm">{tr('tk.sub')}</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+        {can('tasks.write') && (<Button onClick={() => setIsModalOpen(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
           {tr('tk.create')}
-        </Button>
+        </Button>)}
       </div>
 
       <div className="flex flex-col sm:flex-row gap-4 items-center shrink-0">
@@ -142,6 +144,7 @@ export function TasksPage() {
                       <select 
                         className="bg-black/40 border border-white/10 rounded px-2 py-1 text-white text-xs"
                         value={task.status}
+                        disabled={!can('tasks.write')}
                         onChange={e => handleUpdateStatus(task.id!, e.target.value)}
                       >
                         {TASK_STAGES.map(stage => (
@@ -237,6 +240,7 @@ function PriorityBadge({ priority }: { priority: string }) {
 
 function TaskCard({ task, onStatusChange }: { task: any; onStatusChange: (id: string, newStatus: string) => void }) {
   const { t: tr } = useI18n();
+  const can = useCan();
   return (
     <div className="p-4 rounded-xl bg-black/40 border border-white/5 outline outline-1 outline-transparent hover:outline-white/20 hover:bg-black/60 transition-all cursor-pointer group shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]">
       <div className="flex justify-between items-start mb-2">
@@ -244,6 +248,7 @@ function TaskCard({ task, onStatusChange }: { task: any; onStatusChange: (id: st
         <select 
           className="bg-transparent border border-white/10 rounded px-1.5 py-0.5 text-white/60 text-[10px] cursor-pointer hover:bg-white/5"
           value={task.status}
+          disabled={!can('tasks.write')}
           onChange={e => onStatusChange(task.id!, e.target.value)}
         >
           {TASK_STAGES.map(stage => (

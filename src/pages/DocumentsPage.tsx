@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { Search, Plus, FileText, Loader2, HardDrive } from 'lucide-react';
 import { Card } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -7,6 +8,7 @@ import { useDocuments } from '../frontend/hooks/useDocuments';
 import { useI18n } from '../lib/i18n';
 
 export function DocumentsPage() {
+  const can = useCan();
   const { t: tr } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -28,10 +30,10 @@ export function DocumentsPage() {
           <p className="text-white/60 mt-1 text-sm">{tr('dc.sub')}</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => alert(tr('dc.uploadInfo'))} className="bg-white/10 text-white border border-white/20 hover:bg-white/20 cursor-pointer">
+          {can('documents.write') && (<Button onClick={() => alert(tr('dc.uploadInfo'))} className="bg-white/10 text-white border border-white/20 hover:bg-white/20 cursor-pointer">
             <Plus className="size-4 mr-2" />
             {tr('dc.upload')}
-          </Button>
+          </Button>)}
         </div>
       </div>
 

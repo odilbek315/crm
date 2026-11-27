@@ -130,14 +130,14 @@ Asosiy valyuta UZS. Tartib bilan bajaring.
 | H4 | BUX | Bitta fakturada "QQSsiz" tanlang | Jami 100 000, QQS qatori yo'q | |
 | H5 | BUX | H2 fakturasini oching | Sozlama o'zgargan bo'lsa ham 112 000 | |
 | H6 | BUX | Fakturani "to'langan" qiling | Jami daromad va panel yangilanadi | |
-| H7 | S1 | Moliya sahifasida faktura yaratishga urining | Rad etiladi | |
+| H7 | S1 | Moliya sahifasida faktura yaratishga urining | Yaratish tugmasi yo'q | |
 
 ## I. Huquqlar (salbiy sinovlar)
 
 | ID | Kim | Qadam | Kutilgan natija | Natija |
 |---|---|---|---|---|
-| I1 | KUZ | Mijoz yoki bitim yaratishga urining | Rad etiladi | |
-| I2 | KUZ | Bitimni boshqa bosqichga suring | Rad etiladi, karta joyida qoladi | |
+| I1 | KUZ | Mijoz yoki bitim yaratishga urining | Yaratish tugmasi yo'q | |
+| I2 | KUZ | Bitimni boshqa bosqichga suring | Karta surilmaydi | |
 | I3 | BUX | Lidlar va Vazifalarni oching | Ma'lumot ko'rinmaydi | |
 | I4 | S1 | Sozlamalarda a'zo taklif qilish, rol o'zgartirish | Imkon yo'q | |
 | I5 | OWN | S2 ni korxonadan chiqaring | S2 darhol (yoki sahifa yangilanganda) kira olmaydi | |

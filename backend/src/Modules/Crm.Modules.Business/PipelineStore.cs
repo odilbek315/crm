@@ -317,7 +317,7 @@ public sealed partial class PipelineStore(NpgsqlDataSource ds, Microsoft.Extensi
               'stages', (select jsonb_agg(jsonb_build_object(
                   'id', s.id, 'name', s.name, 'color', s.color, 'probability', s.probability, 'kind', s.kind, 'position', s.position,
                   'count', (select count(*) from deals d2 where d2.stage_id = s.id and d2.deleted_at is null and {scope}),
-                  'total', (select coalesce(sum({Fx.Base("d2.value", "d2.currency")}),0) from deals d2 where d2.stage_id = s.id and d2.deleted_at is null and {scope}),
+                  'total', (select coalesce(sum({Fx.Base("d2.value", "d2.currency", "d2.closed_at")}),0) from deals d2 where d2.stage_id = s.id and d2.deleted_at is null and {scope}),
                   'deals', coalesce((select jsonb_agg(to_jsonb(x)) from (
                      select d2.id, d2.title, d2.value, d2.currency, d2.stage, d2.stage_id as "stageId", d2.expected_close as "expectedClose",
                             d2.customer_id as "customerId", cu.name as "customerName", d2.outcome, d2.closed_at as "closedAt"

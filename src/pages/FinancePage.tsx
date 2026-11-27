@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer
 } from 'recharts';
@@ -27,6 +28,7 @@ import { CurrencySelect } from '../components/CurrencySelect';
 import { convert, useCurrencies } from '../frontend/hooks/useCurrencies';
 
 export function FinancePage() {
+  const can = useCan();
   const { money, compact, currency: base } = useMoney();
   const { data: fx } = useCurrencies();
   const [picked, setPicked] = useState('');
@@ -159,13 +161,13 @@ export function FinancePage() {
           <p className="text-white/60 mt-1 text-sm">{tr('fn.sub')}</p>
         </div>
         <div className="flex gap-3">
-          <Button 
+          {can('invoices.write') && (<Button 
             onClick={() => setIsModalOpen(true)}
             className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)] cursor-pointer"
           >
             <Plus className="size-4 mr-2" />
             {tr('fn.issue')}
-          </Button>
+          </Button>)}
           <Button 
             onClick={() => alert(tr('fn.exportInfo'))}
             variant="outline" 
@@ -300,7 +302,7 @@ export function FinancePage() {
                           {tv(tr, 'fn.st.', inv.status === 'Paid' || inv.status === 'Overdue' ? inv.status : 'Unpaid')}
                         </Badge>
                       </div>
-                      {inv.status !== 'Paid' && (
+                      {inv.status !== 'Paid' && can('invoices.write') && (
                         <Button
                           size="sm"
                           variant="ghost"

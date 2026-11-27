@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { Mail, Phone, MapPin, Briefcase, Calendar, ChevronLeft, Building2, Plus, Clock, FileText, CheckSquare, Target, Loader2 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 
 export function CustomerDetailPage() {
+  const can = useCan();
   const { money } = useMoney();
   const { t: tr } = useI18n();
   const { id } = useParams();
@@ -109,11 +111,11 @@ export function CustomerDetailPage() {
               </CardContent>
             </Card>
 
-            <div className="md:col-span-2"><Timeline entity="customers" id={id} /></div>
+            <div className="md:col-span-2"><Timeline entity="customers" id={id} canWrite={can('customers.write')} /></div>
           </div>
         )}
 
-        {activeTab === 'activity' && <Timeline entity="customers" id={id} />}
+        {activeTab === 'activity' && <Timeline entity="customers" id={id} canWrite={can('customers.write')} />}
 
         {activeTab === 'ai' && <AiPanel kind="customers" id={customer.id} />}
         {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ customerId: id }} empty={tr('cd.noTasks')} />}

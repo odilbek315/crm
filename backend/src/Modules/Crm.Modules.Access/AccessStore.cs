@@ -9,7 +9,7 @@ public sealed record RoleView(Guid Id, string Name, string? Key, bool IsSystem, 
 public sealed record MemberView(Guid UserId, string Name, string Email, Guid RoleId, string RoleName, bool IsOwner, Guid? TeamId, string Status);
 public sealed record TeamView(Guid Id, Guid? ParentId, string Name, string Kind, string Path);
 public sealed record OrgSettings(bool MfaRequired, bool CrossOrgTasksEnabled, bool TeamScopeIncludesChildren, bool AiEnabled, bool NotificationEmails, string Currency, string VatMode, decimal VatRate, bool CbuRates);
-public sealed record AuditRow(long Id, Guid? Actor, string Action, string? EntityType, string? EntityId, string Data, DateTimeOffset At);
+public sealed record AuditRow(long Id, Guid? Actor, string Action, string? EntityType, string? EntityId, string Data, DateTimeOffset At, string? ActorName);
 
 public sealed class AccessStore(NpgsqlDataSource ds)
 {
@@ -402,12 +402,12 @@ public sealed class AccessStore(NpgsqlDataSource ds)
     {
         var (c, t) = await Open(org, user, ct);
         await using var _ = c; await using var __ = t;
-        await using var q = Cmd("select id, actor_user_id, action, entity_type, entity_id, data::text, at from audit_log where org_id=@o and (@b::bigint is null or id < @b) order by id desc limit @l", c, t);
+        await using var q = Cmd("select a.id, a.actor_user_id, a.action, a.entity_type, a.entity_id, a.data::text, a.at, u.name from audit_log a left join users u on u.id = a.actor_user_id where a.org_id=@o and (@b::bigint is null or a.id < @b) order by a.id desc limit @l", c, t);
         q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("b", (object?)before ?? DBNull.Value); q.Parameters.AddWithValue("l", limit);
         var l = new List<AuditRow>();
         await using var r = await q.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
-            l.Add(new(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetString(5), r.GetFieldValue<DateTimeOffset>(6)));
+            l.Add(new(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetString(5), r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetString(7)));
         return l;
     }
 

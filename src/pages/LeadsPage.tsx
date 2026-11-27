@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useCan } from '../frontend/hooks/useCan';
 import { Plus, Search, Loader2, Mail, Phone, ExternalLink } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -12,6 +13,7 @@ import { tv } from '../lib/i18n-util';
 const STAGES = ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const;
 
 export function LeadsPage() {
+  const can = useCan();
   const { t } = useI18n();
   const [view, setView] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,10 +33,10 @@ export function LeadsPage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{t('ld.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{t('ld.sub')}</p>
         </div>
-        <Button onClick={() => alert(t('ld.addInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+        {can('leads.write') && (<Button onClick={() => alert(t('ld.addInfo'))} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
           {t('ld.add')}
-        </Button>
+        </Button>)}
       </div>
 
       <div className="flex flex-col sm:flex-row gap-4 items-center shrink-0">
