@@ -143,3 +143,13 @@ Phase 8 (UAT/prod muhiti) uchun tekshirish: eski definer funksiyalar (`notify_as
 - Markaziy bank (cbu.uz) kursi: sozlama, standart o'chiq.
 - UAT ofis tarmog'iga ochildi. Ro'yxatdan o'tishni yopish sozlamasi hali yo'q (tasdiqlash xati faqat serverdagi sinov pochtasiga boradi).
 - Foydalanuvchi so'rovi bilan UAT Tailscale'ga ham ochildi (ikkinchi manzil). Tailscale ruxsat qoidalari o'zgartirilmagan, hech kim taklif qilinmagan.
+
+## 2026-11-28: UAT topilmalari va yetishmayotgan formalar
+
+Qilindi: UAT hisobotidagi xatolar; mahsulot, lid (mijozga aylantirish bilan), bitim, vazifa ijrochisi, tasdiqlash so'rovi, xodim formalari; Moliya/Audit CSV; chiqarilgan a'zo xabari. UAT serveri yangilandi (oldin zaxira: `deploy/backups/crm-pre-upgrade-*.dump`).
+
+Tanlovlar (kerak bo'lsa o'zgartiriladi):
+- Lid aylantirilganda mijoz (va nom kiritilsa bitim) yaratiladi; egasi liddagidek. Shu email bilan mijoz bo'lsa rad etiladi (mavjud mijozga bog'lanmaydi).
+- Xodim (HR) yozuvi tizim a'zosidan alohida.
+
+Hali yo'q: hujjat faylini yuklash va e-imzo (keyinga qoldirilgan), ro'yxatdan o'tishni yopish sozlamasi, haqiqiy SMTP, Gemini kaliti, ZAP/k6, qayta yuklashda Tailscale portini band qilish (sysctl).
