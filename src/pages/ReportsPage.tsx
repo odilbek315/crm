@@ -47,7 +47,7 @@ export function ReportsPage() {
   const exportCsv = useMutation({
     mutationFn: async (x: (typeof EXPORTS)[number]) => {
       const rows = await listAll<Record<string, unknown>>(`/${x.route}`);
-      downloadCsv(`${x.route}-${new Date().toISOString().slice(0, 10)}.csv`, [...x.columns], rows);
+      downloadCsv(`${x.route}-${new Date().toISOString().slice(0, 10)}.csv`, [...x.columns], rows, (c) => tr(`csv.${c}`));
       if (rows.length >= 1000) alert(tr('rp.truncated'));
     },
   });

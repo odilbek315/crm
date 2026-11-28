@@ -175,7 +175,7 @@ export function FinancePage() {
               try {
                 downloadCsv(`invoices-${new Date().toISOString().slice(0, 10)}.csv`,
                   ['customerName', 'amount', 'currency', 'vatMode', 'vatRate', 'vatAmount', 'status', 'dueDate', 'paidAt', 'createdAt'],
-                  await listAll('/invoices'));
+                  await listAll('/invoices'), (c) => tr(`csv.${c}`));
               } catch (e) { alert(apiErrorMessage(e)); }
             }}
             variant="outline" 

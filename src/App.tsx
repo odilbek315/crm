@@ -8,9 +8,15 @@ import { I18nProvider } from './lib/i18n';
 import { ThemeProvider } from './lib/theme';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { comingSoon } from './lib/comingSoon';
+import { NotFound } from './components/PageNotice';
 
 // Har saqlashdan keyin "kursi yo'q valyuta" ogohlantirishi yangilanadi
 const queryClient: QueryClient = new QueryClient({
+  // 4xx (ruxsat yo'q, topilmadi) qayta urinishdan o'zgarmaydi: xabar darrov ko'rinsin
+  defaultOptions: { queries: { retry: (count, error) => {
+    const status = (error as { response?: { status?: number } }).response?.status ?? 0;
+    return !(status >= 400 && status < 500) && count < 3;
+  } } },
   mutationCache: new MutationCache({ onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['currencies'] }); } }),
 });
 
@@ -74,6 +80,9 @@ export default function App() {
                 <Route path="accept-invite" element={<AcceptInvitePage />} />
               </Route>
 
+              <Route path="/login" element={<Navigate to="/auth/login" replace />} />
+              <Route path="/register" element={<Navigate to="/auth/register" replace />} />
+
               {/* Protected App Routes */}
               <Route element={<ProtectedRoute />}>
                 <Route path="/" element={<DashboardLayout />}>
@@ -97,6 +106,7 @@ export default function App() {
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="chat" element={<ChatPage />} />
                   <Route path="activity" element={<ActivityPage />} />
+                  <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>
             </Routes>

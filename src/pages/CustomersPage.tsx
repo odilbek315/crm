@@ -12,6 +12,8 @@ import {
   useDeleteCustomer 
 } from '../frontend/hooks/useCustomers';
 import { useI18n } from '../lib/i18n';
+import { Link } from 'react-router-dom';
+import { apiErrorMessage } from '../lib/api';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 import { CurrencySelect } from '../components/CurrencySelect';
@@ -42,7 +44,11 @@ export function CustomersPage() {
   const updateCustomerMutation = useUpdateCustomer();
   const deleteCustomerMutation = useDeleteCustomer();
 
+  const saveError = createCustomerMutation.error ?? updateCustomerMutation.error;
+
   const handleOpenModal = (customer?: any) => {
+    createCustomerMutation.reset();
+    updateCustomerMutation.reset();
     if (customer) {
       setEditingCustomer(customer);
       setFormData({
@@ -153,7 +159,7 @@ export function CustomersPage() {
                           {customer.name.substring(0, 2).toUpperCase()}
                         </div>
                         <div>
-                          <div className="font-medium text-white">{customer.name}</div>
+                          <Link to={`/customers/${customer.id}`} className="font-medium text-white hover:text-sky-400 hover:underline">{customer.name}</Link>
                           <div className="text-xs text-white/50 mt-0.5">{customer.email} {customer.company && `• ${customer.company}`}</div>
                         </div>
                       </div>
@@ -173,7 +179,7 @@ export function CustomersPage() {
                         </Button>)}
                         {can('customers.delete') && (<Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => {
                           if (confirm(t('cu.deleteConfirm', { name: customer.name }))) {
-                            deleteCustomerMutation.mutate(customer.id!);
+                            deleteCustomerMutation.mutate(customer.id!, { onError: (e) => alert(apiErrorMessage(e)) });
                           }
                         }}>
                           <Trash2 className="size-4 text-white/60 hover:text-red-400" />
@@ -263,6 +269,7 @@ export function CustomersPage() {
                   <CurrencySelect short value={formData.currency || currency} onChange={v => setFormData({...formData, currency: v})} className="h-10 rounded-md bg-white/5 border border-white/10 text-white text-sm px-2" />
                 </div>
               </div>
+              {saveError ? <p role="alert" className="text-sm text-red-400">{apiErrorMessage(saveError)}</p> : null}
               <div className="flex justify-end gap-2 mt-6">
                 <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">{t('c.cancel')}</Button>
                 <Button 

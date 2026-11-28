@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { NoMembership } from '../NoMembership';
+import { NoAccess } from '../PageNotice';
 import { useMyAccess } from '../../frontend/hooks/useOrgAdmin';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { useTenant } from '../../lib/core/tenant/TenantContext';
 import { FxWarning } from '../FxWarning';
@@ -102,10 +103,20 @@ const navGroups = [
   }
 ];
 
+// Sahifa → o'qish huquqi. Panel va Hisobotlar bu yerda yo'q: ular huquqqa qarab qisman ko'rinadi.
+const PAGE_PERMISSION: Record<string, string> = {
+  leads: 'leads.read', customers: 'customers.read', sales: 'deals.read', deals: 'deals.read', tasks: 'tasks.read',
+  hr: 'employees.read', warehouse: 'products.read', finance: 'invoices.read', documents: 'documents.read',
+  approvals: 'approvals.read', analytics: 'analytics.read', audit: 'audit.read', chat: 'chat.use',
+};
+
 export function DashboardLayout() {
   const { user, logout, activeOrgId } = useAuth();
   const access = useMyAccess(activeOrgId);
   const removed = (access.error as { response?: { status?: number } } | null)?.response?.status === 403;
+  const section = useLocation().pathname.split('/')[1] ?? '';
+  const required = PAGE_PERMISSION[section];
+  const denied = !!required && !!access.data && !(required in access.data.permissions);
   const { currentTenant, availableTenants, setCurrentTenant } = useTenant();
   const { language, setLanguage, t } = useI18n();
   const { setPrefs, resolved } = useTheme();
@@ -477,7 +488,7 @@ export function DashboardLayout() {
         {/* Main Content Area */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           <div className="flex-1 overflow-y-auto overflow-x-hidden p-6 md:p-8 relative custom-scrollbar">
-            {removed ? <NoMembership /> : <><FxWarning /><Outlet /></>}
+            {removed ? <NoMembership /> : denied ? <NoAccess /> : <><FxWarning /><Outlet /></>}
           </div>
         </main>
       </div>

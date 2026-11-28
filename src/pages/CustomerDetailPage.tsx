@@ -14,6 +14,7 @@ import { AiPanel } from '../components/AiPanel';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
+import { PageNotice } from '../components/PageNotice';
 
 export function CustomerDetailPage() {
   const can = useCan();
@@ -38,6 +39,7 @@ export function CustomerDetailPage() {
   });
 
   if (isLoading) return <div className="flex h-full items-center justify-center"><Loader2 className="size-8 animate-spin text-white/50" /></div>;
+  if ((error as { response?: { status?: number } } | null)?.response?.status === 404) return <PageNotice title={tr('cd.notFound')} text={tr('cd.notFoundText')} />;
   if (error || !customer) return <div className="p-12 text-center text-red-400">{tr('cd.loadErr')}</div>;
 
   return (
