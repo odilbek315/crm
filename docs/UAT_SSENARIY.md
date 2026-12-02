@@ -1,6 +1,6 @@
 # CRM — UAT ssenariysi
 
-**Manzil:** ofisda `https://192.168.0.118` · Tailscale orqali `https://fedora.tail8a8e0c.ts.net`
+**Manzil:** ofisda `https://192.168.1.226` · Tailscale orqali `https://fedora.tail8a8e0c.ts.net`
 **Sinov pochtasi:** `http://127.0.0.1:8026` (faqat server kompyuterida). Barcha xatlar shu yerga tushadi.
 **Natija belgisi:** ✅ o'tdi · ❌ xato · ⏭ o'tkazildi
 
@@ -165,7 +165,7 @@ Oldin OWN Ombor bo'limida narxi 100 000 UZS mahsulot qo'shsin (N1).
 | ID | Qadam | Kutilgan natija | Natija |
 |---|---|---|---|
 | M1 | Kompyuterni qayta yoqing | Sayt o'zi ochiladi (bo'lmasa `docker compose -f compose.uat.yml --profile mailpit up -d`) | |
-| M2 | `./smoke.sh https://192.168.0.118` | Hammasi OK | |
+| M2 | `./smoke.sh https://192.168.1.226` | Hammasi OK | |
 | M3 | `backups/` ni tekshiring | Bugungi zaxira bor | |
 | M4 | Sinov oxirida: yozuv qo'shing, `./restore.sh backups/<fayl> --yes` (**joriy ma'lumot o'rniga zaxira keladi**) | Zaxiradan keyingi yozuv yo'q, qolgani joyida | |
 
