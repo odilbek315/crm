@@ -50,8 +50,30 @@ public static class Totp
 }
 
 /// <summary>Sirlarni (TOTP kaliti) AES-GCM bilan shifrlaydi. Kalit muhitdan keladi.</summary>
-public sealed class DataProtector(AuthOptions o)
+public sealed class DataProtector(AuthOptions o) : Crm.SharedKernel.ISecretProtector
 {
+    // Maqsad bo'yicha alohida kalit (HKDF): TOTP sirlari va integratsiya kalitlari bir-birining kaliti bilan ochilmaydi.
+    private byte[] SubKey(string purpose) =>
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(o.DataKey), 32, info: Encoding.UTF8.GetBytes("crm:" + purpose));
+
+    public byte[] Protect(string purpose, Guid orgId, byte[] plain)
+    {
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var tag = new byte[16]; var ct = new byte[plain.Length];
+        using var g = new AesGcm(SubKey(purpose), 16);
+        g.Encrypt(nonce, plain, ct, tag, orgId.ToByteArray()); // boshqa korxona yozuviga ko'chirilgan shifr ochilmaydi
+        return [.. nonce, .. tag, .. ct];
+    }
+
+    public byte[] Unprotect(string purpose, Guid orgId, byte[] blob)
+    {
+        var nonce = blob[..12]; var tag = blob[12..28]; var ct = blob[28..];
+        var plain = new byte[ct.Length];
+        using var g = new AesGcm(SubKey(purpose), 16);
+        g.Decrypt(nonce, ct, tag, plain, orgId.ToByteArray());
+        return plain;
+    }
+
     private byte[] Key => SHA256.HashData(Encoding.UTF8.GetBytes(o.DataKey));
 
     public byte[] Protect(byte[] plain)

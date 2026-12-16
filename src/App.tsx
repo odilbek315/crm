@@ -42,6 +42,9 @@ const ActivityPage = lazy(() => import('./pages/ActivityPage').then(res => ({ de
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(res => ({ default: res.SettingsPage })));
 
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(res => ({ default: res.AnalyticsPage })));
+const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(res => ({ default: res.MarketplacePage })));
+const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then(res => ({ default: res.IntegrationsPage })));
+const DeveloperCenterPage = lazy(() => import('./pages/DeveloperCenterPage').then(res => ({ default: res.DeveloperCenterPage })));
 const ComingSoonPage = lazy(() => import('./pages/ComingSoonPage').then(res => ({ default: res.ComingSoonPage })));
 
 // Auth pages
@@ -106,6 +109,9 @@ export default function App() {
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="chat" element={<ChatPage />} />
                   <Route path="activity" element={<ActivityPage />} />
+                  <Route path="marketplace" element={<MarketplacePage />} />
+                  <Route path="integrations" element={<IntegrationsPage />} />
+                  <Route path="developer" element={<DeveloperCenterPage />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>

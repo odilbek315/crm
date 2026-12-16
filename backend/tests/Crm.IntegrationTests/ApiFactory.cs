@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using Crm.Infrastructure;
 using Crm.SharedKernel;
@@ -45,6 +46,22 @@ public sealed class FakeAi : Crm.Modules.Business.IAiProvider
     }
 }
 
+/// <summary>Webhook so'rovlarini tashqariga chiqarmay ushlab oladi.</summary>
+public sealed class FakeHooks : HttpMessageHandler
+{
+    public sealed record Req(string Url, string Body, Dictionary<string, string> Headers);
+    private readonly List<Req> _all = [];
+    public List<Req> All { get { lock (_all) return [.. _all]; } }
+    public HttpStatusCode Status = HttpStatusCode.OK;
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+    {
+        var body = r.Content is null ? "" : await r.Content.ReadAsStringAsync(ct);
+        lock (_all) _all.Add(new(r.RequestUri!.ToString(), body, r.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value))));
+        return new HttpResponseMessage(Status);
+    }
+    protected override void Dispose(bool disposing) { } // fabrika qayta ishlatadi
+}
+
 public class TestingFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder b)
@@ -52,6 +69,7 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseEnvironment("Testing");
         b.UseSetting("Notifications:PollSeconds", "0"); // testlar navbatni qo'lda ishlatadi
         b.UseSetting("Rates:PollSeconds", "0");
+        b.UseSetting("Webhooks:PollSeconds", "0");
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
         b.ConfigureServices(sv =>
         {
@@ -62,11 +80,13 @@ public class TestingFactory : WebApplicationFactory<Program>
             sv.AddSingleton<Crm.Modules.Business.IRateSource>(Rates);
             sv.RemoveAll<Crm.Modules.Business.IAiProvider>();
             sv.AddSingleton<Crm.Modules.Business.IAiProvider>(Ai);
+            sv.AddHttpClient("webhooks").ConfigurePrimaryHttpMessageHandler(() => Hooks);
         });
     }
     public CapturingMail Mail { get; } = new();
     public FakeAi Ai { get; } = new();
     public FakeRates Rates { get; } = new();
+    public FakeHooks Hooks { get; } = new();
 }
 
 /// <summary>Haqiqiy PostgreSQL (Testcontainers) bilan to'liq API. Migratsiyalar migrator roli bilan, ilova crm_app roli bilan ulanadi.</summary>

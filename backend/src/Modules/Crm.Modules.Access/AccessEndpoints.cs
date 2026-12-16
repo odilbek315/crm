@@ -20,12 +20,15 @@ public static class PermissionExtensions
 
     /// <summary>Endpoint uchun ruxsatni majburlaydi. A'zolik olib tashlangan yoki rol o'zgargan bo'lsa token amalda bo'lsa ham 403.</summary>
     public static RouteHandlerBuilder RequirePermission(this RouteHandlerBuilder b, string code) =>
-        b.RequireAuthorization().AddEndpointFilter(async (ctx, next) =>
+        b.RequireAuthorization().WithMetadata(new ApiKeyAllowedAttribute()).AddEndpointFilter(async (ctx, next) =>
         {
             var http = ctx.HttpContext;
             if (!Guid.TryParse(http.User.FindFirstValue("sub"), out var uid) || !Guid.TryParse(http.User.FindFirstValue("org"), out var org))
                 return Results.Json(new { title = "Korxona tanlanmagan", status = 403 }, statusCode: 403);
             var access = await http.RequestServices.GetRequiredService<IAccessService>().Get(org, uid, http.RequestAborted);
+            // API kalit: yaratuvchining joriy huquqi ∩ kalitga berilgan doiralar
+            if (access is not null && http.User.HasClaim(c => c.Type == AuthSchemes.KeyClaim))
+                access = access.Restrict(http.User.FindAll(AuthSchemes.ScopeClaim).Select(c => c.Value).ToHashSet());
             if (access is null || !access.Can(code))
                 return Results.Json(new { title = "Ruxsat yo'q", status = 403, code = "forbidden" }, statusCode: 403);
             // Markaziy MFA siyosati: korxona talab qilsa-yu, foydalanuvchida MFA bo'lmasa, qaysi yo'l bilan token olgan bo'lmasin, kirish yo'q

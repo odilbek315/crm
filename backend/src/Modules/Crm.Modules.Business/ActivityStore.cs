@@ -18,9 +18,14 @@ public sealed class ActivityStore(NpgsqlDataSource ds)
 {
     private static readonly Dictionary<string, (string Table, string Prefix, bool Activities)> Entities = new()
     {
-        ["customers"] = ("customers", "customers", true), ["leads"] = ("leads", "leads", true), ["deals"] = ("deals", "deals", true),
-        ["tasks"] = ("tasks", "tasks", false), ["products"] = ("products", "products", false), ["invoices"] = ("invoices", "invoices", false),
-        ["employees"] = ("employees", "employees", false), ["documents"] = ("documents", "documents", false),
+        ["customers"] = ("customers", "customers", true),
+        ["leads"] = ("leads", "leads", true),
+        ["deals"] = ("deals", "deals", true),
+        ["tasks"] = ("tasks", "tasks", false),
+        ["products"] = ("products", "products", false),
+        ["invoices"] = ("invoices", "invoices", false),
+        ["employees"] = ("employees", "employees", false),
+        ["documents"] = ("documents", "documents", false),
     };
     private static readonly string[] Kinds = ["note", "call", "meeting", "email"];
 

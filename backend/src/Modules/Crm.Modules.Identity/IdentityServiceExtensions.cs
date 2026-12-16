@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Crm.SharedKernel;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -30,6 +31,7 @@ public static class IdentityServiceExtensions
         s.AddSingleton(cfg.GetSection("Email").Get<SmtpOptions>() ?? new SmtpOptions());
         s.AddSingleton<IEmailSender, SmtpEmailSender>();
         s.AddSingleton<DataProtector>();
+        s.AddSingleton<ISecretProtector>(sp => sp.GetRequiredService<DataProtector>());
         s.AddSingleton<PasswordHasher>();
         s.AddSingleton<TokenService>();
         s.AddSingleton<IdentityStore>();
@@ -45,7 +47,11 @@ public static class IdentityServiceExtensions
         });
 
         var tokens = new TokenService(o);
-        s.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(j =>
+        // "Authorization: Bearer crm_..." — API kaliti sxemasiga (Business moduli ro'yxatdan o'tkazadi), qolgani cookie'dagi JWT.
+        s.AddAuthentication("smart").AddPolicyScheme("smart", "JWT yoki API kalit", p => p.ForwardDefaultSelector = ctx =>
+            ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer " + AuthSchemes.ApiKeyPrefix, StringComparison.Ordinal)
+                ? AuthSchemes.ApiKey : JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(j =>
         {
             j.MapInboundClaims = false;
             j.TokenValidationParameters = new TokenValidationParameters
@@ -83,6 +89,19 @@ public static class IdentityServiceExtensions
         app.UseRateLimiter();
         app.UseMiddleware<CsrfMiddleware>();
         app.UseAuthentication();
+        // API kalit faqat [ApiKeyAllowed] belgilangan (ruxsat bilan himoyalangan biznes) endpointlarga kiradi:
+        // profil, parol, sessiya, MFA, taklif kabi shaxsiy amallarga emas.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.User.HasClaim(c => c.Type == AuthSchemes.KeyClaim) &&
+                ctx.GetEndpoint()?.Metadata.GetMetadata<ApiKeyAllowedAttribute>() is null)
+            {
+                ctx.Response.StatusCode = 403;
+                await ctx.Response.WriteAsJsonAsync(new { title = "Bu amal API kalit bilan bajarilmaydi", status = 403, code = "api_key_not_allowed" });
+                return;
+            }
+            await next();
+        });
         app.UseAuthorization();
     }
 }

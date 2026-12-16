@@ -47,7 +47,9 @@ import {
   Lightbulb,
   Bot,
   Heart,
-  Globe
+  Globe,
+  Plug,
+  Code2
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { comingSoon } from '../../lib/comingSoon';
@@ -92,6 +94,9 @@ const navGroups = [
   {
     titleKey: 'nav.group.ecosystem',
     items: [
+      { icon: Store, labelKey: 'nav.marketplace', href: '/marketplace' },
+      { icon: Plug, labelKey: 'nav.integrations', href: '/integrations' },
+      { icon: Code2, labelKey: 'nav.developer', href: '/developer' },
       { icon: Settings, labelKey: 'nav.settings', href: '/settings' },
     ]
   },
@@ -108,6 +113,7 @@ const PAGE_PERMISSION: Record<string, string> = {
   leads: 'leads.read', customers: 'customers.read', sales: 'deals.read', deals: 'deals.read', tasks: 'tasks.read',
   hr: 'employees.read', warehouse: 'products.read', finance: 'invoices.read', documents: 'documents.read',
   approvals: 'approvals.read', analytics: 'analytics.read', audit: 'audit.read', chat: 'chat.use',
+  integrations: 'integrations.manage', developer: 'integrations.manage',
 };
 
 export function DashboardLayout() {

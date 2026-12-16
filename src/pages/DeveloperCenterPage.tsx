@@ -1,115 +1,219 @@
-import React, { useState } from 'react';
-import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
-import { Code, Terminal, Key, Webhook, Cpu, CheckCircle } from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Badge } from '../components/ui/badge';
+import { useState } from 'react';
+import { Code2, Copy, Key, Webhook } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
+import { formatDateTime } from '../lib/locale';
+import { Notice, Section, btnDanger, btnGhost, btnPrimary, inputClass, selectClass } from './settings/ui';
+import { useApiKeyActions, useApiKeys, useApiScopes, useDeliveries, useWebhookActions, useWebhookEvents, useWebhooks, type WebhookView } from '../frontend/hooks/useIntegrations';
 
+/** Tashqi dasturlar uchun: API kalitlari, webhooklar va qisqa qo'llanma. */
 export function DeveloperCenterPage() {
-  const [keys] = useState([
-    { id: 'key-1', name: 'Production API', prefix: 'pk_live_...', lastUsed: '2 mins ago', scopes: ['read:crm', 'write:deals'] },
-    { id: 'key-2', name: 'Testing Sandbox', prefix: 'pk_test_...', lastUsed: '3 days ago', scopes: ['read:all'] },
-  ]);
-
+  const { t } = useI18n();
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-white/10">
-        <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text flex items-center gap-3">
-            <Code className="size-8 text-emerald-400" /> Developer Center
-          </h1>
-          <p className="text-white/60 mt-1 text-sm">API Management, Webhooks, and SDK Sandboxes.</p>
-        </div>
+      <div className="border-b border-white/10 pb-4">
+        <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text flex items-center gap-3"><Code2 className="size-8 text-emerald-400" />{t('nav.developer')}</h1>
+        <p className="text-white/60 mt-1 text-sm">{t('dv.sub')}</p>
       </div>
+      <ApiKeys />
+      <Webhooks />
+      <Docs />
+    </div>
+  );
+}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-         {/* API Keys */}
-         <Card className="lg:col-span-2 glass-card border-white/10 flex flex-col">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-               <CardTitle className="text-lg text-white flex items-center gap-2">
-                 <Key className="size-5 text-white/70" /> API Keys
-               </CardTitle>
-               <Button size="sm" className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30">
-                 Generate Key
-               </Button>
-            </CardHeader>
-            <CardContent>
-               <div className="space-y-4">
-                  {keys.map(k => (
-                    <div key={k.id} className="flex flex-col sm:flex-row justify-between p-4 bg-black/40 border border-white/5 rounded-xl gap-4">
-                       <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="font-semibold text-white">{k.name}</span>
-                            <Badge className="bg-white/10 text-white/50 border-white/10 text-[10px] uppercase">{k.scopes.join(', ')}</Badge>
-                          </div>
-                          <p className="text-xs font-mono text-emerald-400 tracking-wider bg-emerald-500/10 px-2 py-1 rounded inline-block">
-                            {k.prefix}
-                          </p>
-                       </div>
-                       <div className="flex flex-col justify-between sm:items-end">
-                          <span className="text-xs text-white/40">Last used: {k.lastUsed}</span>
-                          <Button variant="ghost" size="sm" className="text-red-400 hover:text-red-300 h-6 px-2 mt-2 sm:mt-0">Revoke</Button>
-                       </div>
-                    </div>
-                  ))}
-               </div>
-            </CardContent>
-         </Card>
-
-         {/* Webhooks Config */}
-         <Card className="lg:col-span-1 glass-card border-white/10">
-            <CardHeader>
-               <CardTitle className="text-lg text-white flex items-center gap-2">
-                 <Webhook className="size-5 text-white/70" /> Active Webhooks
-               </CardTitle>
-            </CardHeader>
-            <CardContent>
-               <div className="space-y-4">
-                 <div className="p-3 bg-black/40 border border-white/5 rounded-lg">
-                    <div className="flex items-center justify-between mb-2">
-                       <span className="font-medium text-white text-sm">FinTech Sync</span>
-                       <CheckCircle className="size-4 text-emerald-400" />
-                    </div>
-                    <p className="text-[10px] font-mono text-white/40 break-all mb-2">https://api.fintech.com/webhook/erp</p>
-                    <div className="flex gap-1 flex-wrap">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/10 bg-white/5 text-white/60">InvoiceCreated</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/10 bg-white/5 text-white/60">PaymentFailed</span>
-                    </div>
-                 </div>
-                 
-                 <Button variant="outline" className="w-full border-dashed border-white/20 text-white/60 hover:text-white bg-transparent">
-                   + Add Webhook Endpoint
-                 </Button>
-               </div>
-            </CardContent>
-         </Card>
-
-         <Card className="lg:col-span-3 glass-card border-white/10 bg-black/60">
-            <CardContent className="p-0 flex flex-col md:flex-row">
-               <div className="p-6 md:w-1/3 border-b md:border-b-0 md:border-r border-white/10 flex flex-col justify-center">
-                 <Cpu className="size-10 text-sky-400 mb-4" />
-                 <h3 className="text-lg font-semibold text-white mb-2">SDK & Documentation</h3>
-                 <p className="text-sm text-white/50 mb-6">Access official SDKs for Node.js, Python, and Go. Read the OpenAPI 3.0 specs.</p>
-                 <Button className="bg-white/10 text-white hover:bg-white/20 border border-white/10 self-start">
-                   View API Reference
-                 </Button>
-               </div>
-               <div className="p-6 md:w-2/3 bg-[#0d1117]">
-                 <div className="flex items-center gap-2 mb-4 text-white/40 text-xs font-mono border-b border-white/5 pb-2">
-                   <Terminal className="size-4" /> <span>curl_example.sh</span>
-                 </div>
-                 <pre className="text-xs font-mono text-emerald-300 overflow-x-auto">
-                   <code>
-<span className="text-pink-400">curl</span> -X POST https://api.b2b-crm.uz/v1/crm/leads \<br/>
-  -H <span className="text-amber-300">"Authorization: Bearer pk_live_..."</span> \<br/>
-  -H <span className="text-amber-300">"Content-Type: application/json"</span> \<br/>
-  -d <span className="text-sky-300">'{'{'} "companyName": "Acme", "email": "contact@acme.com" {'}'}'</span>
-                   </code>
-                 </pre>
-               </div>
-            </CardContent>
-         </Card>
+/** Bir marta ko'rsatiladigan sir (kalit yoki imzo kaliti). */
+function OneTimeSecret({ label, value, onClose }: { label: string; value: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div role="status" className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 space-y-2">
+      <p className="text-sm text-amber-200">{label}</p>
+      <div className="flex gap-2 items-center">
+        <code data-testid="one-time-secret" className="flex-1 break-all text-xs bg-black/50 rounded px-2 py-1.5 text-white">{value}</code>
+        <button type="button" className={btnGhost} onClick={() => { void navigator.clipboard?.writeText(value); setCopied(true); }} aria-label={t('dv.copy')}><Copy className="size-4" /></button>
+      </div>
+      <div className="flex justify-between items-center">
+        <span className="text-xs text-white/50">{copied ? t('dv.copied') : ''}</span>
+        <button type="button" className={btnGhost} onClick={onClose}>{t('dv.savedIt')}</button>
       </div>
     </div>
   );
 }
+
+function ApiKeys() {
+  const { t } = useI18n();
+  const keys = useApiKeys();
+  const scopes = useApiScopes();
+  const { create, revoke } = useApiKeyActions();
+  const [name, setName] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [days, setDays] = useState('');
+  const [shown, setShown] = useState<string | null>(null);
+
+  const toggle = (s: string) => setPicked((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]));
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    create.mutate({ name, scopes: picked, expiresInDays: days ? Number(days) : undefined }, {
+      onSuccess: (r) => { setShown(r.key); setName(''); setPicked([]); setDays(''); },
+    });
+  };
+
+  return (
+    <Section title={t('dv.keys')} hint={t('dv.keysHint')}>
+      <Notice error={create.error ?? revoke.error} />
+      {shown && <OneTimeSecret label={t('dv.keyOnce')} value={shown} onClose={() => setShown(null)} />}
+      <form onSubmit={submit} className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <input className={inputClass} aria-label={t('dv.keyName')} placeholder={t('dv.keyName')} required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+          <select className={selectClass} aria-label={t('dv.expires')} value={days} onChange={(e) => setDays(e.target.value)}>
+            <option value="">{t('dv.noExpiry')}</option>
+            <option value="30">{t('dv.days', { n: 30 })}</option>
+            <option value="90">{t('dv.days', { n: 90 })}</option>
+            <option value="365">{t('dv.days', { n: 365 })}</option>
+          </select>
+        </div>
+        <fieldset>
+          <legend className="text-xs text-white/60 mb-1">{t('dv.scopes')}</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {(scopes.data ?? []).map((s) => (
+              <label key={s} className="flex items-center gap-1.5 text-sm text-white/80">
+                <input type="checkbox" checked={picked.includes(s)} onChange={() => toggle(s)} /> <code className="text-xs">{s}</code>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <button type="submit" className={btnPrimary} disabled={!name.trim() || picked.length === 0 || create.isPending}><Key className="size-4 inline mr-1" />{t('dv.createKey')}</button>
+      </form>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-white/50 text-xs uppercase"><tr><th className="py-2">{t('dv.keyName')}</th><th>{t('dv.scopes')}</th><th>{t('dv.lastUsed')}</th><th>{t('dv.expires')}</th><th /></tr></thead>
+          <tbody className="divide-y divide-white/5">
+            {(keys.data ?? []).map((k) => (
+              <tr key={k.id} className={k.revokedAt ? 'opacity-50' : ''}>
+                <td className="py-2"><p className="text-white">{k.name}</p><p className="text-xs text-white/40 font-mono">{k.prefix}</p></td>
+                <td className="text-xs text-white/70 max-w-xs">{k.scopes.join(', ')}</td>
+                <td className="text-xs text-white/60">{formatDateTime(k.lastUsedAt)}</td>
+                <td className="text-xs text-white/60">{k.revokedAt ? t('dv.revoked') : formatDateTime(k.expiresAt)}</td>
+                <td className="text-right">{!k.revokedAt && (
+                  <button className={btnDanger} disabled={revoke.isPending} onClick={() => { if (confirm(t('dv.revokeConfirm', { name: k.name }))) revoke.mutate(k.id); }}>{t('dv.revoke')}</button>
+                )}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {(keys.data ?? []).length === 0 && <p className="text-sm text-white/50 py-2">{t('dv.noKeys')}</p>}
+      </div>
+    </Section>
+  );
+}
+
+function Webhooks() {
+  const { t } = useI18n();
+  const hooks = useWebhooks();
+  const events = useWebhookEvents();
+  const { create, patch, remove, ping } = useWebhookActions();
+  const [url, setUrl] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    create.mutate({ url, events: picked }, { onSuccess: (r) => { setSecret(r.secret); setUrl(''); setPicked([]); } });
+  };
+
+  return (
+    <Section title={t('dv.hooks')} hint={t('dv.hooksHint')}>
+      <Notice error={create.error ?? patch.error ?? remove.error ?? ping.error} />
+      {secret && <OneTimeSecret label={t('dv.secretOnce')} value={secret} onClose={() => setSecret(null)} />}
+      <form onSubmit={submit} className="space-y-3">
+        <input className={`${inputClass} w-full`} type="url" required aria-label={t('dv.url')} placeholder="https://example.uz/crm-webhook" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <fieldset>
+          <legend className="text-xs text-white/60 mb-1">{t('dv.events')}</legend>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-1">
+            {(events.data ?? []).map((ev) => (
+              <label key={ev} className="flex items-center gap-1.5 text-sm text-white/80">
+                <input type="checkbox" checked={picked.includes(ev)} onChange={() => setPicked((p) => (p.includes(ev) ? p.filter((x) => x !== ev) : [...p, ev]))} /> <code className="text-xs">{ev}</code>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <button type="submit" className={btnPrimary} disabled={!url || picked.length === 0 || create.isPending}><Webhook className="size-4 inline mr-1" />{t('dv.addHook')}</button>
+      </form>
+
+      <ul className="divide-y divide-white/5">
+        {(hooks.data ?? []).map((h) => (
+          <li key={h.id} className="py-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-2 justify-between">
+              <div className="min-w-0">
+                <p className="text-sm text-white break-all">{h.url}</p>
+                <p className="text-xs text-white/50">{h.events.join(', ')}</p>
+                <p className="text-xs text-white/40">{t('dv.lastDelivery')}: {h.lastStatus ?? '—'} · {formatDateTime(h.lastDeliveryAt)}{h.failureCount > 0 && <span className="text-red-300"> · {t('dv.failures', { n: h.failureCount })}</span>}</p>
+              </div>
+              <div className="flex gap-2">
+                <label className="flex items-center gap-1 text-xs text-white/70"><input type="checkbox" checked={h.enabled} onChange={(e) => patch.mutate({ id: h.id, enabled: e.target.checked })} />{t('in.enabled')}</label>
+                <button className={btnGhost} onClick={() => ping.mutate(h.id)}>{t('dv.ping')}</button>
+                <button className={btnGhost} onClick={() => setOpen(open === h.id ? null : h.id)}>{t('dv.deliveries')}</button>
+                <button className={btnDanger} onClick={() => { if (confirm(t('dv.deleteHookConfirm'))) remove.mutate(h.id); }}>{t('c.delete')}</button>
+              </div>
+            </div>
+            {open === h.id && <Deliveries hook={h} />}
+          </li>
+        ))}
+      </ul>
+      {(hooks.data ?? []).length === 0 && <p className="text-sm text-white/50">{t('dv.noHooks')}</p>}
+    </Section>
+  );
+}
+
+function Deliveries({ hook }: { hook: WebhookView }) {
+  const { t } = useI18n();
+  const d = useDeliveries(hook.id);
+  if ((d.data ?? []).length === 0) return <p className="text-xs text-white/50">{t('dv.noDeliveries')}</p>;
+  return (
+    <table className="w-full text-xs">
+      <thead className="text-left text-white/40"><tr><th>{t('dv.event')}</th><th>{t('in.status')}</th><th>HTTP</th><th>{t('dv.attempts')}</th><th>{t('dv.time')}</th></tr></thead>
+      <tbody>
+        {d.data!.map((x) => (
+          <tr key={x.id} className="text-white/70">
+            <td className="py-1 font-mono">{x.event}</td>
+            <td className={x.status === 'failed' ? 'text-red-300' : x.status === 'delivered' ? 'text-emerald-300' : 'text-amber-300'}>{t(`dv.st.${x.status}`)}{x.lastError ? ` — ${x.lastError}` : ''}</td>
+            <td>{x.lastStatus ?? '—'}</td>
+            <td>{x.attempts}</td>
+            <td>{formatDateTime(x.deliveredAt ?? x.createdAt)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Docs() {
+  const { t } = useI18n();
+  const base = `${window.location.origin}/api/v1`;
+  return (
+    <Section title={t('dv.docs')}>
+      <div className="space-y-3 text-sm text-white/70">
+        <p>{t('dv.docAuth')}</p>
+        <pre className="bg-black/60 rounded p-3 text-xs text-white/80 overflow-x-auto">{`curl -H "Authorization: Bearer crm_xxxxxxxxxxxx_..." \\
+     ${base}/customers?limit=50
+
+curl -X POST -H "Authorization: Bearer crm_..." -H "Content-Type: application/json" \\
+     -d '{"name":"Ali Valiyev","email":"ali@example.uz","source":"sayt"}' \\
+     ${base}/leads`}</pre>
+        <p>{t('dv.docScope')}</p>
+        <p>{t('dv.docSig')}</p>
+        <pre className="bg-black/60 rounded p-3 text-xs text-white/80 overflow-x-auto">{`// X-CRM-Signature: t=1734400000,v1=<hex>
+const [t, v1] = header.split(',').map(p => p.split('=')[1]);
+const expected = crypto.createHmac('sha256', secret).update(\`\${t}.\${rawBody}\`).digest('hex');
+const valid = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1))
+           && Math.abs(Date.now() / 1000 - Number(t)) < 300;`}</pre>
+        <p>{t('dv.docRetry')}</p>
+        <p>{t('dv.docOpenApi')} <code className="text-xs">/openapi/v1.json</code></p>
+      </div>
+    </Section>
+  );
+}
+
+export default DeveloperCenterPage;

@@ -17,3 +17,6 @@ export function setAppLocale(lang: string) {
   const origNum = Number.prototype.toLocaleString;
   Number.prototype.toLocaleString = function (this: number, l?: Intl.LocalesArgument, o?: Intl.NumberFormatOptions) { return origNum.call(this, l ?? appLocale(), o); };
 }
+
+/** Sana-vaqtni ilova tilida qisqa ko'rinishda. */
+export const formatDateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—');

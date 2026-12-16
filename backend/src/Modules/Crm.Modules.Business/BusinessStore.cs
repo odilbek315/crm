@@ -107,6 +107,8 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
                 total.Parameters.AddWithValue("mode", NpgsqlTypes.NpgsqlDbType.Text, (object?)req.VatMode ?? DBNull.Value);
                 await total.ExecuteNonQueryAsync(ct);
             }
+            await using (var hook = new NpgsqlCommand("select webhook_emit('invoice.created', (select to_jsonb(i) - 'org_id' - 'row_version' - 'deleted_at' from invoices i where i.id = @i))", c, tx))
+            { hook.Parameters.AddWithValue("i", id); await hook.ExecuteNonQueryAsync(ct); }
             await AuditLog.Append(c, tx, "invoice.created", "invoice", id.ToString(), new { items = req.Items.Count, customerId = req.CustomerId }, Ip(h), ct);
             await tx.CommitAsync(ct);
             return Json(JsonSerializer.Serialize(new { id }), 201);

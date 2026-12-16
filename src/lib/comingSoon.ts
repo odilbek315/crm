@@ -4,8 +4,6 @@ export const comingSoon = [
   { path: 'war-room', labelKey: 'nav.warRoom' },
   { path: 'system-health', labelKey: 'nav.systemHealth' },
   { path: 'knowledge', labelKey: 'nav.knowledge' },
-  { path: 'marketplace', labelKey: 'nav.marketplace' },
-  { path: 'developer', labelKey: 'nav.developer' },
   { path: 'builder', labelKey: 'nav.builder' },
   { path: 'observability', labelKey: 'nav.observability' },
   { path: 'security', labelKey: 'nav.security' },

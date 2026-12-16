@@ -23,6 +23,10 @@ test('Owner sotuvchini taklif qiladi; sotuvchi taqiqlangan bo\'limda "ruxsat yo\
 
   await sp.goto('/audit');
   await expect(sp.getByText("Bu bo'limga ruxsatingiz yo'q")).toBeVisible();
+  await sp.goto('/integrations');
+  await expect(sp.getByText("Bu bo'limga ruxsatingiz yo'q")).toBeVisible();
+  await sp.goto('/marketplace');
+  await expect(sp.getByTestId('catalog-ai_gemini').getByText('Admin ulaydi')).toBeVisible();
   await sp.goto('/customers');
   await expect(sp.getByRole('button', { name: 'Yangi mijoz' })).toBeVisible(); // o'z mijozini yarata oladi
   await sp.goto('/bunday-sahifa-yoq');

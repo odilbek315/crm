@@ -64,3 +64,35 @@ public interface ISessionValidator
 {
     Task<bool> IsActive(Guid sessionId, CancellationToken ct = default);
 }
+
+/// <summary>Autentifikatsiya sxemalari nomlari (modullar bir-biriga bog'lanmasdan foydalanadi).</summary>
+public static class AuthSchemes
+{
+    /// <summary>Tashqi dastur API kaliti: "Authorization: Bearer crm_...".</summary>
+    public const string ApiKey = "ApiKey";
+    public const string ApiKeyPrefix = "crm_";
+    /// <summary>API kalit bilan kirgan so'rovdagi kalit identifikatori va doiralari (claim nomlari).</summary>
+    public const string KeyClaim = "akey";
+    public const string ScopeClaim = "scp";
+}
+
+/// <summary>
+/// Endpoint API kalit bilan chaqirilishi mumkinligini bildiradi. Belgilanmagan endpointlarga (profil, parol, sessiyalar va h.k.)
+/// API kalit bilan kirish taqiqlanadi.
+/// </summary>
+public sealed class ApiKeyAllowedAttribute : Attribute;
+
+/// <summary>Sirlarni (tashqi xizmat kalitlari) bazada shifrlab saqlash. Maqsad (purpose) bo'yicha alohida kalit; korxona id'si qo'shimcha ma'lumot (AAD) sifatida bog'lanadi.</summary>
+public interface ISecretProtector
+{
+    byte[] Protect(string purpose, Guid orgId, byte[] plain);
+    byte[] Unprotect(string purpose, Guid orgId, byte[] blob);
+}
+
+public static class EffectiveAccessExtensions
+{
+    /// <summary>Faqat ko'rsatilgan ruxsat kodlari qoladi (ko'lam o'zgarmaydi). API kaliti uchun: yaratuvchi huquqi ∩ kalit doiralari.</summary>
+    public static EffectiveAccess Restrict(this EffectiveAccess a, IReadOnlyCollection<string> codes) =>
+        new(a.OrgId, a.UserId, a.RoleId, a.RoleKey, a.IsOwner, a.TeamId,
+            a.Permissions.Where(p => codes.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value), a.TeamIds, a.MfaBlocked);
+}

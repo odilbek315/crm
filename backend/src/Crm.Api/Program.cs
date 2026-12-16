@@ -38,6 +38,7 @@ builder.Services.AddOpenApi("v1");
 builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
 builder.Services.AddAccessModule();
 builder.Services.AddBusinessModule();
+builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddChatModule(builder.Configuration, builder.Environment);
 
 builder.WebHost.ConfigureKestrel(o =>
@@ -129,6 +130,7 @@ api.MapGet("/ping", () => Results.Ok(new { pong = true }));
 api.MapIdentity();
 api.MapAccess();
 api.MapBusiness();
+api.MapIntegrations();
 api.MapChat();
 
 app.Run();
