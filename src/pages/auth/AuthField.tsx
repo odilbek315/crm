@@ -11,11 +11,13 @@ export const authButtonClass =
 export function AuthField({
   label, icon, ...props
 }: { label: string; icon: React.ReactNode } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const autoId = React.useId();
+  const id = props.id ?? autoId;
   return (
     <div className="space-y-2">
-      <label className="text-xs font-semibold text-white/70 uppercase tracking-wider">{label}</label>
+      <label htmlFor={id} className="text-xs font-semibold text-white/70 uppercase tracking-wider">{label}</label>
       <div className="relative">
-        <Input {...props} className={authInputClass} />
+        <Input {...props} id={id} className={authInputClass} />
         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 [&>svg]:size-4">{icon}</span>
       </div>
     </div>

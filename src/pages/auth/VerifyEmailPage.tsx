@@ -17,6 +17,7 @@ export default function VerifyEmailPage() {
     api.post('/auth/verify-email', { token: params.get('token') ?? '' })
       .then(() => setState('ok'))
       .catch((e) => { setError(apiErrorMessage(e, t('au.ve.err'))); setState('error'); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- token bir martalik: faqat sahifa ochilganda
   }, [params]);
 
   return (

@@ -26,8 +26,21 @@ Yuborilgan xatlar (tasdiqlash, parol tiklash, taklif) Mailpit'da: http://localho
 
 ```bash
 backend/scripts/ci.sh      # build (ogohlantirishlar xato), format, barcha testlar (haqiqiy PostgreSQL bilan), zaif paketlar
-npx tsc --noEmit           # frontend turlari
+npm run lint               # frontend: turlar (tsc) + ESLint (hook qoidalari)
+npm test                   # frontend birlik testlari (Vitest)
 ```
+
+### E2E (Playwright)
+
+Dev muhit ishlab turgan bo'lishi kerak. Auth so'rovlari IP bo'yicha cheklangani uchun backendni yuqoriroq chegara bilan ishga tushiring:
+
+```bash
+Auth__RateLimitPerMinute=300 backend/scripts/dev.sh   # 1-terminal
+npm run dev                                            # 2-terminal
+npm run test:e2e                                       # tizimdagi Google Chrome bilan, xatlar Mailpit'dan o'qiladi
+```
+
+Har ishga tushirishda yangi korxona va foydalanuvchilar yaratiladi (dev bazasi tozalanmaydi).
 
 ## Xavfsizlik asoslari
 Tokenlar HttpOnly cookie'larda (JavaScript ko'rmaydi), CSRF (double-submit + Origin allowlist), aylanuvchi refresh token va qayta ishlatishni aniqlash,

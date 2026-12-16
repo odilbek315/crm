@@ -232,27 +232,28 @@ export function CustomersPage() {
 
       {/* New/Edit Customer Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="cu-modal-title">
           <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10">
-              <h2 className="text-xl font-bold text-white">{editingCustomer ? t('cu.edit') : t('cu.new')}</h2>
+              <h2 id="cu-modal-title" className="text-xl font-bold text-white">{editingCustomer ? t('cu.edit') : t('cu.new')}</h2>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">{t('cu.name')}</label>
-                <Input required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+                <label htmlFor="cu-name" className="block text-xs text-white/70 mb-1 font-medium">{t('cu.name')}</label>
+                <Input id="cu-name" required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">{t('c.email')}</label>
-                <Input required type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+                <label htmlFor="cu-email" className="block text-xs text-white/70 mb-1 font-medium">{t('c.email')}</label>
+                <Input id="cu-email" required type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">{t('c.company')}</label>
-                <Input value={formData.company} onChange={e => setFormData({...formData, company: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+                <label htmlFor="cu-company" className="block text-xs text-white/70 mb-1 font-medium">{t('c.company')}</label>
+                <Input id="cu-company" value={formData.company} onChange={e => setFormData({...formData, company: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">{t('c.status')}</label>
+                <label htmlFor="cu-status" className="block text-xs text-white/70 mb-1 font-medium">{t('c.status')}</label>
                 <select 
+                  id="cu-status"
                   className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
                   value={formData.status}
                   onChange={e => setFormData({...formData, status: e.target.value})}
@@ -263,9 +264,9 @@ export function CustomersPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">{t('cu.value')}</label>
+                <label htmlFor="cu-value" className="block text-xs text-white/70 mb-1 font-medium">{t('cu.value')}</label>
                 <div className="flex gap-2">
-                  <Input type="number" min={0} step="any" value={formData.value} onChange={e => setFormData({...formData, value: Number(e.target.value)})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+                  <Input id="cu-value" type="number" min={0} step="any" value={formData.value} onChange={e => setFormData({...formData, value: Number(e.target.value)})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
                   <CurrencySelect short value={formData.currency || currency} onChange={v => setFormData({...formData, currency: v})} className="h-10 rounded-md bg-white/5 border border-white/10 text-white text-sm px-2" />
                 </div>
               </div>

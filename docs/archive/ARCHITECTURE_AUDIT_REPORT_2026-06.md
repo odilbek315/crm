@@ -1,3 +1,5 @@
+> **ESKIRGAN (arxiv).** Bu hisobot 2026-06 dagi eski prototip (faqat interfeys, soxta ma'lumot) haqida. Hozirgi tizim: haqiqiy .NET backend, PostgreSQL RLS, testlar — `docs/ARCHITECTURE.md` ga qarang.
+
 # ENTERPRISE ARCHITECTURE REALITY AUDIT - Market ERP
 **Date:** 2026-06-03
 **Status:** Brutally Honest

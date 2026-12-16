@@ -28,8 +28,8 @@ export function MembersTab({ access }: { access: MyAccess }) {
         <Section title={tr('mem.invite')} hint={tr('mem.inviteHint')}>
           <Notice error={invite.error} ok={ok} />
           <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setOk(null); invite.mutate(undefined as never, { onSuccess: () => { setOk(tr('mem.invited')); setEmail(''); } }); }}>
-            <input className={inputClass} type="email" required placeholder="email@kompaniya.uz" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <select className={selectClass} value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
+            <input className={inputClass} type="email" required aria-label={tr('c.email')} placeholder="email@kompaniya.uz" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <select className={selectClass} aria-label={tr('mem.role')} value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
               <option value="">{tr('mem.pickRole')}</option>
               {assignable.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>

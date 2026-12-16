@@ -14,3 +14,6 @@ coverage/
 # deploy sirlari va zaxiralar
 deploy/.env
 deploy/backups/
+e2e/.auth/
+test-results/
+playwright-report/

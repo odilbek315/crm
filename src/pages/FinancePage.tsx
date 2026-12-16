@@ -56,6 +56,7 @@ export function FinancePage() {
 
   // Modal & form states
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [createError, setCreateError] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [formItems, setFormItems] = useState<{ productId: string; quantity: number }[]>([
@@ -126,20 +127,14 @@ export function FinancePage() {
         setDueDate('');
         setFormItems([{ productId: '', quantity: 1 }]);
       },
-      onError: (err: any) => {
-        const errorMsg = err.response?.data?.title || err.response?.data?.error || err.message || tr('fn.errGeneric');
-        alert(tr('fn.createErr', { msg: errorMsg }));
-      }
+      onError: (err: unknown) => setCreateError(apiErrorMessage(err, tr('fn.errGeneric'))),
     });
   };
 
   const handlePayInvoice = (id: string) => {
     if (confirm(tr('fn.payConfirm'))) {
       payInvoiceMutation.mutate(id, {
-        onError: (err: any) => {
-          const errorMsg = err.response?.data?.error || err.message || tr('fn.errGeneric');
-          alert(tr('fn.payErr', { msg: errorMsg }));
-        }
+        onError: (err: unknown) => alert(tr('fn.payErr', { msg: apiErrorMessage(err, tr('fn.errGeneric')) })),
       });
     }
   };
@@ -164,7 +159,7 @@ export function FinancePage() {
         </div>
         <div className="flex gap-3">
           {can('invoices.write') && (<Button 
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => { setCreateError(''); setIsModalOpen(true); }}
             className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)] cursor-pointer"
           >
             <Plus className="size-4 mr-2" />
@@ -363,21 +358,22 @@ export function FinancePage() {
 
       {/* Invoice Creation Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={tr('fn.modal')}>
           <Card className="w-full max-w-2xl bg-[#0a0a0a] border-white/10 shadow-2xl overflow-hidden">
             <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/[0.02]">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <ShoppingBag className="size-5 text-emerald-400" />
                 {tr('fn.modal')}
               </h2>
-              <Button variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white/60 hover:text-white">✕</Button>
+              <Button variant="ghost" onClick={() => setIsModalOpen(false)} aria-label={tr('c.cancel')} className="text-white/60 hover:text-white">✕</Button>
             </div>
             
             <form onSubmit={handleCreateInvoice} className="p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.customer')}</label>
+                  <label htmlFor="inv-customer" className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.customer')}</label>
                   <select 
+                    id="inv-customer"
                     required
                     className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
                     value={customerId}
@@ -390,8 +386,9 @@ export function FinancePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.dueDate')}</label>
+                  <label htmlFor="inv-due" className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.dueDate')}</label>
                   <Input 
+                    id="inv-due"
                     required
                     type="date"
                     value={dueDate}
@@ -412,8 +409,8 @@ export function FinancePage() {
                 </div>
               )}
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium">{tr('org.currency')}</label>
-                <CurrencySelect value={invoiceCurrency} onChange={setPicked} className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm" />
+                <label htmlFor="inv-currency" className="block text-xs text-white/70 mb-1 font-medium">{tr('org.currency')}</label>
+                <CurrencySelect id="inv-currency" value={invoiceCurrency} onChange={setPicked} className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm" />
                 {preview.noRate && <p className="text-xs text-amber-300 mt-1">{tr('fx.noRatePreview')}</p>}
               </div>
 
@@ -437,6 +434,7 @@ export function FinancePage() {
                       <div className="flex-1">
                         <select
                           required
+                          aria-label={`${tr('fn.pickProduct')} ${idx + 1}`}
                           className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
                           value={item.productId}
                           onChange={e => handleItemChange(idx, 'productId', e.target.value)}
@@ -454,6 +452,7 @@ export function FinancePage() {
                           required
                           type="number"
                           min="1"
+                          aria-label={`${tr('fn.qty')} ${idx + 1}`}
                           placeholder={tr('fn.qty')}
                           value={item.quantity}
                           onChange={e => handleItemChange(idx, 'quantity', e.target.value)}
@@ -493,6 +492,7 @@ export function FinancePage() {
                 </div>
               </div>
 
+              {createError && <p role="alert" className="text-sm text-red-400">{tr('fn.createErr', { msg: createError })}</p>}
               <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
                 <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">
                   {tr('c.cancel')}
