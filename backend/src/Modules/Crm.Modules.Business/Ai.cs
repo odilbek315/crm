@@ -19,37 +19,19 @@ public interface IAiProvider
     Task<string> GenerateJson(string system, string prompt, CancellationToken ct);
 }
 
-/// <summary>Google Gemini (bepul daraja test davri uchun). Kalit faqat muhit o'zgaruvchisidan: Ai__GeminiApiKey.</summary>
-public sealed class GeminiProvider(HttpClient http, IConfiguration cfg) : IAiProvider
+/// <summary>Platforma AI'si (test davrida Gemini bepul darajasi). Kalit faqat muhitdan: Ai__GeminiApiKey, model: Ai__Model.</summary>
+public sealed class PlatformAiProvider(GeminiAdapter gemini, IConfiguration cfg) : IAiProvider
 {
-    public async Task<string> GenerateJson(string system, string prompt, CancellationToken ct)
+    public Task<string> GenerateJson(string system, string prompt, CancellationToken ct)
     {
         var key = cfg["Ai:GeminiApiKey"];
         if (string.IsNullOrWhiteSpace(key)) throw new AiUnavailableException("AI provayder kaliti sozlanmagan");
-        var model = cfg["Ai:Model"] ?? "gemini-2.5-flash";
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
-        req.Headers.Add("x-goog-api-key", key); // kalit URL'ga qo'yilmaydi (jurnallarga tushmasligi uchun)
-        req.Content = JsonContent.Create(new
-        {
-            systemInstruction = new { parts = new[] { new { text = system } } },
-            contents = new[] { new { role = "user", parts = new[] { new { text = prompt } } } },
-            generationConfig = new { responseMimeType = "application/json", temperature = 0.3, maxOutputTokens = 1024 },
-        });
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct); cts.CancelAfter(TimeSpan.FromSeconds(30));
-        HttpResponseMessage res;
-        try { res = await http.SendAsync(req, cts.Token); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new AiUnavailableException("AI xizmatiga ulanib bo'lmadi"); }
-        using (res)
-        {
-            if (!res.IsSuccessStatusCode) throw new AiUnavailableException($"AI xizmati xato qaytardi ({(int)res.StatusCode})");
-            using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(cts.Token), cancellationToken: cts.Token);
-            return doc.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString() ?? "";
-        }
+        return gemini.GenerateJson(key, cfg["Ai:Model"], system, prompt, ct);
     }
 }
 
 /// <summary>Bitim/mijoz bo'yicha AI xulosa va bitim bali. Ball mahalliy hisoblanadi (tashqariga ma'lumot ketmaydi).</summary>
-public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
+public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStore integrations, IEnumerable<IAiAdapter> adapters)
 {
     private const int HourlyLimit = 30;
     private static readonly ConcurrentDictionary<Guid, (DateTime Window, int Count)> Usage = new();
@@ -77,6 +59,23 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
         await using var q = new NpgsqlCommand("select coalesce((settings->>'ai_enabled')::boolean, true) from organizations where id=@o", c);
         q.Parameters.AddWithValue("o", org);
         return (bool)(await q.ExecuteScalarAsync(ct) ?? true);
+    }
+
+    /// <summary>Korxonaning yoqilgan AI ulanishi (bir nechta bo'lsa — oxirgi saqlangani). Yo'q bo'lsa null: platforma AI'si ishlatiladi.</summary>
+    public static async Task<string?> OwnProvider(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand("select provider from integrations where enabled and provider like 'ai\\_%' and secret_enc is not null order by updated_at desc limit 1", c, tx);
+        return await q.ExecuteScalarAsync(ct) as string;
+    }
+
+    public async Task<IResult> Status(HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access();
+        var enabled = await AiEnabled(a.OrgId, ct);
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        var own = await OwnProvider(c, tx, ct);
+        return Results.Ok(new { enabled, source = own is null ? "platform" : "own", provider = own, hourlyLimit = own is null ? HourlyLimit : (int?)null });
     }
 
     // ---------- bitim bali (mahalliy qoidalar) ----------
@@ -136,11 +135,14 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
     {
         var a = h.Access();
         if (!await AiEnabled(a.OrgId, ct)) return Problem(409, "AI bu korxonada o'chirilgan (Sozlamalar)", "ai_disabled");
-        if (!TakeQuota(a.UserId)) return Problem(429, "AI so'rovlari soatlik chegaradan oshdi", "ai_rate_limited");
         var prefix = kind == "deals" ? "deals" : "customers";
         var grant = a.Grant(prefix + ".read");
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
+        // O'z kaliti bo'lsa — platforma kvotasi qo'llanmaydi (xarajat korxonaniki)
+        var own = await OwnProvider(c, tx, ct);
+        var adapter = own is null ? null : adapters.FirstOrDefault(x => x.Provider == own);
+        if (adapter is null && !TakeQuota(a.UserId)) return Problem(429, "AI so'rovlari soatlik chegaradan oshdi", "ai_rate_limited");
         var sb = new StringBuilder();
         if (kind == "deals")
         {
@@ -176,11 +178,28 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
             while (await rd.ReadAsync(ct)) sb.AppendLine($"- [{rd.GetString(0)} {rd.GetDateTime(1):yyyy-MM-dd}] {Clip(rd.IsDBNull(2) ? null : rd.GetString(2), 200)} {Clip(rd.IsDBNull(3) ? null : rd.GetString(3), 600)}");
         }
         var prompt = sb.ToString();
-        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(a.OrgId + kind + id + prompt)));
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(a.OrgId + kind + id + (own ?? "platform") + prompt)));
         if (cache.TryGet(key, out var cached)) return Results.Content(cached, "application/json; charset=utf-8");
         string raw;
-        try { raw = await ai.GenerateJson(SystemPrompt, prompt, ct); }
-        catch (AiUnavailableException e) { return Problem(503, e.Message, "ai_unavailable"); }
+        if (adapter is not null)
+        {
+            // Jimgina platformaga o'tilmaydi: korxona kaliti ishlamasa, buni aniq aytamiz va ulanish holatiga yozamiz
+            try
+            {
+                var conn = await integrations.Load(a.OrgId, a.UserId, adapter.Provider, ct) ?? throw new AiUnavailableException("AI ulanishi topilmadi");
+                raw = await adapter.GenerateJson(AiHttp.Key(conn.Secrets), AiHttp.Model(conn.Config), SystemPrompt, prompt, ct);
+            }
+            catch (AiUnavailableException e)
+            {
+                await integrations.SetStatus(a.OrgId, a.UserId, adapter.Provider, e.Message, ct);
+                return Problem(502, $"AI kalitingiz ishlamayapti: {e.Message}", "ai_own_key_failed");
+            }
+        }
+        else
+        {
+            try { raw = await ai.GenerateJson(SystemPrompt, prompt, ct); }
+            catch (AiUnavailableException e) { return Problem(503, e.Message, "ai_unavailable"); }
+        }
         object result;
         try
         {
@@ -189,7 +208,7 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai)
             result = new { summary = Clip(r.TryGetProperty("summary", out var s) ? s.GetString() : null, 1500), nextSteps = Arr(r, "nextSteps"), risks = Arr(r, "risks"), generatedAt = DateTime.UtcNow };
         }
         catch (JsonException) { result = new { summary = Clip(raw, 1500), nextSteps = Array.Empty<string>(), risks = Array.Empty<string>(), generatedAt = DateTime.UtcNow }; }
-        await AuditLog.Append(c, tx, "ai.insight", kind, id.ToString(), null, Ip(h), ct); // mazmun jurnalga yozilmaydi, faqat fakt
+        await AuditLog.Append(c, tx, "ai.insight", kind, id.ToString(), new { source = own ?? "platform" }, Ip(h), ct); // mazmun jurnalga yozilmaydi, faqat fakt
         await tx.CommitAsync(ct);
         var json = JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         cache.Set(key, json);

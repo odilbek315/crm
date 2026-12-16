@@ -22,6 +22,10 @@ test('Marketplace: katalog ko\'rinadi, AI ulanishi sozlanadi, kalit qayta ko\'rs
 
   await page.goto('/marketplace');
   await expect(page.getByTestId('catalog-ai_openai').getByText('Ulangan')).toBeVisible();
+
+  // Sozlamalarda AI manbasi korxona kaliti ekanligi ko'rinadi
+  await page.goto('/settings?tab=org');
+  await expect(page.getByTestId('ai-source')).toContainText("o'z kalitingiz (OpenAI)");
 });
 
 test('Dasturchilar: API kalit bir marta ko\'rsatiladi, ishlaydi va bekor qilinadi', async ({ page, request }) => {

@@ -8,6 +8,24 @@ import { RatesSetting } from './RatesSetting';
 import { VatSetting } from './VatSetting';
 import { useRefreshMoney } from '../../frontend/hooks/useCurrencies';
 import { Section, Notice, selectClass, inputClass, btnDanger } from './ui';
+import { Link } from 'react-router-dom';
+import { useAiStatus } from '../../frontend/hooks/useIntegrations';
+
+const AI_NAMES: Record<string, string> = { ai_gemini: 'Google Gemini', ai_openai: 'OpenAI', ai_claude: 'Anthropic Claude' };
+
+function AiSource() {
+  const { t: tr } = useI18n();
+  const { data } = useAiStatus();
+  if (!data?.enabled) return null;
+  return (
+    <p className="pb-2 text-xs text-white/60" data-testid="ai-source">
+      {data.source === 'own'
+        ? tr('ai.sourceOwn').replace('{name}', AI_NAMES[data.provider ?? ''] ?? data.provider ?? '')
+        : tr('ai.sourcePlatform').replace('{n}', String(data.hourlyLimit ?? ''))}{' '}
+      <Link to={data.source === 'own' ? `/integrations?provider=${data.provider}` : '/marketplace'} className="text-sky-400 hover:underline">{tr('ai.sourceLink')}</Link>
+    </p>
+  );
+}
 
 function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -45,6 +63,7 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
               checked={settings.teamScopeIncludesChildren} disabled={!canSettings} onChange={(v) => patch.mutate({ teamScopeIncludesChildren: v })} />
             <Toggle label={tr('org.ai')} hint={tr('org.aiHint')}
               checked={settings.aiEnabled} disabled={!canSettings} onChange={(v) => patch.mutate({ aiEnabled: v })} />
+            <AiSource />
             <Toggle label={tr('org.emails')} hint={tr('org.emailsHint')}
               checked={settings.notificationEmails} disabled={!canSettings} onChange={(v) => patch.mutate({ notificationEmails: v })} />
             <CurrencySetting value={settings.currency} disabled={!canSettings} onChange={(v) => patch.mutate({ currency: v }, { onSuccess: refreshMoney })} />

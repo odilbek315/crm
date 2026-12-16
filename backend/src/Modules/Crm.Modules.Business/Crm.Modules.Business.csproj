@@ -10,6 +10,12 @@
     <ProjectReference Include="..\Crm.Modules.Access\Crm.Modules.Access.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.22.0" />
+    <!-- Anthropic SDK olib keladigan 10.0.2 da zaiflik bor (GHSA-jhxf-6qff-p2jg) — tuzatilgan versiya -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

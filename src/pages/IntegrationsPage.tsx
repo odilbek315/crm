@@ -91,6 +91,7 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
   const testResult = test.data ? (test.data.ok ? t('in.testOk') : null) : null;
   return (
     <Section title={item.name} hint={t(`mk.desc.${item.id}`)}>
+      {item.category === 'ai' && <p className="text-xs text-white/60">{t('in.aiHint')}</p>}
       {conn && (
         <p className="text-xs text-white/50">
           {t('in.status')}: <span className={conn.status === 'error' ? 'text-red-300' : conn.status === 'ok' ? 'text-emerald-300' : 'text-white/70'}>{t(`in.st.${conn.status}`)}</span>

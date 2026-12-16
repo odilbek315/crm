@@ -81,12 +81,14 @@ public class TestingFactory : WebApplicationFactory<Program>
             sv.RemoveAll<Crm.Modules.Business.IAiProvider>();
             sv.AddSingleton<Crm.Modules.Business.IAiProvider>(Ai);
             sv.AddHttpClient("webhooks").ConfigurePrimaryHttpMessageHandler(() => Hooks);
+            sv.AddHttpClient("ai").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
         });
     }
     public CapturingMail Mail { get; } = new();
     public FakeAi Ai { get; } = new();
     public FakeRates Rates { get; } = new();
     public FakeHooks Hooks { get; } = new();
+    public FakeAiHttp AiHttp { get; } = new();
 }
 
 /// <summary>Haqiqiy PostgreSQL (Testcontainers) bilan to'liq API. Migratsiyalar migrator roli bilan, ilova crm_app roli bilan ulanadi.</summary>
@@ -133,4 +135,34 @@ public class DbApiFactory : TestingFactory, IAsyncLifetime
     }
 
     async Task IAsyncLifetime.DisposeAsync() => await _pg.DisposeAsync();
+}
+
+/// <summary>AI provayderlari (Gemini/OpenAI/Anthropic) o'rniga javob beradi; so'rovlarni yozib oladi.</summary>
+public sealed class FakeAiHttp : HttpMessageHandler
+{
+    public sealed record Req(string Method, string Url, string Body, Dictionary<string, string> Headers);
+    private readonly List<Req> _all = [];
+    public List<Req> All { get { lock (_all) return [.. _all]; } }
+    public HttpStatusCode Status = HttpStatusCode.OK;
+    public string Json = "{\"summary\":\"Mijoz kaliti xulosasi\",\"nextSteps\":[\"Taklif yuboring\"],\"risks\":[]}";
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+    {
+        var body = r.Content is null ? "" : await r.Content.ReadAsStringAsync(ct);
+        var headers = r.Headers.ToDictionary(h => h.Key.ToLowerInvariant(), h => string.Join(",", h.Value));
+        lock (_all) _all.Add(new(r.Method.Method, r.RequestUri!.ToString(), body, headers));
+        if (Status != HttpStatusCode.OK)
+            return new HttpResponseMessage(Status) { Content = new StringContent("{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"bad\"}}", System.Text.Encoding.UTF8, "application/json") };
+        var text = System.Text.Json.JsonSerializer.Serialize(Json);
+        var host = r.RequestUri.Host; var path = r.RequestUri.AbsolutePath;
+        var json = (host, r.Method.Method) switch
+        {
+            ("generativelanguage.googleapis.com", "POST") => $"{{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":{text}}}]}}}}]}}",
+            ("api.openai.com", "POST") => $"{{\"choices\":[{{\"message\":{{\"role\":\"assistant\",\"content\":{text}}}}}]}}",
+            ("api.anthropic.com", "POST") => $"{{\"id\":\"msg_test\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[{{\"type\":\"text\",\"text\":{text}}}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{{\"input_tokens\":10,\"output_tokens\":10}}}}",
+            ("api.anthropic.com", "GET") => $"{{\"id\":\"{path.Split('/').Last()}\",\"type\":\"model\",\"display_name\":\"Test\",\"created_at\":\"2026-01-01T00:00:00Z\"}}",
+            _ => "{\"id\":\"model\"}",
+        };
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+    }
 }

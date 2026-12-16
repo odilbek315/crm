@@ -39,7 +39,7 @@ export function useIntegrationLog(enabled = true) {
 function useRefresh() {
   const qc = useQueryClient();
   const { activeOrgId } = useAuth();
-  return () => ['integrations', 'integration-log', 'api-keys', 'webhooks'].forEach((n) => qc.invalidateQueries({ queryKey: ['org', activeOrgId, n] }));
+  return () => ['integrations', 'integration-log', 'api-keys', 'webhooks', 'ai-status'].forEach((n) => qc.invalidateQueries({ queryKey: ['org', activeOrgId, n] }));
 }
 
 export function useIntegrationActions() {
@@ -107,4 +107,12 @@ export function useWebhookActions() {
   const remove = useMutation({ mutationFn: (id: string) => api.delete(`/developer/webhooks/${id}`), onSuccess: refresh });
   const ping = useMutation({ mutationFn: (id: string) => api.post(`/developer/webhooks/${id}/ping`, {}), onSuccess: refresh });
   return { create, patch, remove, ping };
+}
+
+export interface AiStatus { enabled: boolean; source: 'platform' | 'own'; provider: string | null; hourlyLimit: number | null }
+
+/** AI qaysi kalit bilan ishlayotgani: platforma yoki korxonaning o'z kaliti. */
+export function useAiStatus() {
+  const { activeOrgId: orgId } = useAuth();
+  return useQuery<AiStatus>({ queryKey: ['org', orgId, 'ai-status'], queryFn: async () => (await api.get('/ai/status')).data, enabled: !!orgId });
 }
