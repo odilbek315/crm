@@ -37,7 +37,7 @@ test('lid: yaratish va bitim bilan mijozga aylantirish', async ({ page }) => {
   await dlg.getByLabel("To'liq ism").fill(name);
   await dlg.getByLabel('Email').fill(uniqueEmail('lid'));
   await dlg.getByLabel('Kompaniya nomi').fill('Lid MChJ');
-  await dlg.getByLabel('Manba').fill('Telegram');
+  await dlg.getByLabel('Manba').selectOption({ label: 'Telegram' }); // manba endi kanallar ro'yxatidan
   await dlg.getByRole('button', { name: 'Saqlash' }).click();
   await expect(dlg).toBeHidden();
 

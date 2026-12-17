@@ -23,6 +23,9 @@ public sealed class CsrfMiddleware(RequestDelegate next, AuthOptions o)
     public async Task Invoke(HttpContext ctx)
     {
         if (Safe.Contains(ctx.Request.Method) || !ctx.Request.Path.StartsWithSegments("/api")) { await next(ctx); return; }
+        // Ommaviy kirish nuqtalari (sayt formasi, Telegram webhook): autentifikatsiyasiz, cookie sessiyasi ishlatilmaydi —
+        // tashqi saytlardan kelishi kerak, shuning uchun CSRF tekshiruvi qo'llanmaydi (o'z kaliti/imzosi bilan himoyalangan).
+        if (ctx.Request.Path.StartsWithSegments("/api/v1/public")) { await next(ctx); return; }
         // API kalit bilan (cookie'siz) so'rov: brauzer uni o'zi qo'sha olmaydi, CSRF xavfi yo'q. Bunday so'rovda cookie e'tiborsiz
         // (autentifikatsiya faqat kalit orqali), shuning uchun cookie sessiyasini aylanib o'tish ham mumkin emas.
         if (ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer " + Crm.SharedKernel.AuthSchemes.ApiKeyPrefix, StringComparison.Ordinal)) { await next(ctx); return; }

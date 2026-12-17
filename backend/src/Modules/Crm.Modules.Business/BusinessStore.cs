@@ -188,14 +188,19 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         }
         if (status == "Converted") return Problem(409, "Lid allaqachon aylantirilgan", "already_converted");
         if (await plans.CheckLimit(a.OrgId, "customers", ct: ct) is { } block) return block.ToResult();
+        await using (var em = new NpgsqlCommand("select email is null from leads where id=@id", c, tx))
+        {
+            em.Parameters.AddWithValue("id", id);
+            if (await em.ExecuteScalarAsync(ct) is true) return Problem(400, "Lidda email yo'q — mijozga aylantirishdan oldin email kiriting", "email_required");
+        }
 
         var customerId = Guid.NewGuid();
         Guid? dealId = withDeal ? Guid.NewGuid() : null;
         try
         {
             await using (var q = new NpgsqlCommand("""
-                insert into customers(id, org_id, owner_user_id, team_id, name, email, company, status)
-                select @c, org_id, owner_user_id, team_id, name, email, company, 'Active' from leads where id=@id
+                insert into customers(id, org_id, owner_user_id, team_id, name, email, phone, company, status)
+                select @c, org_id, owner_user_id, team_id, name, email, phone, company, 'Active' from leads where id=@id
                 """, c, tx))
             { q.Parameters.AddWithValue("c", customerId); q.Parameters.AddWithValue("id", id); await q.ExecuteNonQueryAsync(ct); }
 
@@ -217,8 +222,12 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         {
             return Problem(409, "Bu email bilan mijoz allaqachon mavjud", "duplicate");
         }
-        await using (var u = new NpgsqlCommand("update leads set status='Converted', row_version=row_version+1, updated_at=now() where id=@id", c, tx))
-        { u.Parameters.AddWithValue("id", id); await u.ExecuteNonQueryAsync(ct); }
+        await using (var u = new NpgsqlCommand("update leads set status='Converted', converted_customer_id=@cust, converted_deal_id=@deal, row_version=row_version+1, updated_at=now() where id=@id", c, tx))
+        {
+            u.Parameters.AddWithValue("id", id); u.Parameters.AddWithValue("cust", customerId);
+            u.Parameters.AddWithValue("deal", NpgsqlTypes.NpgsqlDbType.Uuid, (object?)dealId ?? DBNull.Value);
+            await u.ExecuteNonQueryAsync(ct);
+        }
         await AuditLog.Append(c, tx, "lead.converted", "lead", id.ToString(), new { customerId, dealId }, Ip(h), ct);
         await tx.CommitAsync(ct);
         return Json(JsonSerializer.Serialize(new { customerId, dealId }), 201);

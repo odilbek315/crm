@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useConnectTelegram } from '../frontend/hooks/useLeadSources';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plug, CheckCircle, AlertTriangle, Store } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -73,11 +74,12 @@ export function IntegrationsPage() {
 function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }) {
   const { t } = useI18n();
   const { save, remove, test } = useIntegrationActions();
+  const tg = useConnectTelegram();
   const [config, setConfig] = useState<Record<string, string>>(() => ({ ...(conn?.config ?? {}) }));
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState(conn?.enabled ?? true);
   const [ok, setOk] = useState<string | null>(null);
-  useEffect(() => { save.reset(); test.reset(); remove.reset(); setOk(null); }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { save.reset(); test.reset(); remove.reset(); tg.reset(); setOk(null); }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault(); setOk(null);
@@ -99,7 +101,8 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
           {conn.lastError && <> · {conn.lastError}</>}
         </p>
       )}
-      <Notice error={save.error ?? remove.error ?? test.error ?? (test.data && !test.data.ok ? { response: { data: { title: test.data.error } } } : null)} ok={ok ?? testResult} />
+      {item.id === 'telegram_bot' && <p className="text-xs text-white/60">{t('in.tgHint')}</p>}
+      <Notice error={save.error ?? remove.error ?? tg.error ?? test.error ?? (test.data && !test.data.ok ? { response: { data: { title: test.data.error } } } : null)} ok={ok ?? testResult} />
       <form className="space-y-3" onSubmit={submit}>
         {item.fields.map((f) => {
           const id = `in-${item.id}-${f.name}`;
@@ -124,6 +127,8 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
         <div className="flex flex-wrap gap-2 pt-1">
           <button type="submit" className={btnPrimary} disabled={save.isPending}>{save.isPending ? t('c.saving') : t('c.save')}</button>
           {conn && item.testable && <button type="button" className={btnGhost} disabled={test.isPending} onClick={() => { setOk(null); test.mutate(item.id); }}>{test.isPending ? t('in.testing') : t('in.test')}</button>}
+          {conn?.enabled && item.id === 'telegram_bot' && <button type="button" className={btnGhost} disabled={tg.isPending}
+            onClick={() => { setOk(null); tg.mutate(undefined, { onSuccess: (r) => setOk(t('in.tgConnected', { bot: r.username ? '@' + r.username : '' })) }); }}>{t('in.tgConnect')}</button>}
           {conn && <button type="button" className={`${btnDanger} ml-auto`} disabled={remove.isPending}
             onClick={() => { if (confirm(t('in.removeConfirm', { name: item.name }))) remove.mutate(item.id); }}>{t('in.remove')}</button>}
         </div>

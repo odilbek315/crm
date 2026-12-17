@@ -22,6 +22,7 @@ import {
   Moon,
   Sun,
   Target,
+  Radar,
   FileText,
   PieChart,
   Box,
@@ -83,6 +84,7 @@ const navGroups = [
     titleKey: 'nav.group.core',
     items: [
       { icon: Target, labelKey: 'nav.leads', href: '/leads' },
+      { icon: Radar, labelKey: 'nav.leadSources', href: '/lead-sources' },
       { icon: Users, labelKey: 'nav.customers', href: '/customers' },
       { icon: Briefcase, labelKey: 'nav.sales', href: '/sales' },
       { icon: CheckSquare, labelKey: 'nav.tasks', href: '/tasks' },
@@ -111,7 +113,7 @@ const navGroups = [
 
 // Sahifa → o'qish huquqi. Panel va Hisobotlar bu yerda yo'q: ular huquqqa qarab qisman ko'rinadi.
 const PAGE_PERMISSION: Record<string, string> = {
-  leads: 'leads.read', customers: 'customers.read', sales: 'deals.read', deals: 'deals.read', tasks: 'tasks.read',
+  leads: 'leads.read', 'lead-sources': 'leads.read', customers: 'customers.read', sales: 'deals.read', deals: 'deals.read', tasks: 'tasks.read',
   hr: 'employees.read', warehouse: 'products.read', finance: 'invoices.read', documents: 'documents.read',
   approvals: 'approvals.read', analytics: 'analytics.read', audit: 'audit.read', chat: 'chat.use',
   integrations: 'integrations.manage', developer: 'integrations.manage',

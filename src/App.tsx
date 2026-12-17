@@ -43,6 +43,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage').then(res => ({ de
 
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(res => ({ default: res.AnalyticsPage })));
 const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(res => ({ default: res.MarketplacePage })));
+const LeadSourcesPage = lazy(() => import('./pages/LeadSourcesPage').then(res => ({ default: res.LeadSourcesPage })));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then(res => ({ default: res.IntegrationsPage })));
 const DeveloperCenterPage = lazy(() => import('./pages/DeveloperCenterPage').then(res => ({ default: res.DeveloperCenterPage })));
 const ComingSoonPage = lazy(() => import('./pages/ComingSoonPage').then(res => ({ default: res.ComingSoonPage })));
@@ -94,6 +95,7 @@ export default function App() {
                   {comingSoon.map((p) => <Route key={p.path} path={p.path} element={<ComingSoonPage titleKey={p.labelKey} />} />)}
                   <Route path="leads" element={<LeadsPage />} />
                   <Route path="leads/:id" element={<LeadDetailPage />} />
+                  <Route path="lead-sources" element={<LeadSourcesPage />} />
                   <Route path="customers" element={<CustomersPage />} />
                   <Route path="customers/:id" element={<CustomerDetailPage />} />
                   <Route path="sales" element={<SalesPage />} />

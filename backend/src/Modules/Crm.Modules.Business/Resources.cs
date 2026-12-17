@@ -28,15 +28,26 @@ public static class Resources
         Table = "leads",
         Prefix = "leads",
         Entity = "lead",
-        Search = ["name", "email", "company"],
+        Search = ["name", "email", "company", "phone"],
         Fields =
         [
             new("name", "name", FieldType.Text, Required: true, MaxLength: 200),
-            new("email", "email", FieldType.Email, Required: true),
+            new("email", "email", FieldType.Email),                 // email yoki telefon (bazadagi trigger tekshiradi)
+            new("phone", "phone", FieldType.Text, MaxLength: 30),
             new("company", "company", FieldType.Text, MaxLength: 200),
             new("source", "source", FieldType.Text, MaxLength: 100, Filter: true),
             new("status", "status", FieldType.Text, Allowed: ["New", "Contacted", "Qualified", "Proposal Sent", "Negotiation", "Won", "Lost", "Unqualified", "Converted"], Filter: true),
             new("score", "score", FieldType.Int, Min: 0, Max: 100),
+            new("utmSource", "utm_source", FieldType.Text, MaxLength: 200, Filter: true, Update: false),
+            new("utmMedium", "utm_medium", FieldType.Text, MaxLength: 200, Update: false),
+            new("utmCampaign", "utm_campaign", FieldType.Text, MaxLength: 200, Filter: true, Update: false),
+            new("utmTerm", "utm_term", FieldType.Text, MaxLength: 200, Update: false),
+            new("utmContent", "utm_content", FieldType.Text, MaxLength: 200, Update: false),
+            new("referrer", "referrer", FieldType.Text, MaxLength: 1000, Update: false),
+            new("landingPage", "landing_page", FieldType.Text, MaxLength: 1000, Update: false),
+            new("externalRef", "external_ref", FieldType.Text, Create: false, Update: false),
+            new("convertedCustomerId", "converted_customer_id", FieldType.Guid, Create: false, Update: false),
+            new("convertedDealId", "converted_deal_id", FieldType.Guid, Create: false, Update: false),
         ],
     };
 

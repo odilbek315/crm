@@ -11,6 +11,7 @@ import { useLeads } from '../frontend/hooks/useLeads';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { sourceOptions, useLeadSources } from '../frontend/hooks/useLeadSources';
 
 const STAGES = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Unqualified', 'Converted'] as const;
 
@@ -23,11 +24,12 @@ export function LeadsPage() {
   // Fetch leads from database
   const { data: leads = [], isLoading, error } = useLeads();
   const create = useCreateLead();
+  const sources = useLeadSources();
   const [creating, setCreating] = useState(false);
 
-  const filteredLeads = leads.filter(lead => 
-    (lead.company || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
-    lead.name.toLowerCase().includes(searchQuery.toLowerCase())
+  const q = searchQuery.toLowerCase();
+  const filteredLeads = leads.filter(lead =>
+    [lead.company, lead.name, lead.email, lead.phone].some((v) => (v || '').toLowerCase().includes(q))
   );
 
   return (
@@ -148,9 +150,10 @@ export function LeadsPage() {
           title={t('ld.add')}
           fields={[
             { name: 'name', label: t('lp.fullName'), required: true },
-            { name: 'email', label: t('c.email'), type: 'email', required: true },
+            { name: 'email', label: t('c.email'), type: 'email', hint: t('lsrc.contactHint') },
+            { name: 'phone', label: t('lp.phone'), maxLength: 30 },
             { name: 'company', label: t('lp.companyName') },
-            { name: 'source', label: t('lp.sourceLbl'), maxLength: 100 },
+            { name: 'source', label: t('lp.sourceLbl'), type: 'select', options: sourceOptions(sources.data, null, t('lsrc.none')) },
           ]}
           onSubmit={(v) => create.mutateAsync(toBody(v) as unknown as LeadData)}
           onClose={() => setCreating(false)}

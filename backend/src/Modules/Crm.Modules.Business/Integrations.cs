@@ -114,8 +114,8 @@ public static class IntegrationCatalog
         new("ai_openai", "ai", "OpenAI", "available", "business", [new("apiKey", Secret: true), new("model", Required: false)]),
         new("ai_claude", "ai", "Anthropic Claude", "available", "business", [new("apiKey", Secret: true), new("model", Required: false)]),
         // Lid manbalari — 5-bosqich
-        new("telegram_bot", "leads", "Telegram bot", "planned", "standard", [new("botToken", Secret: true)]),
-        new("web_form", "leads", "Sayt formasi va UTM", "planned", "standard", []),
+        new("telegram_bot", "leads", "Telegram bot", "available", "standard", [new("botToken", Secret: true), new("greeting", Required: false, Kind: "textarea"), new("thanks", Required: false, Kind: "textarea")]),
+        new("web_form", "leads", "Sayt formasi va UTM", "builtin", "standard", []),
         new("instagram", "leads", "Instagram", "planned", "business", []),
         new("facebook_leads", "leads", "Facebook lid-formalari", "planned", "business", []),
         new("whatsapp", "leads", "WhatsApp Business", "planned", "business", []),

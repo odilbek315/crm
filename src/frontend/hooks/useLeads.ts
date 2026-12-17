@@ -4,8 +4,17 @@ import { api, listAll, pick } from '../../lib/api';
 export interface LeadData {
   id?: string;
   name: string;
-  email: string;
+  email?: string | null;
   phone?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  referrer?: string | null;
+  landingPage?: string | null;
+  externalRef?: string | null;
+  convertedCustomerId?: string | null;
   company?: string | null;
   source?: string | null;
   status?: string;
@@ -38,7 +47,7 @@ export function useCreateLead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: LeadData) => {
-      const res = await api.post('/leads', pick(data as any, ['name','email','company','source','status','score']));
+      const res = await api.post('/leads', pick(data as any, ['name','email','phone','company','source','status','score']));
       return res.data;
     },
     onSuccess: () => {
@@ -51,7 +60,7 @@ export function useUpdateLead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<LeadData> }) => {
-      const res = await api.patch(`/leads/${id}`, pick(data as any, ['name','email','company','source','status','score']));
+      const res = await api.patch(`/leads/${id}`, pick(data as any, ['name','email','phone','company','source','status','score']));
       return res.data;
     },
     onSuccess: (_, variables) => {

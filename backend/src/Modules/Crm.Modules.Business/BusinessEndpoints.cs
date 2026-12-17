@@ -32,6 +32,8 @@ public static class BusinessServiceExtensions
         s.AddSingleton<AiCache>();
         s.AddSingleton<StockStore>();
         s.AddHttpClient(AiHttp.Client);
+        s.AddHttpClient(TelegramBot.HttpClientName);
+        s.AddLeadSources();
         s.AddSingleton<GeminiAdapter>();
         s.AddSingleton<OpenAiAdapter>();
         s.AddSingleton<ClaudeAdapter>();

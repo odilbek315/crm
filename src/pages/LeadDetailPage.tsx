@@ -15,6 +15,7 @@ import { Timeline } from '../components/Timeline';
 import { OwnerSelect } from '../components/OwnerSelect';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { sourceName, sourceOptions, useLeadSources } from '../frontend/hooks/useLeadSources';
 
 export function LeadDetailPage() {
   const can = useCan();
@@ -27,6 +28,7 @@ export function LeadDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { currency } = useMoney();
+  const sources = useLeadSources();
   const [dialog, setDialog] = useState<'edit' | 'convert' | null>(null);
   const refresh = () => qc.invalidateQueries();
   const edit = useMutation({ mutationFn: async (v: FormValues) => api.patch(`/leads/${id}`, toBody(v, ['score'], true)), onSuccess: refresh });
@@ -63,6 +65,11 @@ export function LeadDetailPage() {
       </div>
     );
   }
+  // Lid qayerdan kelgani (UTM, sahifa) — faqat to'ldirilganlari
+  const utm = ([['utmSource', lead.utmSource], ['utmMedium', lead.utmMedium], ['utmCampaign', lead.utmCampaign], ['utmTerm', lead.utmTerm],
+    ['utmContent', lead.utmContent], ['landingPage', lead.landingPage], ['referrer', lead.referrer]] as const)
+    .filter((x): x is readonly [typeof x[0], string] => !!x[1]);
+
 
   return (
     <div className="space-y-6 flex flex-col h-full">
@@ -75,7 +82,7 @@ export function LeadDetailPage() {
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{lead.company || tr('c.noCompany')}</h1>
           <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Target className="size-4" /> {lead.name} • {tr('lp.source', { s: lead.source || tr('lp.unknown') })}
+            <Target className="size-4" /> {lead.name} • {tr('lp.source', { s: sourceName(sources.data, lead.source) || tr('lp.unknown') })}
           </p>
         </div>
         <OwnerSelect resource="leads" id={id!} ownerUserId={lead.ownerUserId} />
@@ -159,7 +166,7 @@ export function LeadDetailPage() {
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
                    <span className="text-sm text-white/50">{tr('c.email')}</span>
-                   <span className="text-sm font-medium text-white">{lead.email}</span>
+                   <span className="text-sm font-medium text-white">{lead.email || tr('lp.notEntered')}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
                    <span className="text-sm text-white/50">{tr('lp.phone')}</span>
@@ -179,8 +186,14 @@ export function LeadDetailPage() {
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
                    <span className="text-sm text-white/50">{tr('lp.sourceLbl')}</span>
-                   <span className="text-sm font-medium text-white">{lead.source || tr('lp.unknown')}</span>
+                   <span className="text-sm font-medium text-white" data-testid="lead-source">{sourceName(sources.data, lead.source) || tr('lp.unknown')}</span>
                  </div>
+                 {utm.map(([k, v]) => (
+                   <div key={k} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white/[0.02] border border-white/5">
+                     <span className="text-sm text-white/50 shrink-0">{tr(`lsrc.utm.${k}`)}</span>
+                     <span className="text-sm font-medium text-white truncate" title={v}>{v}</span>
+                   </div>
+                 ))}
               </CardContent>
             </Card>
           </div>
@@ -192,12 +205,13 @@ export function LeadDetailPage() {
       {dialog === 'edit' && (
         <FormModal
           title={tr('lp.editTitle')}
-          initial={{ name: lead.name, email: lead.email, company: lead.company ?? '', source: lead.source ?? '', status: lead.status ?? 'New', score: String(lead.score ?? 0) }}
+          initial={{ name: lead.name, email: lead.email ?? '', phone: lead.phone ?? '', company: lead.company ?? '', source: lead.source ?? '', status: lead.status ?? 'New', score: String(lead.score ?? 0) }}
           fields={[
             { name: 'name', label: tr('lp.fullName'), required: true },
-            { name: 'email', label: tr('c.email'), type: 'email', required: true },
+            { name: 'email', label: tr('c.email'), type: 'email', hint: tr('lsrc.contactHint') },
+            { name: 'phone', label: tr('lp.phone'), maxLength: 30 },
             { name: 'company', label: tr('lp.companyName') },
-            { name: 'source', label: tr('lp.sourceLbl'), maxLength: 100 },
+            { name: 'source', label: tr('lp.sourceLbl'), type: 'select', options: sourceOptions(sources.data, lead.source, tr('lsrc.none')) },
             { name: 'status', label: tr('c.status'), type: 'select', options: [...workflowStages, 'Unqualified', ...(lead.status === 'Converted' ? ['Converted'] : [])].map((s) => ({ value: s, label: tv(tr, 'ls.', s) })) },
             { name: 'score', label: tr('lp.score'), type: 'number', min: 0, max: 100 },
           ]}

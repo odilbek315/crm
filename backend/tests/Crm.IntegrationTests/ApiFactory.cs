@@ -71,6 +71,8 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseSetting("Rates:PollSeconds", "0");
         b.UseSetting("Webhooks:PollSeconds", "0");
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
+        b.UseSetting("Public:ApiBaseUrl", "https://crm.example.test");
+        b.UseSetting("PublicForms:RateLimitPerMinute", "1000");
         b.ConfigureServices(sv =>
         {
             sv.RemoveAll<IEmailSender>();
@@ -82,6 +84,7 @@ public class TestingFactory : WebApplicationFactory<Program>
             sv.AddSingleton<Crm.Modules.Business.IAiProvider>(Ai);
             sv.AddHttpClient("webhooks").ConfigurePrimaryHttpMessageHandler(() => Hooks);
             sv.AddHttpClient("ai").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
+            sv.AddHttpClient("telegram").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
         });
     }
     public CapturingMail Mail { get; } = new();
@@ -160,6 +163,7 @@ public sealed class FakeAiHttp : HttpMessageHandler
             ("generativelanguage.googleapis.com", "POST") => $"{{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":{text}}}]}}}}]}}",
             ("api.openai.com", "POST") => $"{{\"choices\":[{{\"message\":{{\"role\":\"assistant\",\"content\":{text}}}}}]}}",
             ("api.anthropic.com", "POST") => $"{{\"id\":\"msg_test\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[{{\"type\":\"text\",\"text\":{text}}}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{{\"input_tokens\":10,\"output_tokens\":10}}}}",
+            ("api.telegram.org", _) => "{\"ok\":true,\"result\":{\"id\":1,\"is_bot\":true,\"username\":\"test_crm_bot\"}}",
             ("api.anthropic.com", "GET") => $"{{\"id\":\"{path.Split('/').Last()}\",\"type\":\"model\",\"display_name\":\"Test\",\"created_at\":\"2026-01-01T00:00:00Z\"}}",
             _ => "{\"id\":\"model\"}",
         };
