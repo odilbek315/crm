@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PhoneLink } from '../components/PhoneLink';
 import { useCan } from '../frontend/hooks/useCan';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
@@ -102,7 +103,7 @@ export function CustomerDetailPage() {
                     </div>
                     <div className="flex items-center gap-3 text-sm text-white/70">
                       <Phone className="size-4 text-white/40" />
-                      {customer.phone || '—'}
+                      {customer.phone ? <PhoneLink number={customer.phone} /> : '—'}
                     </div>
                     <div className="flex items-center gap-3 text-sm text-white/70">
                       <Calendar className="size-4 text-white/40" />

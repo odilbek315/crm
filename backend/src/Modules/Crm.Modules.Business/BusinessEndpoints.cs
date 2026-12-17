@@ -34,6 +34,7 @@ public static class BusinessServiceExtensions
         s.AddHttpClient(AiHttp.Client);
         s.AddHttpClient(TelegramBot.HttpClientName);
         s.AddLeadSources();
+        s.AddTelephony();
         s.AddSingleton<GeminiAdapter>();
         s.AddSingleton<OpenAiAdapter>();
         s.AddSingleton<ClaudeAdapter>();

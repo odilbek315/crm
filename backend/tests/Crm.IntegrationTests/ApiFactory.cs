@@ -85,6 +85,7 @@ public class TestingFactory : WebApplicationFactory<Program>
             sv.AddHttpClient("webhooks").ConfigurePrimaryHttpMessageHandler(() => Hooks);
             sv.AddHttpClient("ai").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
             sv.AddHttpClient("telegram").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
+            sv.AddHttpClient("pbx").ConfigurePrimaryHttpMessageHandler(() => Hooks);
         });
     }
     public CapturingMail Mail { get; } = new();

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useConnectTelegram } from '../frontend/hooks/useLeadSources';
+import { useConnectPbx, useExtensions, useSetExtension } from '../frontend/hooks/useTelephony';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plug, CheckCircle, AlertTriangle, Store } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -75,7 +76,10 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
   const { t } = useI18n();
   const { save, remove, test } = useIntegrationActions();
   const tg = useConnectTelegram();
-  const [config, setConfig] = useState<Record<string, string>>(() => ({ ...(conn?.config ?? {}) }));
+  const [config, setConfig] = useState<Record<string, string>>(() => ({
+    ...Object.fromEntries(item.fields.filter((f) => f.kind === 'bool').map((f) => [f.name, 'true'])), // yoqilgan — standart
+    ...(conn?.config ?? {}),
+  }));
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState(conn?.enabled ?? true);
   const [ok, setOk] = useState<string | null>(null);
@@ -109,7 +113,10 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
           return (
             <div key={f.name}>
               <label htmlFor={id} className="block text-xs text-white/70 mb-1 font-medium">{t(`in.f.${f.name}`)}{f.required && !(f.secret && conn?.hasSecret) ? ' *' : ''}</label>
-              {f.secret ? (
+              {f.kind === 'bool' ? (
+                <input id={id} type="checkbox" checked={config[f.name] !== 'false'}
+                  onChange={(e) => setConfig((s) => ({ ...s, [f.name]: e.target.checked ? 'true' : 'false' }))} />
+              ) : f.secret ? (
                 <input id={id} type="password" autoComplete="off" className={`${inputClass} w-full`} value={secrets[f.name] ?? ''}
                   placeholder={conn?.hasSecret ? t('in.secretKept', { hint: conn.secretHint ?? '' }) : ''}
                   required={f.required && !conn?.hasSecret} onChange={(e) => setSecrets((s) => ({ ...s, [f.name]: e.target.value }))} />
@@ -133,7 +140,47 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
             onClick={() => { if (confirm(t('in.removeConfirm', { name: item.name }))) remove.mutate(item.id); }}>{t('in.remove')}</button>}
         </div>
       </form>
+      {item.id === 'pbx' && conn?.enabled && <PbxSetup />}
     </Section>
+  );
+}
+
+/** ATS: webhook manzili (ATS sozlamasiga qo'yiladi) va operatorlarning ichki raqamlari. */
+function PbxSetup() {
+  const { t } = useI18n();
+  const connect = useConnectPbx();
+  const ext = useExtensions();
+  const setExt = useSetExtension();
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  return (
+    <div className="space-y-4 border-t border-white/10 pt-4">
+      <div className="space-y-2">
+        <p className="text-sm text-white/80 font-medium">{t('tel.webhook')}</p>
+        <p className="text-xs text-white/50">{t('tel.webhookHint')}</p>
+        <button type="button" className={btnGhost} disabled={connect.isPending} onClick={() => connect.mutate()}>{t('tel.getWebhook')}</button>
+        {connect.data && <code data-testid="pbx-webhook" className="block text-xs break-all bg-black/60 border border-white/10 rounded p-2 text-white/80">{connect.data.webhookUrl}</code>}
+        <pre className="text-[11px] bg-black/60 border border-white/10 rounded p-2 text-white/60 whitespace-pre-wrap">{'{ "event": "ringing | answered | ended | missed", "callId": "…", "direction": "in | out",\n  "from": "+998…", "to": "…", "ext": "101", "duration": 95, "talk": 80, "recordingUrl": "https://…" }'}</pre>
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm text-white/80 font-medium">{t('tel.extensions')}</p>
+        <p className="text-xs text-white/50">{t('tel.extensionsHint')}</p>
+        <Notice error={setExt.error ?? connect.error} />
+        <table className="w-full text-sm" data-testid="pbx-extensions">
+          <tbody className="divide-y divide-white/5">
+            {(ext.data ?? []).map((m) => (
+              <tr key={m.userId}>
+                <td className="py-1.5 text-white/90">{m.name}<span className="ml-2 text-xs text-white/40">{m.email}</span></td>
+                <td className="py-1.5 text-right">
+                  <input aria-label={t('tel.extFor', { name: m.name })} className={`${inputClass} w-24`} maxLength={20}
+                    value={draft[m.userId] ?? m.ext ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [m.userId]: e.target.value }))}
+                    onBlur={(e) => { const v = e.target.value.trim(); if (v !== (m.ext ?? '')) setExt.mutate({ userId: m.userId, ext: v || null }); }} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

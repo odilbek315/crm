@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PhoneLink } from '../components/PhoneLink';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FormModal, toBody, type FormValues } from '../components/FormModal';
@@ -170,7 +171,7 @@ export function LeadDetailPage() {
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
                    <span className="text-sm text-white/50">{tr('lp.phone')}</span>
-                   <span className="text-sm font-medium text-white">{lead.phone || tr('lp.notEntered')}</span>
+                   <PhoneLink number={lead.phone} />
                  </div>
               </CardContent>
             </Card>

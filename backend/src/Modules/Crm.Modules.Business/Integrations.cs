@@ -120,7 +120,9 @@ public static class IntegrationCatalog
         new("facebook_leads", "leads", "Facebook lid-formalari", "planned", "business", []),
         new("whatsapp", "leads", "WhatsApp Business", "planned", "business", []),
         // Telefoniya — 6-bosqich
-        new("pbx", "telephony", "IP telefoniya (3CX, Asterisk, bulutli ATS)", "planned", "standard", []),
+        new("pbx", "telephony", "IP telefoniya (3CX, Asterisk, bulutli ATS)", "available", "standard",
+            [new("originateUrl", Required: false), new("allowedIps", Required: false), new("autoLead", Required: false, Kind: "bool"),
+             new("missedTask", Required: false, Kind: "bool"), new("webhookToken", Secret: true, Required: false), new("originateToken", Secret: true, Required: false)]),
         // Bildirishnomalar — 7-bosqich
         new("sms_eskiz", "notifications", "SMS (Eskiz)", "planned", "standard", [new("email"), new("password", Secret: true), new("from", Required: false)]),
         // Elektron faktura — 8-bosqich
