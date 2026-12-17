@@ -88,7 +88,8 @@ public class CurrencyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         await Rate(owner, "UZS", 0.0001m);
         var id = await Id(await owner.Post("/api/v1/invoices", Invoice()));
         Assert.Equal(120_000, (await J(await owner.Get($"/api/v1/invoices/{id}"))).GetProperty("amount").GetDecimal());
-        Assert.Equal(24m, (await J(await owner.Get("/api/v1/analytics/finance"))).GetProperty("inventoryValuation").GetDecimal()); // 4*5 EUR
+        // Yangi korxona "crm" ombor rejimida: faktura 1 donani oldi (qoldiq 5→4) → 4*4 EUR = 16 EUR = 19.2 USD
+        Assert.Equal(19.2m, (await J(await owner.Get("/api/v1/analytics/finance"))).GetProperty("inventoryValuation").GetDecimal());
     }
 
     [Theory]

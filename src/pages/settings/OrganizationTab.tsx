@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, useMembers, useOrgMutation, useOrgSettings } from '../../frontend/hooks/useOrgAdmin';
 import { CurrencySetting } from './CurrencySetting';
 import { RatesSetting } from './RatesSetting';
+import { StockSetting } from './StockSetting';
 import { VatSetting } from './VatSetting';
 import { useRefreshMoney } from '../../frontend/hooks/useCurrencies';
 import { Section, Notice, selectClass, inputClass, btnDanger } from './ui';
@@ -75,6 +76,7 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
       </Section>}
 
       {settings && <RatesSetting canEdit={canSettings} />}
+      {settings && <StockSetting canEdit={canSettings} />}
 
       {access.isOwner ? (
         <Section title={tr('org.transfer')} hint={tr('org.transferHint')}>

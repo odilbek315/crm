@@ -3,7 +3,9 @@ import { FormModal, toBody, type FormValues } from '../components/FormModal';
 import { useCreateProduct, useDeleteProduct, useUpdateProduct, type ProductData } from '../frontend/hooks/useProducts';
 import { apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
-import { PackageSearch, Plus, ArrowUpDown, Tag, AlertTriangle, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { PackageSearch, Plus, ArrowUpDown, Tag, AlertTriangle, Loader2, Pencil, Trash2, History, X } from 'lucide-react';
+import { useStockMovements, useStockPolicy } from '../frontend/hooks/useStock';
+import { formatDateTime } from '../lib/locale';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -12,6 +14,44 @@ import { useProducts } from '../frontend/hooks/useProducts';
 import { useI18n } from '../lib/i18n';
 import { useMoney } from '../lib/money';
 import { convert, useCurrencies } from '../frontend/hooks/useCurrencies';
+
+/** Mahsulot qoldig'i harakatlari (faktura, bekor qilish, qo'lda tuzatish, tashqi tizim). */
+function MovementsModal({ product, onClose }: { product: ProductData; onClose: () => void }) {
+  const { t } = useI18n();
+  const { data = [], isLoading } = useStockMovements(product.id ?? null);
+  const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 3 });
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="mv-title">
+      <Card className="w-full max-w-2xl max-h-[85vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10">
+        <div className="p-5 border-b border-white/10 flex justify-between items-center">
+          <h2 id="mv-title" className="text-lg font-bold text-white">{t('stk.movements')}: {product.name}</h2>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('sl.close')}><X className="size-4" /></Button>
+        </div>
+        {isLoading ? <div className="p-8 text-center"><Loader2 className="size-5 animate-spin inline" /></div> : data.length === 0 ? (
+          <p className="p-8 text-center text-white/50">{t('stk.noMovements')}</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="text-xs text-white/50"><tr>
+              <th className="px-4 py-2 text-left">{t('stk.when')}</th><th className="px-4 py-2 text-left">{t('stk.reason')}</th>
+              <th className="px-4 py-2 text-right">{t('stk.delta')}</th><th className="px-4 py-2 text-right">{t('stk.balance')}</th><th className="px-4 py-2 text-left">{t('stk.who')}</th>
+            </tr></thead>
+            <tbody className="divide-y divide-white/5">
+              {data.map((m) => (
+                <tr key={m.id}>
+                  <td className="px-4 py-2 text-white/70">{formatDateTime(m.createdAt)}</td>
+                  <td className="px-4 py-2 text-white">{t(`stk.r.${m.reason}`)}</td>
+                  <td className={`px-4 py-2 text-right font-mono ${m.delta < 0 ? 'text-rose-300' : 'text-emerald-300'}`}>{m.delta > 0 ? '+' : ''}{fmt(m.delta)}</td>
+                  <td className="px-4 py-2 text-right font-mono text-white">{fmt(m.balance)}</td>
+                  <td className="px-4 py-2 text-white/60">{m.user ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </div>
+  );
+}
 
 export function WarehousePage() {
   const can = useCan();
@@ -25,6 +65,9 @@ export function WarehousePage() {
   const update = useUpdateProduct();
   const remove = useDeleteProduct();
   const [editing, setEditing] = useState<ProductData | 'new' | null>(null);
+  const [history, setHistory] = useState<ProductData | null>(null);
+  const { data: stockPolicy } = useStockPolicy();
+  const external = stockPolicy?.current.mode === 'external';
 
   const save = (v: FormValues) => {
     const body = toBody(v, ['price', 'cost', 'stock']) as unknown as ProductData;
@@ -47,6 +90,7 @@ export function WarehousePage() {
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('wh.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{tr('wh.sub')}</p>
+          {stockPolicy && <p className="text-xs text-white/50 mt-1" data-testid="stock-mode">{tr(`stk.banner.${stockPolicy.current.mode === 'crm' ? `crm.${stockPolicy.current.trigger}` : stockPolicy.current.mode}`)}</p>}
         </div>
         {can('products.write') && (<Button onClick={() => setEditing('new')} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
@@ -163,6 +207,7 @@ export function WarehousePage() {
                       {money(product.price, product.currency)}
                     </td>
                     <td className="px-6 py-4 text-right">
+                      <Button variant="ghost" size="icon" aria-label={`${tr('stk.movements')}: ${product.name}`} onClick={() => setHistory(product)}><History className="size-4 text-white/60" /></Button>
                       {can('products.write') && <Button variant="ghost" size="icon" aria-label={tr('c.edit')} onClick={() => setEditing(product)}><Pencil className="size-4 text-white/60" /></Button>}
                       {can('products.delete') && <Button variant="ghost" size="icon" aria-label={tr('c.delete')}
                         onClick={() => confirm(tr('c.deleteConfirm', { name: product.name })) && remove.mutate(product.id!, { onError: (e) => alert(apiErrorMessage(e)) })}><Trash2 className="size-4 text-white/60" /></Button>}
@@ -180,6 +225,7 @@ export function WarehousePage() {
         </div>
       </Card>
 
+      {history && <MovementsModal product={history} onClose={() => setHistory(null)} />}
       {editing && (
         <FormModal
           title={editing === 'new' ? tr('wh.add') : tr('wh.edit')}
@@ -195,7 +241,7 @@ export function WarehousePage() {
             { name: 'price', label: tr('wh.unitPrice'), type: 'number', min: 0, required: true },
             { name: 'cost', label: tr('wh.cost'), type: 'number', min: 0 },
             { name: 'currency', label: tr('org.currency'), type: 'currency' },
-            { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true },
+            { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true, disabled: external, hint: external ? tr('stk.externalHint') : undefined },
           ]}
           onSubmit={save}
           onClose={() => setEditing(null)}

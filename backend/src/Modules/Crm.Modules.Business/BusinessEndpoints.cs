@@ -30,6 +30,7 @@ public static class BusinessServiceExtensions
         s.AddHostedService(sp => sp.GetRequiredService<NotificationMailer>());
         s.AddSingleton<AiStore>();
         s.AddSingleton<AiCache>();
+        s.AddSingleton<StockStore>();
         s.AddHttpClient(AiHttp.Client);
         s.AddSingleton<GeminiAdapter>();
         s.AddSingleton<OpenAiAdapter>();
@@ -66,6 +67,10 @@ public static class BusinessEndpoints
         // Hisob-faktura: qatorlar bilan yaratish, to'lash, bitta faktura
         api.MapPost("/invoices", (InvoiceRequest req, HttpContext h, BusinessStore s, CancellationToken ct) => s.CreateInvoice(req, h, ct)).RequirePermission("invoices.write");
         api.MapGet("/invoices/{id:guid}/items", (Guid id, HttpContext h, BusinessStore s, CancellationToken ct) => s.InvoiceItems(id, h, ct)).RequirePermission("invoices.read");
+        api.MapGet("/stock/policy", (HttpContext h, StockStore s, CancellationToken ct) => s.Policy(h, ct)).RequireMember();
+        api.MapPut("/stock/policy", (StockPolicyRequest r, HttpContext h, StockStore s, CancellationToken ct) => s.SetPolicy(r, h, ct)).RequirePermission("org.settings");
+        api.MapGet("/products/{id:guid}/stock-movements", (Guid id, HttpContext h, StockStore s, CancellationToken ct) => s.Movements(id, h, ct)).RequirePermission("products.read");
+        api.MapPost("/stock/sync", (StockSyncRequest r, HttpContext h, StockStore s, CancellationToken ct) => s.Sync(r, h, ct)).RequirePermission("products.write");
         api.MapPost("/invoices/{id:guid}/pay", (Guid id, HttpContext h, BusinessStore s, CancellationToken ct) => s.PayInvoice(id, h, ct)).RequirePermission("invoices.write");
 
         // Tasdiqlash: qaror (so'rovchi o'zinikini tasdiqlay olmaydi)

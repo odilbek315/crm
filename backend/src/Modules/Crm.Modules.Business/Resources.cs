@@ -97,7 +97,7 @@ public static class Resources
             new("price", "price", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
             new("cost", "cost", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
             new("currency", "currency", FieldType.Currency),
-            new("stock", "stock", FieldType.Int, Min: 0, Max: 1_000_000_000),
+            new("stock", "stock", FieldType.Decimal, Min: 0, Max: 1_000_000_000),
             new("status", "status", FieldType.Text, Allowed: ["In Stock", "Low Stock", "Out of Stock"], Filter: true),
             new("brand", "brand", FieldType.Text, MaxLength: 100),
         ],

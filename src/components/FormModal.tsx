@@ -15,6 +15,9 @@ export interface FormField {
   min?: number;
   max?: number;
   maxLength?: number;
+  /** Faqat ko'rish uchun (masalan, qoldiq tashqi tizimdan keladi). */
+  disabled?: boolean;
+  hint?: string;
 }
 
 export type FormValues = Record<string, string>;
@@ -55,7 +58,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
         <form onSubmit={submit} className="p-5 space-y-3">
           {fields.map((f) => {
             const id = `fm-${f.name}`;
-            const common = { id, required: f.required, value: values[f.name], className: field };
+            const common = { id, required: f.required, disabled: f.disabled, value: values[f.name], className: `${field} disabled:opacity-50` };
             return (
               <div key={f.name}>
                 <label htmlFor={id} className="block text-xs text-white/70 mb-1 font-medium">{f.label}{f.required ? ' *' : ''}</label>
@@ -71,6 +74,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
                   <input {...common} type={f.type ?? 'text'} maxLength={f.maxLength ?? 200} min={f.min} max={f.max}
                     step={f.type === 'number' ? 'any' : undefined} onChange={(e) => set(f.name, e.target.value)} />
                 )}
+                {f.hint && <p className="mt-1 text-xs text-white/50">{f.hint}</p>}
               </div>
             );
           })}

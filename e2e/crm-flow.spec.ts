@@ -87,6 +87,28 @@ test('ombor va moliya: mahsulot, faktura chiqarish va to\'lash', async ({ page }
   await inv.getByRole('button', { name: 'Faktura chiqarish' }).click();
   await expect(inv).toBeHidden();
 
+  // Ombor (yangi korxona: qoldiq CRM'da, faktura chiqarilganda kamayadi): 10 → 8
+  await page.goto('/warehouse');
+  await expect(page.getByTestId('stock-mode')).toContainText('faktura chiqarilganda');
+  const prow = page.getByRole('row').filter({ hasText: product });
+  await expect(prow.getByText('8', { exact: true })).toBeVisible();
+  await prow.getByRole('button', { name: `Qoldiq harakati: ${product}` }).click();
+  const mv = page.getByRole('dialog', { name: `Qoldiq harakati: ${product}` });
+  await expect(mv.getByText('Faktura (chiqim)')).toBeVisible();
+  await expect(mv.getByText("Boshlang'ich qoldiq")).toBeVisible();
+  await mv.getByRole('button', { name: 'Yopish' }).click();
+
+  // Qoldiqdan ko'p — faktura oynasida aniq xato, faktura yaratilmaydi
+  await page.goto('/finance');
+  await page.getByRole('button', { name: 'Faktura chiqarish' }).click();
+  await selectByText(inv.getByLabel('Mijoz'), customer);
+  await inv.getByLabel("To'lov muddati").fill('2030-01-31');
+  await selectByText(inv.getByLabel('Mahsulotni tanlang... 1'), product);
+  await inv.getByLabel('Soni 1').fill('50');
+  await inv.getByRole('button', { name: 'Faktura chiqarish' }).click();
+  await expect(inv.getByRole('alert')).toContainText('Omborda yetarli emas');
+  await inv.getByRole('button', { name: 'Bekor qilish' }).first().click();
+
   const row = page.locator('div,tr').filter({ hasText: customer }).filter({ has: page.getByRole('button', { name: "To'landi" }) }).last();
   await expect(row).toBeVisible();
   page.once('dialog', (d) => d.accept());
