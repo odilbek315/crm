@@ -147,7 +147,7 @@ public sealed class PlatformStore(NpgsqlDataSource ds, IConfiguration cfg, IPlan
                 threads = p.Threads.Count,
                 version = typeof(PlatformStore).Assembly.GetName().Version?.ToString(),
             },
-            providers = new { payme = pay.PaymeEnabled, click = pay.ClickEnabled },
+            providers = new { payme = pay.PaymeEnabled, click = pay.ClickEnabled, paymeIpGuard = pay.IpGuard("Payme"), clickIpGuard = pay.IpGuard("Click") },
         });
     }
 

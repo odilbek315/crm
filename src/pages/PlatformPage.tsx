@@ -154,6 +154,8 @@ function HealthTab() {
         {tile(t('pf.h.memory'), `${data.process.memoryMb} MB`)}
         {tile(t('pf.h.paid30'), `${Number(data.db.payments.paid30d).toLocaleString()} so'm`)}
         {tile(t('pf.h.providers'), `Payme ${data.providers.payme ? '✓' : '—'} · Click ${data.providers.click ? '✓' : '—'}`)}
+        {tile(t('pf.h.ipGuard'), `Payme ${data.providers.paymeIpGuard ? '✓' : '—'} · Click ${data.providers.clickIpGuard ? '✓' : '—'}`,
+          (data.providers.payme && !data.providers.paymeIpGuard) || (data.providers.click && !data.providers.clickIpGuard))}
         {Object.entries(q).map(([k, v]) => tile(t(`pf.q.${k}`), v, v > 0 && /Failed|Stuck|Errors/.test(k)))}
       </div>
     </Section>

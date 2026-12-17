@@ -111,6 +111,48 @@ public class PlatformPaymentTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
     static int Err(JsonElement r) => r.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object ? e.GetProperty("code").GetInt32() : 0;
 
+    /// <summary>Provayder IP ro'yxati: ruxsat etilgan tarmoqdan — odatiy javob, begona manzildan — rad (Payme -32504, Click -8).</summary>
+    [Fact]
+    public async Task Payment_callbacks_accept_only_allowed_source_ips()
+    {
+        using var guarded = f.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Payments:Payme:AllowedIps", "203.0.113.0/24, 198.51.100.7");
+            b.UseSetting("Payments:Click:AllowedIps", "198.51.100.7");
+            b.ConfigureServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, TestRemoteIp>());
+        });
+        HttpClient From(string ip, bool payme)
+        {
+            var http = guarded.CreateClient();
+            http.DefaultRequestHeaders.Add("X-Test-Ip", ip);
+            if (payme) http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("Paycom:payme-test-key")));
+            return http;
+        }
+        var prm = new { amount = 100, account = new { invoice_id = "999999999" } };
+        Assert.Equal(-31050, Err(await Rpc(From("203.0.113.44", true), "CheckPerformTransaction", prm))); // ruxsat: hisob topilmadi
+        Assert.Equal(-31050, Err(await Rpc(From("198.51.100.7", true), "CheckPerformTransaction", prm)));
+        Assert.Equal(-32504, Err(await Rpc(From("192.0.2.10", true), "CheckPerformTransaction", prm)));  // begona manzil
+
+        FormUrlEncodedContent Form() => new(new Dictionary<string, string> { ["service_id"] = "111", ["action"] = "0", ["click_trans_id"] = "1", ["merchant_trans_id"] = "1", ["amount"] = "1", ["sign_time"] = "x", ["sign_string"] = "x" });
+        var bad = await (await From("192.0.2.10", false).PostAsync("/api/v1/public/payments/click/prepare", Form())).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(-8, bad.GetProperty("error").GetInt32());
+        var ok = await (await From("198.51.100.7", false).PostAsync("/api/v1/public/payments/click/prepare", Form())).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(-1, ok.GetProperty("error").GetInt32()); // manzil o'tdi, imzo noto'g'ri
+    }
+
+    sealed class TestRemoteIp : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+        {
+            app.Use(nxt => ctx =>
+            {
+                if (IPAddress.TryParse(ctx.Request.Headers["X-Test-Ip"].ToString(), out var ip)) ctx.Connection.RemoteIpAddress = ip;
+                return nxt(ctx);
+            });
+            next(app);
+        };
+    }
+
     [Fact]
     public async Task Payme_full_cycle_extends_subscription_and_refund_reverts()
     {

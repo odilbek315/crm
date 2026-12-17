@@ -73,6 +73,44 @@ public class TelephonyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Operator_gets_realtime_signal_for_call_changes()
+    {
+        var (o, _, _, path) = await Setup();
+        var wsc = f.Server.CreateWebSocketClient();
+        wsc.ConfigureRequest = r => { r.Headers["Origin"] = ApiClient.Origin; r.Headers["Cookie"] = o.Jar.GetCookieHeader(new Uri("https://localhost/")); };
+        using var ws = await wsc.ConnectAsync(new Uri("wss://localhost/api/v1/chat/ws"), CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.OK, (await Hook(path, new { @event = "ringing", callId = "rt-1", direction = "in", from = "998901112233", ext = "101" })).StatusCode);
+        var ev = await NextOfType(ws, "call.changed");
+        Assert.NotNull(ev);
+        Assert.Equal("ringing", ev!.Value.GetProperty("data").GetProperty("status").GetString());
+        var id = ev.Value.GetProperty("data").GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.OK, (await Hook(path, new { @event = "ended", callId = "rt-1", direction = "in", talk = 5 })).StatusCode);
+        var end = await NextOfType(ws, "call.changed");
+        Assert.Equal(id, end!.Value.GetProperty("data").GetProperty("id").GetGuid());
+        // Signal faqat identifikator — ma'lumot ruxsat tekshiriladigan API dan olinadi
+        Assert.False(end.Value.GetProperty("data").TryGetProperty("clientNumber", out _));
+    }
+
+    static async Task<JsonElement?> NextOfType(System.Net.WebSockets.WebSocket ws, string type, int ms = 5000)
+    {
+        using var cts = new CancellationTokenSource(ms);
+        var buf = new byte[8192];
+        try
+        {
+            while (true)
+            {
+                var r = await ws.ReceiveAsync(buf, cts.Token);
+                if (r.MessageType == System.Net.WebSockets.WebSocketMessageType.Close) return null;
+                var e = JsonSerializer.Deserialize<JsonElement>(System.Text.Encoding.UTF8.GetString(buf, 0, r.Count));
+                if (e.GetProperty("type").GetString() == type) return e;
+            }
+        }
+        catch (OperationCanceledException) { return null; }
+    }
+
+    [Fact]
     public async Task Unknown_number_becomes_lead_and_missed_call_becomes_callback_task()
     {
         var (o, _, me, path) = await Setup();

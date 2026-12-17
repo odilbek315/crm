@@ -177,6 +177,31 @@ public class IntegrationsTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Webhooks_stop_on_downgrade_and_resume_on_upgrade()
+    {
+        var (o, _, org) = await IdentityTests.Onboard(f);
+        var url = $"https://hooks.example.test/{Guid.NewGuid():N}";
+        var wh = (await J(await o.Post("/api/v1/developer/webhooks", new { url, events = new[] { "lead.created" } }))).GetProperty("id").GetGuid();
+        var dispatcher = f.Services.GetRequiredService<WebhookDispatcher>();
+
+        await J(await o.Post("/api/v1/leads", new { name = "Navbatda qolgan", email = IdentityTests.Email() })); // navbatga tushdi
+        // Sinov tugadi — Bepul tarifda "api" yo'q
+        await f.Scalar($"update org_subscriptions set trial_ends_at = now() - interval '1 day' where org_id = '{org}' returning 1");
+        await J(await o.Post("/api/v1/leads", new { name = "Tarif tushgandan keyin", email = IdentityTests.Email() }));
+        await dispatcher.RunOnce();
+        Assert.DoesNotContain(f.Hooks.All, x => x.Url == url);
+        Assert.Equal(1L, await f.Scalar($"select count(*) from webhook_deliveries where webhook_id = '{wh}'")); // yangi hodisa navbatga tushmadi
+        Assert.Equal("failed", await f.Scalar($"select status from webhook_deliveries where webhook_id = '{wh}'"));
+
+        // Tarif qayta ko'tarildi — sozlama saqlangan, yangi hodisalar yana yuboriladi
+        await f.Scalar($"update org_subscriptions set status = 'active', plan_code = 'business', trial_ends_at = null, paid_until = now() + interval '30 days' where org_id = '{org}' returning 1");
+        await J(await o.Post("/api/v1/leads", new { name = "Qayta yoqildi", email = IdentityTests.Email() }));
+        await dispatcher.RunOnce();
+        var got = Assert.Single(f.Hooks.All, x => x.Url == url);
+        Assert.Contains("Qayta yoqildi", got.Body);
+    }
+
+    [Fact]
     public void Private_network_check()
     {
         foreach (var ip in new[] { "127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.1.226", "169.254.169.254", "100.118.11.15", "::1", "fe80::1", "fd00::1", "::ffff:10.0.0.1", "0.0.0.0" })

@@ -24,7 +24,7 @@ public sealed class ChatConnection(Guid orgId, Guid userId, Guid sessionId)
 /// Ulanishlar reestri va tarqatish. Redis sozlangan bo'lsa, xabarlar Redis pub/sub orqali barcha server nusxalariga boradi
 /// (yetkazish faqat obuna orqali, takrorlanmaydi); aks holda shu jarayon ichida.
 /// </summary>
-public sealed class ChatHub(IServiceProvider sp, ChatOptions opts) : IHostedService
+public sealed class ChatHub(IServiceProvider sp, ChatOptions opts) : IHostedService, Crm.SharedKernel.IRealtime
 {
     private static readonly RedisChannel Channel = RedisChannel.Literal("crm:chat");
     private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, ChatConnection>> _byUser = new();

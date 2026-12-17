@@ -178,7 +178,7 @@ public sealed partial class LeadSourceStore(NpgsqlDataSource ds, IConfiguration 
     public async Task<IResult> Report(string? from, string? to, HttpContext h, CancellationToken ct)
     {
         var a = h.Access(); var lg = a.Grant("leads.read");
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LocalDate.Today(cfg["Reports:TimeZone"]);
         var f = from is null ? new DateOnly(today.Year, today.Month, 1) : DateOnly.TryParseExact(from, "yyyy-MM-dd", out var x) ? x : (DateOnly?)null;
         var t = to is null ? today : DateOnly.TryParseExact(to, "yyyy-MM-dd", out var y) ? y : (DateOnly?)null;
         if (f is null || t is null || t < f || t.Value.DayNumber - f.Value.DayNumber > 732) return Problem(400, "Sana oralig'i noto'g'ri (YYYY-MM-DD, 2 yilgacha)");

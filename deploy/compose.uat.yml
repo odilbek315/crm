@@ -25,9 +25,11 @@ x-api-env: &api-env
   Payments__Payme__MerchantId: ${PAYME_MERCHANT_ID:-}
   Payments__Payme__Key: ${PAYME_KEY:-}
   Payments__Payme__CheckoutBase: ${PAYME_CHECKOUT_BASE:-https://checkout.paycom.uz}
+  Payments__Payme__AllowedIps: ${PAYME_ALLOWED_IPS:-}
   Payments__Click__ServiceId: ${CLICK_SERVICE_ID:-}
   Payments__Click__MerchantId: ${CLICK_MERCHANT_ID:-}
   Payments__Click__SecretKey: ${CLICK_SECRET_KEY:-}
+  Payments__Click__AllowedIps: ${CLICK_ALLOWED_IPS:-}
 
 services:
   postgres:

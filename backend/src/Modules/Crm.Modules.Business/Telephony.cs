@@ -142,7 +142,8 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
         }
 
         Guid id; DateTime started; DateTime? answered; Guid? customer, lead, task, activity; Guid? callOwner;
-        await using (var q = new NpgsqlCommand("select id, started_at, answered_at, customer_id, lead_id, task_id, activity_id, owner_user_id, client_number from calls where external_id = @x for update", c, tx))
+        Guid? prevUser = null;
+        await using (var q = new NpgsqlCommand("select id, started_at, answered_at, customer_id, lead_id, task_id, activity_id, owner_user_id, client_number, user_id from calls where external_id = @x for update", c, tx))
         {
             q.Parameters.AddWithValue("x", e.CallId);
             await using var r = await q.ExecuteReaderAsync(ct);
@@ -152,6 +153,7 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
                 customer = r.IsDBNull(3) ? null : r.GetGuid(3); lead = r.IsDBNull(4) ? null : r.GetGuid(4);
                 task = r.IsDBNull(5) ? null : r.GetGuid(5); activity = r.IsDBNull(6) ? null : r.GetGuid(6); callOwner = r.IsDBNull(7) ? null : r.GetGuid(7);
                 if (!r.IsDBNull(8)) client = r.GetString(8); // keyingi hodisalarda raqam kelmasligi mumkin
+                prevUser = r.IsDBNull(9) ? null : r.GetGuid(9);
             }
             else { id = Guid.Empty; started = e.At.UtcDateTime; answered = null; customer = lead = task = activity = callOwner = null; }
         }
@@ -280,6 +282,11 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
             }
         }
         await tx.CommitAsync(ct);
+        // Operator(lar)ning ochiq oynasiga darhol signal (avvalgi va yangi operator — qo'ng'iroq o'tkazilgan bo'lishi mumkin)
+        var notify = new[] { prevUser, user ?? prevUser }.Where(x => x is not null).Select(x => x!.Value).Distinct().ToArray();
+        if (notify.Length > 0 && sp.GetService<IRealtime>() is { } rt)
+            try { await rt.Publish(org, notify, "call.changed", new { id, status = e.Event }); }
+            catch (Exception) { /* signal ixtiyoriy: mijoz zaxira so'rov bilan baribir yangilanadi */ }
         return id;
     }
 
@@ -325,9 +332,9 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
         return Json((string)(await q.ExecuteScalarAsync(ct))!);
     }
 
-    private static (DateOnly, DateOnly)? Range(string? from, string? to)
+    private (DateOnly, DateOnly)? Range(string? from, string? to)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = LocalDate.Today(cfg["Reports:TimeZone"]);
         DateOnly? f = from is null ? today.AddDays(-6) : DateOnly.TryParseExact(from, "yyyy-MM-dd", out var x) ? x : null;
         DateOnly? t = to is null ? today : DateOnly.TryParseExact(to, "yyyy-MM-dd", out var y) ? y : null;
         if (f is null || t is null || t < f || t.Value.DayNumber - f.Value.DayNumber > 366) return null;

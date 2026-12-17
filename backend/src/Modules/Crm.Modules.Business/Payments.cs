@@ -36,6 +36,29 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
     private string? ClickMerchant => cfg["Payments:Click:MerchantId"] is { Length: > 0 } s ? s : null;
     private string? ClickSecret => cfg["Payments:Click:SecretKey"] is { Length: > 0 } s ? s : null;
     public bool PaymeEnabled => PaymeMerchant is not null && PaymeKey is not null;
+    /// <summary>Provayder so'rovlari faqat shu manzillardan qabul qilinadi (Payments:{Payme|Click}:AllowedIps — IP yoki CIDR, vergul bilan).</summary>
+    public bool IpGuard(string provider) => Networks(provider).Count > 0;
+
+    private IReadOnlyList<System.Net.IPNetwork> Networks(string provider)
+    {
+        var raw = cfg[$"Payments:{provider}:AllowedIps"];
+        if (string.IsNullOrWhiteSpace(raw)) return [];
+        var list = new List<System.Net.IPNetwork>();
+        foreach (var x in raw.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries))
+            if (System.Net.IPNetwork.TryParse(x.Contains('/') ? x : x + (x.Contains(':') ? "/128" : "/32"), out var n)) list.Add(n);
+        return list;
+    }
+
+    /// <summary>Ro'yxat berilmagan bo'lsa — tekshiruv o'chiq (sinov muhiti); berilgan bo'lsa, boshqa manzildan kelgan so'rov rad etiladi.</summary>
+    private bool SourceAllowed(HttpContext h, string provider)
+    {
+        var nets = Networks(provider);
+        if (nets.Count == 0) return true;
+        var ip = h.Connection.RemoteIpAddress;
+        if (ip is null) return false;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        return nets.Any(n => n.Contains(ip));
+    }
     public bool ClickEnabled => ClickService is not null && ClickMerchant is not null && ClickSecret is not null;
 
     // ---------- korxona tomoni ----------
@@ -132,7 +155,7 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
         var id = req["id"];
         // Avtorizatsiya: Basic base64("Paycom:" + kalit). Kalit konstant vaqtda solishtiriladi.
         var auth = h.Request.Headers.Authorization.ToString();
-        var ok = PaymeEnabled && auth.StartsWith("Basic ", StringComparison.Ordinal);
+        var ok = PaymeEnabled && SourceAllowed(h, "Payme") && auth.StartsWith("Basic ", StringComparison.Ordinal);
         if (ok)
         {
             string decoded;
@@ -378,7 +401,7 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
 
     public async Task<IResult> Click(HttpContext h, int action, CancellationToken ct)
     {
-        if (!ClickEnabled || !h.Request.HasFormContentType) return Results.Json(new { error = -8, error_note = "Error in request from click" });
+        if (!ClickEnabled || !SourceAllowed(h, "Click") || !h.Request.HasFormContentType) return Results.Json(new { error = -8, error_note = "Error in request from click" });
         var f = await h.Request.ReadFormAsync(ct);
         string F(string k) => f[k].ToString();
         if (F("service_id") != ClickService) return ClickReply(f, -8, "Error in request from click");

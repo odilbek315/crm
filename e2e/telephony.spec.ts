@@ -25,15 +25,19 @@ test("IP telefoniya: ATS ulash, ichki raqam, qo'ng'iroq popupi, javobsiz → vaz
   const pbx = await playwright.request.newContext({ baseURL });
   const path = new URL(url).pathname;
   const send = async (body: object) => expect((await pbx.post(path, { data: body })).status()).toBe(200);
+  // Real vaqt ulanishi ochilgach hodisa yuboriladi: popup zaxira so'rovni (30 s) kutmasdan darhol chiqishi kerak
+  const wsOpen = page.waitForEvent('websocket', (ws) => ws.url().includes('/api/v1/chat/ws'));
   await page.goto('/calls');
+  await wsOpen;
+  await page.waitForTimeout(1500); // dastlabki ro'yxat yuklanib bo'lsin
   await send({ event: 'ringing', callId: `e2e-${num}`, direction: 'in', from: num, ext: '7001' });
   const popup = page.getByTestId('call-popup');
-  await expect(popup).toContainText(num, { timeout: 15_000 });
+  await expect(popup).toContainText(num, { timeout: 2_500 });
   await expect(popup).toContainText('Yangi lid yaratildi');
 
   // 3) Javobsiz → popup yo'qoladi, jurnalda "javobsiz", qayta qo'ng'iroq vazifasi
   await send({ event: 'missed', callId: `e2e-${num}`, direction: 'in' });
-  await expect(popup).toBeHidden({ timeout: 15_000 });
+  await expect(popup).toBeHidden({ timeout: 2_500 });
   await page.reload();
   const row = page.getByTestId('calls-table').getByRole('row').filter({ hasText: num });
   await expect(row).toContainText('javobsiz');

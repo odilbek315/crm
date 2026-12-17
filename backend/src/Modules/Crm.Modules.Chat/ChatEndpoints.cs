@@ -35,6 +35,7 @@ public static class ChatServiceExtensions
         s.AddSingleton<ChatRateLimiter>();
         s.AddSingleton<ChatHub>();
         s.AddHostedService(sp => sp.GetRequiredService<ChatHub>());
+        s.AddSingleton<Crm.SharedKernel.IRealtime>(sp => sp.GetRequiredService<ChatHub>());
         return s;
     }
 }

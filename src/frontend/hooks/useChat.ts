@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import { realtime } from '../../lib/realtime';
+import { useRealtime } from './useRealtime';
 
 export interface ChatMember { userId: string; name: string; role: string; lastRead: number }
 export interface ChatMessage { id: number; conversationId: string; senderId: string; body: string; replyTo: number | null; createdAt: string; editedAt: string | null; deleted: boolean }
@@ -29,15 +31,10 @@ export function useMessages(orgId: string | null, conversationId: string | null)
   });
 }
 
-/**
- * Real vaqt ulanishi: avtomatik qayta ulanish (eksponensial kutish), 25 s da ping.
- * Server Origin va cookie sessiyani tekshiradi; token JavaScript'ga ko'rinmaydi.
- */
+/** Chat hodisalari umumiy real vaqt ulanishidan (src/lib/realtime.ts) olinadi. */
 export function useChatSocket(orgId: string | null, activeConversation: string | null, myId: string | null) {
   const qc = useQueryClient();
-  const [connected, setConnected] = useState(false);
   const [typing, setTyping] = useState<Record<string, { userId: string; until: number }>>({});
-  const wsRef = useRef<WebSocket | null>(null);
   const activeRef = useRef(activeConversation);
   activeRef.current = activeConversation;
 
@@ -63,32 +60,10 @@ export function useChatSocket(orgId: string | null, activeConversation: string |
     }
   }, [qc, orgId, myId]);
 
-  useEffect(() => {
-    if (!orgId) return;
-    let closed = false;
-    let attempt = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let ping: ReturnType<typeof setInterval> | undefined;
-
-    const connect = () => {
-      const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/chat/ws`;
-      const ws = new WebSocket(url);
-      wsRef.current = ws;
-      ws.onopen = () => {
-        attempt = 0; setConnected(true);
-        ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('{"type":"ping"}'), 25_000);
-        qc.invalidateQueries({ queryKey: ['chat', orgId] }); // uzilish vaqtida o'tkazib yuborilganlarni qayta yuklash
-      };
-      ws.onmessage = (ev) => { try { handle(JSON.parse(ev.data)); } catch { /* buzuq kadr e'tiborsiz */ } };
-      ws.onclose = () => {
-        setConnected(false); clearInterval(ping);
-        if (!closed) { timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt++)); }
-      };
-      ws.onerror = () => ws.close();
-    };
-    connect();
-    return () => { closed = true; clearTimeout(timer); clearInterval(ping); wsRef.current?.close(); };
-  }, [orgId, handle, qc]);
+  const connected = useRealtime(orgId, (e) => {
+    if (e.type === 'open') qc.invalidateQueries({ queryKey: ['chat', orgId] }); // uzilish vaqtida o'tkazib yuborilganlarni qayta yuklash
+    else handle(e as ServerEvent);
+  });
 
   // "Yozmoqda…" 3.5 s dan keyin o'chadi
   useEffect(() => {
@@ -99,10 +74,7 @@ export function useChatSocket(orgId: string | null, activeConversation: string |
     return () => clearInterval(t);
   }, []);
 
-  const sendTyping = useCallback((conversationId: string) => {
-    const ws = wsRef.current;
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'typing', conversationId }));
-  }, []);
+  const sendTyping = useCallback((conversationId: string) => realtime.send({ type: 'typing', conversationId }), []);
 
   return { connected, typing, sendTyping };
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/core/auth/AuthContext';
+import { useRealtime } from './useRealtime';
 
 export type CallStatus = 'ringing' | 'answered' | 'completed' | 'missed' | 'failed';
 export interface Call {
@@ -24,12 +25,22 @@ export function useTelephonyStatus() {
   return useQuery<TelephonyStatus>({ queryKey: ['org', org, 'telephony-status'], queryFn: async () => (await api.get('/telephony/status')).data, enabled: !!org, staleTime: 60_000 });
 }
 
-/** Operatorning hozirgi qo'ng'iroqlari: ATS ulangan va ichki raqam biriktirilgan bo'lsa har 3 soniyada. */
+/**
+ * Operatorning hozirgi qo'ng'iroqlari. Server qo'ng'iroq o'zgarishini real vaqt ulanishi orqali darhol xabar qiladi
+ * ("call.changed"); ulanish bo'lmasa (yoki uzilsa) har 3 soniyada so'raladi, ulanish bor paytida esa 30 s da zaxira tekshiruv.
+ */
 export function useActiveCalls(enabled: boolean) {
   const org = useOrg();
+  const qc = useQueryClient();
+  const live = useRealtime(org, (e) => {
+    if (e.type === 'call.changed' || e.type === 'open') {
+      qc.invalidateQueries({ queryKey: ['org', org, 'calls-active'] });
+      if (e.type === 'call.changed') qc.invalidateQueries({ queryKey: ['org', org, 'calls'] });
+    }
+  }, enabled);
   return useQuery<Call[]>({
     queryKey: ['org', org, 'calls-active'], queryFn: async () => (await api.get('/calls/active')).data,
-    enabled: !!org && enabled, refetchInterval: 3_000, refetchIntervalInBackground: true,
+    enabled: !!org && enabled, refetchInterval: live ? 30_000 : 3_000, refetchIntervalInBackground: true,
   });
 }
 

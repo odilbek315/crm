@@ -1304,6 +1304,7 @@ const P: Record<string, Row> = {
   "wh.kind.service": ["Xizmat", "Услуга", "Service"],
   "wh.stockServiceHint": ["Xizmat uchun qoldiq yuritilmaydi.", "Для услуг остаток не ведётся.", "Stock is not tracked for services."],
   "fn.serviceOpt": ["{name} ({price} | xizmat)", "{name} ({price} | услуга)", "{name} ({price} | service)"],
+  "pf.h.ipGuard": ["To'lov IP himoyasi", "IP-защита платежей", "Payment IP guard"],
 };
 
 export const pagesUz: Record<string, string> = {};

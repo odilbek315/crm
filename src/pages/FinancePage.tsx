@@ -172,7 +172,7 @@ export function FinancePage() {
           <Button 
             onClick={async () => {
               try {
-                downloadCsv(`invoices-${new Date().toISOString().slice(0, 10)}.csv`,
+                downloadCsv(`invoices-${new Date().toLocaleDateString('sv-SE')}.csv`,
                   ['customerName', 'amount', 'currency', 'vatMode', 'vatRate', 'vatAmount', 'status', 'dueDate', 'paidAt', 'createdAt'],
                   await listAll('/invoices'), (c) => tr(`csv.${c}`));
               } catch (e) { alert(apiErrorMessage(e)); }
