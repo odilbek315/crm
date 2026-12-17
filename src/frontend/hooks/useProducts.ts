@@ -11,6 +11,9 @@ export interface ProductData {
   currency?: string;
   stock: number;
   brand?: string | null;
+  mxikCode?: string | null;
+  packageCode?: string | null;
+  unitName?: string | null;
   status?: string;
 }
 
@@ -27,7 +30,7 @@ export function useCreateProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: ProductData) => {
-      const res = await api.post('/products', pick(data as any, ['name','sku','category','price','cost','currency','stock','status','brand']));
+      const res = await api.post('/products', pick(data as any, ['name','sku','category','price','cost','currency','stock','status','brand','mxikCode','packageCode','unitName']));
       return res.data;
     },
     onSuccess: () => {
@@ -40,7 +43,7 @@ export function useUpdateProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<ProductData> }) => {
-      const res = await api.patch(`/products/${id}`, pick(data as any, ['name','sku','category','price','cost','currency','stock','status','brand']));
+      const res = await api.patch(`/products/${id}`, pick(data as any, ['name','sku','category','price','cost','currency','stock','status','brand','mxikCode','packageCode','unitName']));
       return res.data;
     },
     onSuccess: () => {

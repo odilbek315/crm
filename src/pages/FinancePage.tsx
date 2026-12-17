@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { EInvoiceModal } from '../components/EInvoiceModal';
+import { useFeature } from '../frontend/hooks/useBilling';
 import { downloadCsv } from '../lib/csv';
 import { listAll, apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
@@ -56,6 +58,8 @@ export function FinancePage() {
 
   // Modal & form states
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [einvoice, setEinvoice] = useState<string | null>(null);
+  const has = useFeature();
   const [createError, setCreateError] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -305,6 +309,11 @@ export function FinancePage() {
                           {tv(tr, 'fn.st.', inv.status === 'Paid' || inv.status === 'Overdue' ? inv.status : 'Unpaid')}
                         </Badge>
                       </div>
+                      {has('einvoice') && (
+                        <Button size="sm" variant="ghost" onClick={() => setEinvoice(inv.id)} className="border border-white/10 text-white/70 hover:bg-white/10 cursor-pointer">
+                          {tr('ef.button')}
+                        </Button>
+                      )}
                       {inv.status !== 'Paid' && can('invoices.write') && (
                         <Button
                           size="sm"
@@ -356,6 +365,7 @@ export function FinancePage() {
         </Card>
       </div>
 
+      {einvoice && <EInvoiceModal invoiceId={einvoice} canWrite={can('invoices.write')} onClose={() => setEinvoice(null)} />}
       {/* Invoice Creation Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={tr('fn.modal')}>

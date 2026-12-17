@@ -57,6 +57,8 @@ public sealed class ResourceEngine(NpgsqlDataSource ds, IPlanService plans)
                         if (s.Contains('\0')) return (null, $"{f.Name} noto'g'ri belgi");
                         if (f.Type == FieldType.Email && !(MailAddress.TryCreate(s, out var m) && m.Address == s)) return (null, $"{f.Name} email emas");
                         if (f.Allowed is not null && !f.Allowed.Contains(s)) return (null, $"{f.Name} qiymati ruxsat etilmagan");
+                        if (f.Digits != 0 && !(s.All(char.IsAsciiDigit) && (f.Digits > 0 ? s.Length == f.Digits : s.Length <= -f.Digits)))
+                            return (null, f.Digits > 0 ? $"{f.Name}: {f.Digits} ta raqam" : $"{f.Name}: faqat raqam (≤{-f.Digits})");
                         if (f.HttpUrl && !(Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")) return (null, $"{f.Name} http/https havola bo'lishi kerak");
                         return (s, null);
                     }

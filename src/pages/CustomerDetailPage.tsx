@@ -6,7 +6,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card'
 import { Mail, Phone, MapPin, Briefcase, Calendar, ChevronLeft, Building2, Plus, Clock, FileText, CheckSquare, Target, Loader2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RequisitesForm } from '../components/RequisitesForm';
 import { api } from '../lib/api';
 import { Timeline } from '../components/Timeline';
 import { OwnerSelect } from '../components/OwnerSelect';
@@ -22,6 +23,7 @@ export function CustomerDetailPage() {
   const { money } = useMoney();
   const { t: tr } = useI18n();
   const { id } = useParams();
+  const qc = useQueryClient();
   
   const { data: customer, isLoading, error } = useQuery({
     queryKey: ['customers', id],
@@ -33,7 +35,7 @@ export function CustomerDetailPage() {
 
   const [activeTab, setActiveTab] = useState('overview');
 
-  const tabs = ['overview', 'activity', 'deals', 'tasks', 'docs', 'invoices', 'ai'];
+  const tabs = ['overview', 'activity', 'deals', 'tasks', 'docs', 'invoices', 'requisites', 'ai'];
   const { data: deals = [] } = useQuery({
     queryKey: ['deals', 'by-customer', id], enabled: activeTab === 'deals',
     queryFn: async () => (await api.get('/deals', { params: { customerId: id, limit: 100 } })).data.items ?? [],
@@ -121,6 +123,14 @@ export function CustomerDetailPage() {
         {activeTab === 'activity' && <Timeline entity="customers" id={id} canWrite={can('customers.write')} />}
 
         {activeTab === 'ai' && <AiPanel kind="customers" id={customer.id} />}
+        {activeTab === 'requisites' && (
+          <Card className="glass-card border-white/10"><CardContent className="p-6 space-y-3">
+            <p className="text-xs text-white/50">{tr('rq.customerHint')}</p>
+            <RequisitesForm fields={['tin', 'pinfl', 'legalName', 'legalAddress', 'bankAccount', 'bankMfo', 'vatRegCode']} initial={customer}
+              canEdit={can('customers.write')}
+              onSave={async (b) => { await api.patch(`/customers/${id}`, b); await qc.invalidateQueries({ queryKey: ['customers', id] }); }} />
+          </CardContent></Card>
+        )}
         {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ customerId: id }} empty={tr('cd.noTasks')} />}
         {activeTab === 'docs' && <LinkedList route="documents" filter={{ customerId: id }} empty={tr('cd.noDocs')} />}
         {activeTab === 'invoices' && <LinkedList route="invoices" filter={{ customerId: id }} quickAdd={false} empty={tr('cd.noInvoices')}

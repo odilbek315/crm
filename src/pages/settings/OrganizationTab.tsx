@@ -11,6 +11,22 @@ import { useRefreshMoney } from '../../frontend/hooks/useCurrencies';
 import { Section, Notice, selectClass, inputClass, btnDanger } from './ui';
 import { Link } from 'react-router-dom';
 import { useAiStatus } from '../../frontend/hooks/useIntegrations';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RequisitesForm } from '../../components/RequisitesForm';
+
+/** Sotuvchi rekvizitlari — e-faktura uchun. */
+function OrgRequisites({ canEdit }: { canEdit: boolean }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['org', 'requisites'], queryFn: async () => (await api.get('/org/requisites')).data as Record<string, string | null> });
+  return (
+    <Section title={t('rq.orgTitle')} hint={t('rq.orgHint')}>
+      <RequisitesForm fields={['tin', 'legalName', 'legalAddress', 'bankAccount', 'bankMfo', 'vatRegCode', 'director', 'accountant']}
+        initial={data ?? {}} canEdit={canEdit}
+        onSave={async (b) => { await api.put('/org/requisites', b); await qc.invalidateQueries({ queryKey: ['org', 'requisites'] }); }} />
+    </Section>
+  );
+}
 
 const AI_NAMES: Record<string, string> = { ai_gemini: 'Google Gemini', ai_openai: 'OpenAI', ai_claude: 'Anthropic Claude' };
 
@@ -77,6 +93,7 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
 
       {settings && <RatesSetting canEdit={canSettings} />}
       {settings && <StockSetting canEdit={canSettings} />}
+      {settings && <OrgRequisites canEdit={canSettings} />}
 
       {access.isOwner ? (
         <Section title={tr('org.transfer')} hint={tr('org.transferHint')}>

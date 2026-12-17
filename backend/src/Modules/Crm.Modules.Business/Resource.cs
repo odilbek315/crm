@@ -5,7 +5,8 @@ public enum FieldType { Text, Email, Int, Decimal, Date, Timestamp, Guid, Curren
 /// <summary>Resurs maydoni: JSON nomi, ustun, tur va tekshiruv qoidalari.</summary>
 public sealed record Field(string Name, string Column, FieldType Type, bool Required = false, int MaxLength = 200,
     string[]? Allowed = null, decimal? Min = null, decimal? Max = null,
-    bool Create = true, bool Update = true, bool Filter = false, bool MemberRef = false, bool HttpUrl = false);
+    bool Create = true, bool Update = true, bool Filter = false, bool MemberRef = false, bool HttpUrl = false,
+    int Digits = 0); // >0 — aniq shuncha raqam, <0 — 1..|Digits| raqam
 
 /// <summary>Bitta resurs (jadval) ta'rifi. Umumiy qatlam shundan ro'yxat/yaratish/tahrirlash/o'chirish endpointlarini quradi.</summary>
 public sealed class ResourceDef

@@ -19,6 +19,14 @@ public static class Resources
             new("status", "status", FieldType.Text, Allowed: ["Active", "Inactive", "Lead", "Churned"], Filter: true),
             new("value", "value", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
             new("currency", "currency", FieldType.Currency),
+            // E-faktura rekvizitlari
+            new("tin", "tin", FieldType.Text, MaxLength: 9, Digits: 9),
+            new("pinfl", "pinfl", FieldType.Text, MaxLength: 14, Digits: 14),
+            new("legalName", "legal_name", FieldType.Text, MaxLength: 300),
+            new("legalAddress", "legal_address", FieldType.Text, MaxLength: 500),
+            new("bankAccount", "bank_account", FieldType.Text, MaxLength: 20, Digits: 20),
+            new("bankMfo", "bank_mfo", FieldType.Text, MaxLength: 5, Digits: 5),
+            new("vatRegCode", "vat_reg_code", FieldType.Text, MaxLength: 12, Digits: 12),
         ],
     };
 
@@ -112,6 +120,9 @@ public static class Resources
             new("stock", "stock", FieldType.Decimal, Min: 0, Max: 1_000_000_000),
             new("status", "status", FieldType.Text, Allowed: ["In Stock", "Low Stock", "Out of Stock"], Filter: true),
             new("brand", "brand", FieldType.Text, MaxLength: 100),
+            new("mxikCode", "mxik_code", FieldType.Text, MaxLength: 17, Digits: 17),   // MXIK (IKPU)
+            new("packageCode", "package_code", FieldType.Text, MaxLength: 20, Digits: -20), // 1–20 raqam
+            new("unitName", "unit_name", FieldType.Text, MaxLength: 50),
         ],
     };
 

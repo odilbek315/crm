@@ -134,6 +134,7 @@ api.MapBusiness();
 api.MapIntegrations();
 api.MapLeadSources();
 api.MapAutomation();
+api.MapEInvoice();
 api.MapChat();
 
 app.Run();

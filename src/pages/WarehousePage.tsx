@@ -70,7 +70,7 @@ export function WarehousePage() {
   const external = stockPolicy?.current.mode === 'external';
 
   const save = (v: FormValues) => {
-    const body = toBody(v, ['price', 'cost', 'stock']) as unknown as ProductData;
+    const body = toBody(v, ['price', 'cost', 'stock'], editing !== 'new') as unknown as ProductData;
     return editing === 'new' || !editing ? create.mutateAsync(body) : update.mutateAsync({ id: editing.id!, data: body });
   };
 
@@ -232,6 +232,7 @@ export function WarehousePage() {
           initial={editing === 'new' ? { currency, price: '0', cost: '0', stock: '0' } : {
             name: editing.name, sku: editing.sku, category: editing.category, brand: editing.brand ?? '',
             price: String(editing.price), cost: String(editing.cost ?? 0), currency: editing.currency ?? currency, stock: String(editing.stock),
+            mxikCode: editing.mxikCode ?? '', packageCode: editing.packageCode ?? '', unitName: editing.unitName ?? '',
           }}
           fields={[
             { name: 'name', label: tr('wh.name'), required: true },
@@ -242,6 +243,9 @@ export function WarehousePage() {
             { name: 'cost', label: tr('wh.cost'), type: 'number', min: 0 },
             { name: 'currency', label: tr('org.currency'), type: 'currency' },
             { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true, disabled: external, hint: external ? tr('stk.externalHint') : undefined },
+            { name: 'mxikCode', label: tr('ef.mxik'), maxLength: 17, hint: tr('ef.mxikHint') },
+            { name: 'packageCode', label: tr('ef.package'), maxLength: 20 },
+            { name: 'unitName', label: tr('ef.unit'), maxLength: 50 },
           ]}
           onSubmit={save}
           onClose={() => setEditing(null)}
