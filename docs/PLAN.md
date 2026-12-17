@@ -130,6 +130,8 @@ Payme/Click IP ro'yxati (V0027). GitHub'da: faqat UAT'dan o'tgan `e02a132` (`ori
 
 6. **AI agentlar (sotiladigan mahsulot)** — matnli agent → ovoz sinovi → telefon → agent studiyasi va shablonlar.
    Batafsil: `docs/AI_AGENTS.md`.
+7. *Uzoq muddatli g'oya:* shaxsiy ovozli yordamchi "Jarvis" (kompyuter, telefon, kamera) — AI agentlardan keyin
+   (`docs/AI_AGENTS.md` oxirida).
 
 **B. Birga qilamiz**
 - Telegram bot yaratish (BotFather), Eskiz hisobi, AI kalitini tanlash (narx/sifat taqqoslash).

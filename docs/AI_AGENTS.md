@@ -45,3 +45,26 @@ agentni biz sozlab, ishga tushirib, kuzatib beramiz.
 
 Ketma-ketlik sababi: matnli agent arzon va tez — bilim, vositalar va operatorga o'tishni shu yerda sinaymiz;
 ovoz qo'shilganda faqat nutq qismi qo'shiladi.
+
+## Uzoq muddatli g'oya: shaxsiy "Jarvis" (2026-12-18)
+
+Ovoz bilan boshqariladigan shaxsiy yordamchi: kompyuter va telefonni boshqaradi, kameradan foydalanadi, yangi xizmatlarga
+o'zi ulanadi. AI agentlar bilan **bir xil asos** — til modeli + vositalar + ovoz + xotira — shuning uchun AI-1…AI-4
+bosqichlarida qurilgan qismlar qayta ishlatiladi. Hozir boshlanmaydi.
+
+| Qism | Qanday | Holat |
+|---|---|---|
+| Ovoz | Real vaqt nutq (AI-2 dagi STT/TTS yoki "ovozdan ovozga" model) | AI-2 dan keyin |
+| Kompyuter | Ish stoli ilovasi (Tauri tajribamiz bor) + ekranni ko'rib boshqarish ("computer use") + fayl/buyruq vositalari | G'oya |
+| Telefon | Android: accessibility xizmati orqali ilovalarni boshqarish; iPhone: faqat ruxsat etilgan amallar (Shortcuts) | G'oya |
+| Kamera | Ko'ra oladigan model: hujjat o'qish, buyumni tanish, holatni tavsiflash | G'oya |
+| Integratsiya | MCP kabi standartlar orqali yangi xizmatlarga ulanish; kerak bo'lsa ulanish kodini yozish | G'oya |
+| Xotira | Foydalanuvchi odatlari, kontaktlar, vazifalar — shifrlangan, qurilmada yoki bizning serverda | G'oya |
+
+**Majburiy xavfsizlik tamoyillari** (boshidan):
+- Ruxsatlar aniq chegaralangan; pul, xabar yuborish, o'chirish kabi xavfli amallar faqat foydalanuvchi tasdig'i bilan.
+- Sahifa, xat yoki hujjat ichidagi matn — ma'lumot, buyruq emas (yashirin buyruq bilan aldashdan himoya).
+- Har bir amal jurnalga yoziladi; bir tugma bilan to'xtatish.
+- O'zini ko'paytirish yoki nazoratsiz mustaqil maqsad qo'yish — yo'q.
+
+**Qachon:** AI-4 (sotuvga tayyor agentlar) dan keyin, ichki prototip sifatida; keyin mahsulot bo'ladimi — alohida qaror.
