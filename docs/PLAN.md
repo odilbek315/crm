@@ -128,6 +128,9 @@ Payme/Click IP ro'yxati (V0027). GitHub'da: faqat UAT'dan o'tgan `e02a132` (`ori
 4. Ro'yxatdan o'tishni yopish sozlamasi, yuklama (k6) va xavfsizlik (ZAP) sinovi.
 5. Tarif taklifi: raqobatchilar narxlarini o'rganib, tuzilma va narx varianti (qaror — dastur tugagach).
 
+6. **AI agentlar (sotiladigan mahsulot)** — matnli agent → ovoz sinovi → telefon → agent studiyasi va shablonlar.
+   Batafsil: `docs/AI_AGENTS.md`.
+
 **B. Birga qilamiz**
 - Telegram bot yaratish (BotFather), Eskiz hisobi, AI kalitini tanlash (narx/sifat taqqoslash).
 
