@@ -25,6 +25,9 @@ test("Avtomatika: qoida yaratish → yangi lid → vazifa va jurnal; Telegram bo
   await page.getByLabel("To'liq ism").fill(`AvtoLid ${s}`);
   await page.getByLabel('Email').fill(`avto${s}@example.uz`);
   await page.getByRole('button', { name: 'Saqlash' }).click();
+  // Saqlash so'rovi tugashini kutamiz — aks holda keyingi sahifaga o'tish so'rovni uzib qo'yadi
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText(`AvtoLid ${s}`).first()).toBeVisible();
 
   // Fon ishchisi ~5 soniyada bajaradi
   await page.goto('/settings?tab=automation');

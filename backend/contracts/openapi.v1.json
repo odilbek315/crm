@@ -2033,6 +2033,18 @@
         }
       }
     },
+    "/api/v1/integrations/pbx/3cx-template": {
+      "get": {
+        "tags": [
+          "Crm.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/telephony/status": {
       "get": {
         "tags": [

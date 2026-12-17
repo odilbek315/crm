@@ -83,3 +83,17 @@ export function useConnectPbx() {
 }
 
 export const fmtSec = (s: number | null | undefined) => (s == null ? '—' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+
+/** 3CX CRM shabloni (XML, korxonaning maxfiy manzili bilan) — yuklab olinadi va 3CX'ga import qilinadi. */
+export function useThreeCxTemplate() {
+  return useMutation({
+    mutationFn: async () => {
+      const res = await api.get('/integrations/pbx/3cx-template', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data as Blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'crm-3cx-template.xml';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+  });
+}

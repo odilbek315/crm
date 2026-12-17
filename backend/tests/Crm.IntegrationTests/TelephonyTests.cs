@@ -73,6 +73,65 @@ public class TelephonyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task ThreeCx_template_lookup_and_call_journal()
+    {
+        var (o, _, _, path) = await Setup(secrets: new { webhookToken = "tok-3cx-secret" });
+        var cust = await Id(await o.Post("/api/v1/customers", new { name = "3CX mijoz", email = IdentityTests.Email(), phone = "+998 90 555 44 33", company = "Sinov MChJ" }));
+
+        // Shablon: korxonaning maxfiy manzili va tokeni bilan, ikkala ssenariy
+        var tpl = await o.Get("/api/v1/integrations/pbx/3cx-template");
+        Assert.Equal(HttpStatusCode.OK, tpl.StatusCode);
+        var xml = System.Xml.Linq.XDocument.Parse(await tpl.Content.ReadAsStringAsync());
+        var scen = xml.Root!.Element("Scenarios")!.Elements("Scenario").ToList();
+        var lookupUrl = scen.Single(x => (string?)x.Attribute("Id") == "").Element("Request")!.Attribute("Url")!.Value;
+        Assert.Contains($"{path}/3cx/lookup?token=tok-3cx-secret&number=", lookupUrl);
+        Assert.Contains(scen.Single(x => (string?)x.Attribute("Id") == "ReportCall").Descendants("Value"), v => v.Value == "[CallType]");
+        Assert.Contains(xml.Descendants("Output"), x => (string?)x.Attribute("Type") == "ContactUrl");
+
+        var http = f.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"{path}/3cx/lookup?number=%2B998905554433")).StatusCode);
+        var found = await J(await http.GetAsync($"{path}/3cx/lookup?token=tok-3cx-secret&number=%2B998905554433"));
+        var ct = Assert.Single(found.GetProperty("contacts").EnumerateArray());
+        Assert.Equal(cust, ct.GetProperty("id").GetGuid());
+        Assert.Equal("+998905554433", ct.GetProperty("phone").GetString()); // 3CX qidirilgan raqamni kutadi
+        Assert.EndsWith($"/customers/{cust}", ct.GetProperty("url").GetString());
+        Assert.Equal("Sinov MChJ", ct.GetProperty("company").GetString());
+        Assert.Equal(0, (await J(await http.GetAsync($"{path}/3cx/lookup?token=tok-3cx-secret&number=777"))).GetProperty("contacts").GetArrayLength());
+
+        // Jurnal: javob berilgan kiruvchi (qayta yuborilsa takrorlanmaydi) va javobsiz
+        var end = DateTimeOffset.UtcNow.AddMinutes(-1);
+        object Report(string type, string number, DateTimeOffset start, int talk) => new
+        {
+            callType = type,
+            number,
+            callDirection = "Inbound",
+            agent = "101",
+            duration = TimeSpan.FromSeconds(talk).ToString(@"hh\:mm\:ss"),
+            startUtcMs = start.ToUnixTimeMilliseconds().ToString(),
+            establishedUtcMs = talk > 0 ? start.AddSeconds(10).ToUnixTimeMilliseconds().ToString() : "",
+            endUtcMs = start.AddSeconds(10 + talk).ToUnixTimeMilliseconds().ToString(),
+            summary = talk > 0 ? "Mijoz narx so'radi" : "",
+            recordingUrl = "",
+        };
+        var start = end.AddSeconds(-80);
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync($"{path}/3cx/journal?token=tok-3cx-secret", Report("Inbound", "+998905554433", start, 70))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync($"{path}/3cx/journal?token=tok-3cx-secret", Report("Missed", "+998935550011", start.AddSeconds(5), 0))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync($"{path}/3cx/journal?token=tok-3cx-secret", new { callType = "Boshqa", number = "1" })).StatusCode);
+
+        var calls = (await Calls(o)).EnumerateArray().ToList();
+        Assert.Equal(2, calls.Count);
+        var done = calls.Single(x => x.GetProperty("customerId").ValueKind == JsonValueKind.String);
+        Assert.Equal("completed", done.GetProperty("status").GetString());
+        Assert.Equal(70, done.GetProperty("talkSec").GetInt32());
+        Assert.Equal(80, done.GetProperty("durationSec").GetInt32());
+        var missed = calls.Single(x => x.GetProperty("status").GetString() == "missed");
+        Assert.True(missed.GetProperty("leadCreated").GetBoolean());
+        Assert.Equal(JsonValueKind.String, missed.GetProperty("taskId").ValueKind);
+        Assert.Contains("Mijoz narx so'radi", (string)(await f.Scalar($"select body from activities where entity_id = '{cust}' and kind = 'call'"))!);
+    }
+
+    [Fact]
     public async Task Operator_gets_realtime_signal_for_call_changes()
     {
         var (o, _, _, path) = await Setup();

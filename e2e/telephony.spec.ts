@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { STATE } from './helpers';
 
 test.use({ storageState: STATE });
@@ -14,6 +15,14 @@ test("IP telefoniya: ATS ulash, ichki raqam, qo'ng'iroq popupi, javobsiz → vaz
   await page.getByRole('button', { name: "Manzilni ko'rsatish" }).click();
   const url = (await page.getByTestId('pbx-webhook').textContent())!;
   expect(url).toContain('/api/v1/public/pbx/');
+  // 3CX shabloni: maxfiy manzil bilan, ikkala ssenariy
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: '3CX shablonini yuklab olish (XML)' }).click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toBe('crm-3cx-template.xml');
+  const xml = readFileSync(await file.path(), 'utf8');
+  expect(xml).toContain(`${new URL(url).pathname}/3cx/lookup?`);
+  expect(xml).toContain('Id="ReportCall"');
   const ext = page.getByTestId('pbx-extensions').getByRole('row').filter({ hasText: 'E2E Owner' }).getByRole('textbox');
   await ext.fill('7001');
   await ext.blur();

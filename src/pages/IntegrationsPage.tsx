@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useConnectTelegram } from '../frontend/hooks/useLeadSources';
-import { useConnectPbx, useExtensions, useSetExtension } from '../frontend/hooks/useTelephony';
+import { useConnectPbx, useExtensions, useSetExtension, useThreeCxTemplate } from '../frontend/hooks/useTelephony';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plug, CheckCircle, AlertTriangle, Store } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -151,9 +151,18 @@ function PbxSetup() {
   const connect = useConnectPbx();
   const ext = useExtensions();
   const setExt = useSetExtension();
+  const tpl = useThreeCxTemplate();
   const [draft, setDraft] = useState<Record<string, string>>({});
   return (
     <div className="space-y-4 border-t border-white/10 pt-4">
+      <div className="space-y-2 rounded-lg border border-sky-500/20 bg-sky-500/5 p-3" data-testid="pbx-3cx">
+        <p className="text-sm text-white/80 font-medium">{t('tel.3cx')}</p>
+        <ol className="text-xs text-white/60 list-decimal pl-4 space-y-1">
+          <li>{t('tel.3cx.s1')}</li><li>{t('tel.3cx.s2')}</li><li>{t('tel.3cx.s3')}</li>
+        </ol>
+        <button type="button" className={btnGhost} disabled={tpl.isPending} onClick={() => tpl.mutate()}>{t('tel.3cx.download')}</button>
+        <Notice error={tpl.error} />
+      </div>
       <div className="space-y-2">
         <p className="text-sm text-white/80 font-medium">{t('tel.webhook')}</p>
         <p className="text-xs text-white/50">{t('tel.webhookHint')}</p>

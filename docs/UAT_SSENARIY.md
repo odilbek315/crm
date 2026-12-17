@@ -8,6 +8,9 @@
 
 Quyidagilar hozircha yo'q, xato sifatida yozilmaydi: hujjat faylini yuklash (hujjat faqat nom bilan, mijoz yoki bitim ichidan), "Tez orada" bo'limlari, haqiqiy email, AI uchun Gemini kaliti.
 
+O–W bo'limlari (2026-12 yangiliklari) uchun: tashqi hisob talab qiladigan qadamlar (Telegram bot, Eskiz SMS, AI kaliti, Payme/Click,
+Didox, ochiq domen) hisob/kalit bo'lmasa **⏭** bilan belgilanadi — xato emas. Ular **[tashqi]** deb belgilangan.
+
 ## 1. Tayyorgarlik
 
 Ishtirokchilar (har biriga alohida brauzer profili yoki qurilma):
@@ -186,6 +189,98 @@ Oldin OWN Ombor bo'limida narxi 100 000 UZS mahsulot qo'shsin (N1).
 | N11 | OWN | HR → "Xodim qo'shish", keyin tahrirlang | Ro'yxatda | |
 | N12 | OWN | Moliya va Audit sahifalarida "Eksport" | CSV fayl yuklanadi | |
 
+## O. Ombor rejimi va xizmatlar (OWN, Sozlamalar → Korxona, Ombor)
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| O1 | OWN | Ombor rejimi: "CRM'da", qoldiq faktura chiqarilganda kamaysin, manfiyga ruxsat yo'q | Saqlanadi, tarixda yoziladi | |
+| O2 | OWN | Qoldig'i 5 ta tovarga 6 ta bilan faktura | "Omborda yetarli emas" xabari, faktura yaratilmaydi | |
+| O3 | OWN | Shu tovarga 2 ta bilan faktura, keyin fakturani o'chiring | Qoldiq 3 → yana 5; "Qoldiq harakati"da ikkala yozuv | |
+| O4 | OWN | Ombor → mahsulot qo'shish, Turi "Xizmat" (qoldiqsiz) | Ro'yxatda "Xizmat" belgisi, qoldiq "—" | |
+| O5 | OWN | Xizmatni 10 ta bilan fakturaga qo'shing | Faktura chiqadi, qoldiq so'ralmaydi | |
+| O6 | OWN | Rejim "Tashqi tizim" → mahsulot oynasini oching | Qoldiq maydoni o'chiq, izoh ko'rinadi; keyin rejimni qaytaring | |
+
+## P. Tarif (OWN, Sozlamalar → Tarif)
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| P1 | OWN | Yangi korxona oching (ro'yxatdan o'tish) | 14 kunlik sinov, Biznes imkoniyatlari | |
+| P2 | OWN | Tarif bo'limini oching | Limitlar va ishlatilgani ko'rinadi; narx belgilanmagan bo'lsa "onlayn to'lov hali ulanmagan" | |
+| P3 | OWN | (administrator sinov muddatini tugatadi) | "Bepul" tarif, banner; qulflangan bo'limlarda tushuntirish; ma'lumotlar saqlangan | |
+
+## Q. Integratsiyalar, API va webhook (OWN, Integratsiyalar, Dasturchilar (API))
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| Q1 | OWN | Integratsiyalar sahifasi | Katalog: ulangan / mavjud / rejada; Marketplace bo'limi joyida | |
+| Q2 | OWN | API kalit yarating | Kalit faqat bir marta ko'rinadi | |
+| Q3 | OWN | Webhook qo'shing (masalan webhook.site manzili) [tashqi], "lead.created" | Yangi lid → manzilga imzolangan so'rov keladi | |
+| Q4 | OWN | Webhook manzili sifatida `https://192.168.1.1/x` | Rad etiladi (ichki tarmoq) | |
+| Q5 | S1 | Integratsiyalar sahifasini oching | Ulash/o'chirish tugmalari yo'q (huquq yo'q) | |
+
+## R. AI — korxonaning o'z kaliti (OWN, Integratsiyalar → AI)
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| R1 | OWN | Gemini / OpenAI / Claude kalitini kiriting, "Tekshirish" [tashqi] | "Ishlayapti" yoki tushunarli xato | |
+| R2 | OWN | Mijoz kartasida AI tahlili | Javob o'zbekcha; kalit noto'g'ri bo'lsa tushunarli xabar | |
+
+## S. Lid manbalari (OWN, Lid manbalari)
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| S1 | OWN | Sayt formasi yarating, kodini oching | Joylashtirish kodi va manzil ko'rinadi | |
+| S2 | — | Forma manziliga `?utm_source=google&utm_campaign=qish` bilan lid yuboring | Lid "Yangi", manba va UTM yozilgan; dublikat email qayta lid yaratmaydi | |
+| S3 | OWN | Hisobot: shu oyga reklama xarajatini kiriting | Manba bo'yicha lidlar, konversiya, lid narxi | |
+| S4 | OWN | Telegram bot ulang [tashqi, ochiq domen kerak] | Botga yozilgan xabar lidga aylanadi | |
+
+## T. IP telefoniya (OWN, Integratsiyalar → IP telefoniya, Qo'ng'iroqlar)
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| T1 | OWN | Telefoniyani yoqing, saqlang, "Manzilni ko'rsatish"; o'zingizga ichki raqam 101 | Webhook manzili ko'rinadi, raqam saqlanadi | |
+| T2 | OWN | Webhookga `ringing` hodisasi (mijozning raqami bilan) yuboring — administrator `curl` bilan | 1–2 soniyada o'ng pastda qo'ng'iroq oynasi, mijoz nomi va havola | |
+| T3 | OWN | `missed` hodisasi | Oyna yo'qoladi; Qo'ng'iroqlarda "javobsiz"; "Qayta qo'ng'iroq qiling" vazifasi | |
+| T4 | OWN | Notanish raqamdan `ringing` | "Yangi lid yaratildi" | |
+| T5 | OWN | "3CX shablonini yuklab olish" | `crm-3cx-template.xml` yuklanadi | |
+| T6 | OWN | 3CX: Integrations → CRM → shablonni yuklang; mijoz raqamidan qo'ng'iroq [tashqi, 3CX kerak] | 3CX oynasida mijoz nomi; havola CRM kartasini ochadi | |
+| T7 | OWN | T6 qo'ng'irog'ini tugating | Qo'ng'iroqlar jurnalida va mijoz tarixida yozuv | |
+| T8 | S1 | Qo'ng'iroqlar sahifasi | Faqat o'z qo'ng'iroqlari | |
+| T9 | OWN | Soat 00:00–05:00 orasida qilingan qo'ng'iroq | Ro'yxatda "bugun" ichida ko'rinadi | |
+
+## U. Import, avtomatika, bildirishnomalar
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| U1 | OWN | Mijozlar → "Fayldan import": Excel (10 qator, 2 tasi takror email) | Avval sinov natijasi: 8 yangi, 2 takror; tasdiqlagach qo'shiladi | |
+| U2 | OWN | Noto'g'ri email bor qator | Qator raqami bilan xato ko'rsatiladi | |
+| U3 | OWN | Sozlamalar → Avtomatika → "Yangi qoida": hodisa "yangi lid", amal "vazifa" | Yangi lid kelganda egasiga vazifa; qoidada bajarilish jurnali | |
+| U4 | OWN | "Bitim yutildi → bildirishnoma" | Bildirishnoma keladi | |
+| U5 | OWN | Sozlamalar → Bildirishnomalar → Telegram ulash [tashqi, bot kerak] | Shaxsiy Telegramga xabarlar | |
+| U6 | OWN | Avtomatika: SMS amali [tashqi, Eskiz kerak] | SMS yuboriladi yoki tushunarli xato | |
+
+## V. E-faktura (OWN, BUX)
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| V1 | OWN | Sozlamalar → Korxona → Rekvizitlar: STIR 5 raqam | "9 ta raqam bo'lishi kerak" | |
+| V2 | OWN | To'g'ri rekvizitlar, mijozga STIR, mahsulotga MXIK kodi | Saqlanadi | |
+| V3 | BUX | Moliya → faktura → "E-faktura" | Tekshiruv ro'yxati (nimasi yetishmaydi), QQS bilan qatorlar | |
+| V4 | BUX | Hammasi to'liq bo'lsa: "Qoralama yaratish" → "Yuborildi deb belgilash" → "JSON yuklab olish" | Holat "Yuborilgan"; fayl yuklanadi | |
+| V5 | S1 | E-faktura oynasi | Holatni o'zgartira olmaydi | |
+
+## W. Obuna to'lovi va platforma (OWN, platforma administratori)
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| W1 | Admin | 2FA'siz platforma sahifasi (`/platform`) | "2FA majburiy" xabari | |
+| W2 | Admin | 2FA bilan: Korxonalar, Tariflar, Tizim holati, Jurnal | Hisoblagichlar; korxona ichidagi ma'lumot ko'rinmaydi | |
+| W3 | Admin | Tarifga narx qo'ying | Korxona Tarif bo'limida onlayn to'lov shakli chiqadi | |
+| W4 | Admin | Korxona tarifini qo'lda o'zgartiring | Darhol amal qiladi; platforma jurnalida yozuv | |
+| W5 | OWN | Payme/Click orqali to'lov [tashqi, merchant kerak] | To'lovdan keyin "To'langan muddat" uzayadi | |
+| W6 | OWN | Biznes → Bepul (W4 orqali), webhook bor korxonada yangi lid | Webhook yuborilmaydi; qayta Biznes — yana yuboriladi | |
+| W7 | S1 | `/platform` | "Ruxsat yo'q" | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.
@@ -201,5 +296,6 @@ Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, v
 - 1-darajali xato yo'q; 2-darajalilar tuzatilgan yoki muddati kelishilgan.
 - D, E, I, J bo'limlaridagi huquq sinovlari to'liq o'tgan.
 - H va N bo'limlari o'tgan.
+- O, P, T (T1–T5, T8, T9), U (U1–U4), V va W (W1–W4, W6, W7) o'tgan; **[tashqi]** qadamlar hisob paydo bo'lganda alohida.
 
 Sinovchi: ______________  Sana: ______________  Qaror: ☐ qabul qilindi ☐ qayta sinov

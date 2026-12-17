@@ -122,9 +122,9 @@ Bajarildi (lokal): 0–9-bosqichlar, xizmat turi (V0026), real vaqt qo'ng'iroq o
 Payme/Click IP ro'yxati (V0027). GitHub'da: faqat UAT'dan o'tgan `e02a132` (`origin/feat/dotnet-backend`).
 
 **A. Hozir o'zimiz qila olamiz**
-1. 3CX uchun alohida ulagich (kontakt qidirish + qo'ng'iroq jurnali), keyin Asterisk (AMI/ARI) va OnlinePBX; umumiy webhook qoladi.
+1. ✅ 3CX ulagichi (CRM shabloni: kontakt qidirish + qo'ng'iroq jurnali; haqiqiy 3CX'da sinov kerak). Keyin Asterisk (AMI/ARI) va OnlinePBX; umumiy webhook qoladi.
 2. E-IMZO bilan brauzerda imzolash tayyorgarligi (Didox/Faktura.uz API ruxsati kelguncha — imzolash oqimi va sinov).
-3. UAT ssenariysini 0–10-bosqichlar bilan to'ldirish (`docs/UAT_SSENARIY.md`).
+3. ✅ UAT ssenariysi to'ldirildi (`docs/UAT_SSENARIY.md`, O–W bo'limlari).
 4. Ro'yxatdan o'tishni yopish sozlamasi, yuklama (k6) va xavfsizlik (ZAP) sinovi.
 5. Tarif taklifi: raqobatchilar narxlarini o'rganib, tuzilma va narx varianti (qaror — dastur tugagach).
 

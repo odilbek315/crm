@@ -1305,6 +1305,11 @@ const P: Record<string, Row> = {
   "wh.stockServiceHint": ["Xizmat uchun qoldiq yuritilmaydi.", "Для услуг остаток не ведётся.", "Stock is not tracked for services."],
   "fn.serviceOpt": ["{name} ({price} | xizmat)", "{name} ({price} | услуга)", "{name} ({price} | service)"],
   "pf.h.ipGuard": ["To'lov IP himoyasi", "IP-защита платежей", "Payment IP guard"],
+  "tel.3cx": ["3CX bilan ulash (tavsiya etiladi)", "Подключение 3CX (рекомендуется)", "Connect 3CX (recommended)"],
+  "tel.3cx.s1": ["Shablonni yuklab oling — unda korxonangizning maxfiy manzili bor, uni boshqalarga bermang.", "Скачайте шаблон — в нём секретный адрес вашей компании, не передавайте его посторонним.", "Download the template — it contains your company's secret address; do not share it."],
+  "tel.3cx.s2": ["3CX boshqaruv panelida: Integrations → CRM → shablonni yuklang (Upload/Add) va tanlang.", "В панели 3CX: Integrations → CRM → загрузите шаблон и выберите его.", "In the 3CX admin console: Integrations → CRM → upload the template and select it."],
+  "tel.3cx.s3": ["Qo'ng'iroqda 3CX mijozni CRM'dan topib ko'rsatadi; tugagach qo'ng'iroq jurnalga, mijoz tarixiga yoziladi, javobsiziga vazifa qo'yiladi.", "При звонке 3CX покажет клиента из CRM; после звонка он попадёт в журнал и историю клиента, на пропущенный — задача.", "On a call 3CX shows the customer from the CRM; afterwards the call is logged to the journal and customer history, a missed call becomes a task."],
+  "tel.3cx.download": ["3CX shablonini yuklab olish (XML)", "Скачать шаблон 3CX (XML)", "Download 3CX template (XML)"],
 };
 
 export const pagesUz: Record<string, string> = {};
