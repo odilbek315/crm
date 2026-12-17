@@ -1299,6 +1299,11 @@ const P: Record<string, Row> = {
   "pf.q.emailPending": ["Email navbatda", "Email в очереди", "Email queued"],
   "pf.q.telegramPending": ["Telegram qayta urinish", "Telegram повтор", "Telegram retrying"],
   "pf.audit": ["Platforma jurnali", "Журнал платформы", "Platform audit log"],
+  "wh.kind": ["Turi", "Тип", "Type"],
+  "wh.kind.goods": ["Tovar", "Товар", "Goods"],
+  "wh.kind.service": ["Xizmat", "Услуга", "Service"],
+  "wh.stockServiceHint": ["Xizmat uchun qoldiq yuritilmaydi.", "Для услуг остаток не ведётся.", "Stock is not tracked for services."],
+  "fn.serviceOpt": ["{name} ({price} | xizmat)", "{name} ({price} | услуга)", "{name} ({price} | service)"],
 };
 
 export const pagesUz: Record<string, string> = {};

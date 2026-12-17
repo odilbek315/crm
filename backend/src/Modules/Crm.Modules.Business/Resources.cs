@@ -118,6 +118,7 @@ public static class Resources
             new("cost", "cost", FieldType.Decimal, Min: 0, Max: 100_000_000_000_000m),
             new("currency", "currency", FieldType.Currency),
             new("stock", "stock", FieldType.Decimal, Min: 0, Max: 1_000_000_000),
+            new("kind", "kind", FieldType.Text, Allowed: ["goods", "service"], Filter: true), // service — qoldiqsiz
             new("status", "status", FieldType.Text, Allowed: ["In Stock", "Low Stock", "Out of Stock"], Filter: true),
             new("brand", "brand", FieldType.Text, MaxLength: 100),
             new("mxikCode", "mxik_code", FieldType.Text, MaxLength: 17, Digits: 17),   // MXIK (IKPU)

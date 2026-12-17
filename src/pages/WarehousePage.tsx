@@ -70,7 +70,9 @@ export function WarehousePage() {
   const external = stockPolicy?.current.mode === 'external';
 
   const save = (v: FormValues) => {
-    const body = toBody(v, ['price', 'cost', 'stock'], editing !== 'new') as unknown as ProductData;
+    // Xizmat uchun qoldiq yuritilmaydi — yangi xizmat 0 bilan yaratiladi
+    const vals = v.kind === 'service' && editing === 'new' ? { ...v, stock: '0' } : v;
+    const body = toBody(vals, ['price', 'cost', 'stock'], editing !== 'new') as unknown as ProductData;
     return editing === 'new' || !editing ? create.mutateAsync(body) : update.mutateAsync({ id: editing.id!, data: body });
   };
 
@@ -81,8 +83,9 @@ export function WarehousePage() {
 
   const { data: fx } = useCurrencies();
   // Asosiy valyutaga o'girib qo'shiladi; kursi yo'q mahsulot kirmaydi (tepada ogohlantirish chiqadi)
-  const totalStockValue = products.reduce((sum, p) => sum + (convert(fx, p.price * p.stock, p.currency ?? currency, currency) ?? 0), 0);
-  const lowStockAlerts = products.filter(p => p.stock <= 5 || p.status === 'Low Stock' || p.status === 'Out of Stock').length;
+  const goods = products.filter(p => p.kind !== 'service');
+  const totalStockValue = goods.reduce((sum, p) => sum + (convert(fx, p.price * p.stock, p.currency ?? currency, currency) ?? 0), 0);
+  const lowStockAlerts = goods.filter(p => p.stock <= 5 || p.status === 'Low Stock' || p.status === 'Out of Stock').length;
 
   return (
     <div className="space-y-6">
@@ -187,27 +190,32 @@ export function WarehousePage() {
                       <div className="text-xs font-mono text-muted-foreground mt-0.5">{product.sku}</div>
                     </td>
                     <td className="px-6 py-4 text-muted-foreground">{product.category}</td>
-                    <td className="px-6 py-4 text-right font-mono">
-                      <span className={
-                        product.stock === 0 ? 'text-rose-400' : 
-                        product.stock < 10 ? 'text-amber-400' : 'text-foreground'
-                      }>
-                        {product.stock.toLocaleString()}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <Badge variant={
-                        product.stock > 10 ? 'success' : 
-                        product.stock > 0 ? 'warning' : 'destructive'
-                      } className="bg-opacity-10 shadow-none border border-transparent">
-                        {product.stock > 10 ? tr('wh.in') : product.stock > 0 ? tr('wh.low') : tr('wh.out')}
-                      </Badge>
-                    </td>
+                    {product.kind === 'service' ? (<>
+                      <td className="px-6 py-4 text-right font-mono text-white/30">—</td>
+                      <td className="px-6 py-4"><Badge variant="secondary" data-testid="kind-service" className="shadow-none">{tr('wh.kind.service')}</Badge></td>
+                    </>) : (<>
+                      <td className="px-6 py-4 text-right font-mono">
+                        <span className={
+                          product.stock === 0 ? 'text-rose-400' : 
+                          product.stock < 10 ? 'text-amber-400' : 'text-foreground'
+                        }>
+                          {product.stock.toLocaleString()}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <Badge variant={
+                          product.stock > 10 ? 'success' : 
+                          product.stock > 0 ? 'warning' : 'destructive'
+                        } className="bg-opacity-10 shadow-none border border-transparent">
+                          {product.stock > 10 ? tr('wh.in') : product.stock > 0 ? tr('wh.low') : tr('wh.out')}
+                        </Badge>
+                      </td>
+                    </>)}
                     <td className="px-6 py-4 text-right font-mono text-muted-foreground">
                       {money(product.price, product.currency)}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <Button variant="ghost" size="icon" aria-label={`${tr('stk.movements')}: ${product.name}`} onClick={() => setHistory(product)}><History className="size-4 text-white/60" /></Button>
+                      {product.kind !== 'service' && <Button variant="ghost" size="icon" aria-label={`${tr('stk.movements')}: ${product.name}`} onClick={() => setHistory(product)}><History className="size-4 text-white/60" /></Button>}
                       {can('products.write') && <Button variant="ghost" size="icon" aria-label={tr('c.edit')} onClick={() => setEditing(product)}><Pencil className="size-4 text-white/60" /></Button>}
                       {can('products.delete') && <Button variant="ghost" size="icon" aria-label={tr('c.delete')}
                         onClick={() => confirm(tr('c.deleteConfirm', { name: product.name })) && remove.mutate(product.id!, { onError: (e) => alert(apiErrorMessage(e)) })}><Trash2 className="size-4 text-white/60" /></Button>}
@@ -229,12 +237,13 @@ export function WarehousePage() {
       {editing && (
         <FormModal
           title={editing === 'new' ? tr('wh.add') : tr('wh.edit')}
-          initial={editing === 'new' ? { currency, price: '0', cost: '0', stock: '0' } : {
-            name: editing.name, sku: editing.sku, category: editing.category, brand: editing.brand ?? '',
+          initial={editing === 'new' ? { currency, price: '0', cost: '0', stock: '0', kind: 'goods' } : {
+            kind: editing.kind ?? 'goods', name: editing.name, sku: editing.sku, category: editing.category, brand: editing.brand ?? '',
             price: String(editing.price), cost: String(editing.cost ?? 0), currency: editing.currency ?? currency, stock: String(editing.stock),
             mxikCode: editing.mxikCode ?? '', packageCode: editing.packageCode ?? '', unitName: editing.unitName ?? '',
           }}
           fields={[
+            { name: 'kind', label: tr('wh.kind'), type: 'select', options: [{ value: 'goods', label: tr('wh.kind.goods') }, { value: 'service', label: tr('wh.kind.service') }] },
             { name: 'name', label: tr('wh.name'), required: true },
             { name: 'sku', label: 'SKU', required: true, maxLength: 100 },
             { name: 'category', label: tr('wh.category'), required: true, maxLength: 100 },
@@ -242,7 +251,7 @@ export function WarehousePage() {
             { name: 'price', label: tr('wh.unitPrice'), type: 'number', min: 0, required: true },
             { name: 'cost', label: tr('wh.cost'), type: 'number', min: 0 },
             { name: 'currency', label: tr('org.currency'), type: 'currency' },
-            { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true, disabled: external, hint: external ? tr('stk.externalHint') : undefined },
+            { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true, disabled: external, hint: external ? tr('stk.externalHint') : tr('wh.stockServiceHint') },
             { name: 'mxikCode', label: tr('ef.mxik'), maxLength: 17, hint: tr('ef.mxikHint') },
             { name: 'packageCode', label: tr('ef.package'), maxLength: 20 },
             { name: 'unitName', label: tr('ef.unit'), maxLength: 50 },

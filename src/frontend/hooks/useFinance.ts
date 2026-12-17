@@ -19,6 +19,7 @@ export interface ProductData {
   cost: number;
   currency: string;
   stock: number;
+  kind?: 'goods' | 'service';
   status: string;
   brand?: string | null;
 }

@@ -61,6 +61,42 @@ public class StockTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Service_products_skip_stock_checks_and_movements()
+    {
+        var (o, customer) = await Org(f);
+        var svc = await Id(await o.Post("/api/v1/products", new { name = "Yetkazib berish", sku = "SV-" + Guid.NewGuid().ToString("N")[..8], category = "Xizmat", price = 50, kind = "service" }));
+        Assert.Equal("service", (await J(await o.Get($"/api/v1/products/{svc}"))).GetProperty("kind").GetString());
+        var goods = await Product(o, 3);
+        Assert.Equal("goods", (await J(await o.Get($"/api/v1/products/{goods}"))).GetProperty("kind").GetString());
+
+        // Xizmat qoldig'i 0 bo'lsa ham faktura o'tadi; tovar odatdagidek kamayadi
+        var inv = await Id(await o.Post("/api/v1/invoices", new
+        {
+            customerId = customer,
+            dueDate = "2030-01-01",
+            items = new object[] { new { productId = svc, quantity = 5 }, new { productId = goods, quantity = 2 } }
+        }));
+        Assert.Equal(0m, await Stock(o, svc));
+        Assert.Equal(1m, await Stock(o, goods));
+        Assert.Empty(await Moves(o, svc));
+
+        // Tovar yetmasa — xizmat bo'lgani uchun emas, tovar uchun rad etiladi
+        var tooMuch = await o.Post("/api/v1/invoices", new
+        {
+            customerId = customer,
+            dueDate = "2030-01-01",
+            items = new object[] { new { productId = svc, quantity = 1 }, new { productId = goods, quantity = 2 } }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, tooMuch.StatusCode);
+        Assert.Contains("Sement", await tooMuch.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Delete($"/api/v1/invoices/{inv}")).StatusCode);
+        Assert.Equal(0m, await Stock(o, svc));
+        Assert.Equal(3m, await Stock(o, goods));
+        Assert.Equal(HttpStatusCode.BadRequest, (await o.Patch($"/api/v1/products/{svc}", new { kind = "rent" })).StatusCode);
+    }
+
+    [Fact]
     public async Task Payment_trigger_uses_the_policy_snapshot_of_each_invoice()
     {
         var (o, customer) = await Org(f);

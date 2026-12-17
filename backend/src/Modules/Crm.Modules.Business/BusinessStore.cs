@@ -324,7 +324,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         decimal valuation = 0;
         if (a.Can("products.read"))
         {
-            await using var p = new NpgsqlCommand($"select coalesce(sum({Fx.Base("cost * stock", "currency")}),0) from products where deleted_at is null", c, tx);
+            await using var p = new NpgsqlCommand($"select coalesce(sum({Fx.Base("cost * stock", "currency")}),0) from products where deleted_at is null and kind = 'goods'", c, tx);
             p.Parameters.AddWithValue("tz", tz);
             valuation = (decimal)(await p.ExecuteScalarAsync(ct))!;
         }

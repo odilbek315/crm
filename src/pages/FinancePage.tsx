@@ -451,8 +451,8 @@ export function FinancePage() {
                         >
                           <option value="" className="bg-[#0a0a0a]">{tr('fn.pickProduct')}</option>
                           {products?.map(p => (
-                            <option key={p.id} value={p.id} disabled={p.stock <= 0} className="bg-[#0a0a0a]">
-                              {tr('fn.productOpt', { name: p.name, price: money(p.price, p.currency), stock: p.stock })}
+                            <option key={p.id} value={p.id} disabled={p.kind !== 'service' && p.stock <= 0} className="bg-[#0a0a0a]">
+                              {p.kind === 'service' ? tr('fn.serviceOpt', { name: p.name, price: money(p.price, p.currency) }) : tr('fn.productOpt', { name: p.name, price: money(p.price, p.currency), stock: p.stock })}
                             </option>
                           ))}
                         </select>
