@@ -116,6 +116,28 @@ Umumiy: `id uuid v7`, `created_at/updated_at`, tenant jadvalda `org_id`, `delete
 - [ ] UAT muhiti → foydalanuvchi UAT → tasdiqdan keyingina push/merge
 - **Qabul:** High/Critical topilma yo'q; yuklama maqsadlari bajarilgan; UAT tasdiqlangan.
 
+## Keyingi reja (2026-12-18, foydalanuvchi javoblari asosida)
+
+Bajarildi (lokal): 0–9-bosqichlar, xizmat turi (V0026), real vaqt qo'ng'iroq oynasi, tarif tushganda webhooklar to'xtashi,
+Payme/Click IP ro'yxati (V0027). GitHub'da: faqat UAT'dan o'tgan `e02a132` (`origin/feat/dotnet-backend`).
+
+**A. Hozir o'zimiz qila olamiz**
+1. 3CX uchun alohida ulagich (kontakt qidirish + qo'ng'iroq jurnali), keyin Asterisk (AMI/ARI) va OnlinePBX; umumiy webhook qoladi.
+2. E-IMZO bilan brauzerda imzolash tayyorgarligi (Didox/Faktura.uz API ruxsati kelguncha — imzolash oqimi va sinov).
+3. UAT ssenariysini 0–10-bosqichlar bilan to'ldirish (`docs/UAT_SSENARIY.md`).
+4. Ro'yxatdan o'tishni yopish sozlamasi, yuklama (k6) va xavfsizlik (ZAP) sinovi.
+5. Tarif taklifi: raqobatchilar narxlarini o'rganib, tuzilma va narx varianti (qaror — dastur tugagach).
+
+**B. Birga qilamiz**
+- Telegram bot yaratish (BotFather), Eskiz hisobi, AI kalitini tanlash (narx/sifat taqqoslash).
+
+**C. Tashqi javob kutilmoqda**
+- Platforma admini uchun yangi email (eslatib turiladi) · domen (sotuvdan oldin) · Payme/Click/Uzum/Paynet shartnomalari ·
+  Didox API ruxsati · Meta ilovasi (direktor orqali).
+
+**D. UAT** — foydalanuvchi "UAT qilamiz" deganda: UAT bazasi zaxirasi → yangi image → migratsiyalar V0017–V0027 → smoke →
+yangi ssenariy bo'limlari. O'tgan qism GitHub'dagi shoxga push qilinadi (main emas).
+
 ## Ochiq qarorlar
 - [ ] Token saqlash: cookie + CSRF double-submit (taklif)
 - [ ] ORM: EF Core + Dapper (taklif)
