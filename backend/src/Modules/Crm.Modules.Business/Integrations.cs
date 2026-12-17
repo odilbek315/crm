@@ -124,7 +124,7 @@ public static class IntegrationCatalog
             [new("originateUrl", Required: false), new("allowedIps", Required: false), new("autoLead", Required: false, Kind: "bool"),
              new("missedTask", Required: false, Kind: "bool"), new("webhookToken", Secret: true, Required: false), new("originateToken", Secret: true, Required: false)]),
         // Bildirishnomalar — 7-bosqich
-        new("sms_eskiz", "notifications", "SMS (Eskiz)", "planned", "standard", [new("email"), new("password", Secret: true), new("from", Required: false)]),
+        new("sms_eskiz", "notifications", "SMS (Eskiz)", "available", "standard", [new("email"), new("password", Secret: true), new("from", Required: false)]),
         // Elektron faktura — 8-bosqich
         new("didox", "einvoice", "Didox", "planned", "business", []),
         new("faktura_uz", "einvoice", "Faktura.uz", "planned", "business", []),

@@ -57,6 +57,21 @@ public sealed class TelegramBot(NpgsqlDataSource ds, IHttpClientFactory http, IC
 
     private sealed class TelegramError(string message) : Exception(message);
 
+    /// <summary>Boshqa modullar uchun: bot nomini olish (null — token noto'g'ri yoki tarmoq xatosi).</summary>
+    public async Task<string?> Username(string token, CancellationToken ct)
+    {
+        try { var me = await Call(token, "getMe", null, ct); return me?.TryGetProperty("username", out var u) == true ? u.GetString() : null; }
+        catch (Exception e) when (e is TelegramError or HttpRequestException or TaskCanceledException) { return null; }
+    }
+
+    /// <summary>Matnli xabar yuborish; xato bo'lsa sababi qaytadi.</summary>
+    public async Task<string?> SendText(string token, long chatId, string text, CancellationToken ct)
+    {
+        try { await Call(token, "sendMessage", new { chat_id = chatId, text, disable_web_page_preview = true }, ct); return null; }
+        catch (TelegramError e) { return e.Message; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return "Telegram'ga ulanib bo'lmadi"; }
+    }
+
     public async Task<string?> Test(IReadOnlyDictionary<string, string> config, IReadOnlyDictionary<string, string> secrets, CancellationToken ct)
     {
         if (!secrets.TryGetValue("botToken", out var token) || string.IsNullOrWhiteSpace(token)) return "Bot tokeni kiritilmagan";
@@ -135,6 +150,33 @@ public sealed class TelegramBot(NpgsqlDataSource ds, IHttpClientFactory http, IC
         return Results.Ok();
     }
 
+    private async Task<bool> LinkUser(Guid org, Guid owner, string code, long chatId, string? username, CancellationToken ct)
+    {
+        if (code.Length is < 16 or > 64) return false;
+        var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(org, owner), ct);
+        await using var _ = c; await using var __ = tx;
+        Guid user;
+        await using (var q = new NpgsqlCommand("delete from telegram_link_codes where code = @c and expires_at > now() returning user_id", c, tx))
+        {
+            q.Parameters.AddWithValue("c", code);
+            if (await q.ExecuteScalarAsync(ct) is not Guid u) return false;
+            user = u;
+        }
+        await using (var q = new NpgsqlCommand("""
+            delete from user_telegram where chat_id = @chat and user_id <> @u;
+            insert into user_telegram(org_id, user_id, chat_id, username) values (@o, @u, @chat, @un)
+            on conflict (org_id, user_id) do update set chat_id = excluded.chat_id, username = excluded.username, linked_at = now()
+            """, c, tx))
+        {
+            q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("u", user); q.Parameters.AddWithValue("chat", chatId);
+            q.Parameters.AddWithValue("un", NpgsqlTypes.NpgsqlDbType.Text, (object?)username ?? DBNull.Value);
+            await q.ExecuteNonQueryAsync(ct);
+        }
+        await AuditLog.Append(c, tx, "user.telegram_linked", "user", user.ToString(), null, null, ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
     private async Task Handle(Guid org, Guid owner, string token, IReadOnlyDictionary<string, string> config, JsonElement update, CancellationToken ct)
     {
         if (!update.TryGetProperty("message", out var m)) return;
@@ -151,6 +193,16 @@ public sealed class TelegramBot(NpgsqlDataSource ds, IHttpClientFactory http, IC
         {
             phone = Str(contact, "phone_number");
             if (phone is not null && !phone.StartsWith('+')) phone = "+" + phone;
+        }
+        // Xodim o'z Telegram'ini bildirishnomalar uchun bog'layapti: /start link_<kod>
+        if (text?.StartsWith("/start link_", StringComparison.Ordinal) == true)
+        {
+            var linkReply = await LinkUser(org, owner, text["/start link_".Length..].Trim(), chatId, username, ct)
+                ? "✅ Bildirishnomalar ulandi. Endi vazifa va tayinlovlar shu yerga keladi."
+                : "Havola eskirgan yoki noto'g'ri. CRM'da qaytadan \"Telegram'ni ulash\" ni bosing.";
+            try { await Call(token, "sendMessage", new { chat_id = chatId, text = linkReply }, ct); }
+            catch (Exception e) when (e is TelegramError or HttpRequestException or TaskCanceledException) { log.LogWarning("Telegram javobi yuborilmadi: {Msg}", e.Message); }
+            return;
         }
         if (!(await plans.Get(org, ct)).Has("lead_sources")) return;
 

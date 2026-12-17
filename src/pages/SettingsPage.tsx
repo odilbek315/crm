@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Shield, Users, KeyRound, Network, Building, Filter, Palette, CreditCard } from 'lucide-react';
+import { Shield, Users, KeyRound, Network, Building, Filter, Palette, CreditCard, Workflow, Bell } from 'lucide-react';
+import { AutomationTab } from './settings/AutomationTab';
+import { NotificationsTab } from './settings/NotificationsTab';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
 import { SecurityTab } from './settings/SecurityTab';
@@ -31,6 +33,8 @@ export function SettingsPage() {
     { id: 'pipelines', label: tr('st.tab.pipelines'), icon: Filter, show: !!access && 'deals.read' in access.permissions },
     { id: 'org', label: tr('st.tab.org'), icon: Building, show: !!access },
     { id: 'billing', label: tr('st.tab.billing'), icon: CreditCard, show: !!access },
+    { id: 'automation', label: tr('st.tab.automation'), icon: Workflow, show: !!access && 'automation.manage' in access.permissions },
+    { id: 'notifications', label: tr('st.tab.notifications'), icon: Bell, show: !!access },
   ].filter((t) => t.show);
 
   return (
@@ -62,6 +66,8 @@ export function SettingsPage() {
           {access && !access.mfaBlocked && tab === 'pipelines' && <PipelinesTab access={access} />}
           {access && !access.mfaBlocked && tab === 'org' && <OrganizationTab access={access} />}
           {access && !access.mfaBlocked && tab === 'billing' && <BillingTab />}
+          {access && !access.mfaBlocked && tab === 'automation' && <AutomationTab />}
+          {access && !access.mfaBlocked && tab === 'notifications' && <NotificationsTab />}
         </div>
       </div>
     </div>

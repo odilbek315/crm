@@ -170,7 +170,8 @@ export function DashboardLayout() {
   const { data: notif } = useNotifications();
   const { one: markOne, all: markAll } = useMarkNotifications();
   const unreadCount = notif?.unread ?? 0;
-  const ENTITY_ROUTE: Record<string, string> = { tasks: '/tasks', deals: '/deals/', leads: '/leads/', customers: '/customers/' };
+  const ENTITY_ROUTE: Record<string, string> = { tasks: '/tasks', deals: '/deals/', leads: '/leads/', customers: '/customers/', calls: '/calls', invoices: '/sales' };
+  const LIST_ONLY = ['tasks', 'calls', 'invoices'];
 
   // Global qidiruv: har resurs serverda (RLS + ko'lam) qidiriladi, faqat 2+ belgidan keyin va kechiktirib.
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -352,7 +353,7 @@ export function DashboardLayout() {
                 <div className="max-h-[350px] overflow-y-auto custom-scrollbar">
                    {(notif?.items ?? []).length === 0 && <p className="p-6 text-center text-xs text-white/40">{t('nav.noNotif')}</p>}
                    {(notif?.items ?? []).map((n) => (
-                     <button key={n.id} onClick={() => { markOne.mutate(n.id); setShowNotifications(false); const base = ENTITY_ROUTE[n.entity] ?? '/'; navigate(n.entity === 'tasks' ? base : base + n.entityId); }}
+                     <button key={n.id} onClick={() => { markOne.mutate(n.id); setShowNotifications(false); const base = ENTITY_ROUTE[n.entity] ?? '/'; navigate(LIST_ONLY.includes(n.entity) ? base : base + n.entityId); }}
                        className={cn('w-full text-left px-4 py-3 border-b border-white/5 hover:bg-white/5 transition-colors', !n.readAt && 'bg-sky-500/5')}>
                        <p className={cn('text-sm', n.readAt ? 'text-white/60' : 'text-white')}>{t(`nt.${n.kind}`, { who: n.actorName ?? t('nt.someone') })}</p>
                        <p className="text-xs text-white/50 truncate">{n.title}</p>

@@ -133,6 +133,7 @@ api.MapBilling();
 api.MapBusiness();
 api.MapIntegrations();
 api.MapLeadSources();
+api.MapAutomation();
 api.MapChat();
 
 app.Run();

@@ -49,7 +49,7 @@ public sealed class NotificationMailer(IServiceProvider sp, IConfiguration cfg, 
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                var what = n.Kind == "task_assigned" ? "Sizga vazifa tayinlandi" : "Siz mas'ul etib tayinlandingiz";
+                var what = n.Kind switch { "task_assigned" => "Sizga vazifa tayinlandi", "automation" => "Avtomatik eslatma", _ => "Siz mas'ul etib tayinlandingiz" };
                 var link = n.Entity == "tasks" ? $"{baseUrl}/tasks" : $"{baseUrl}/{n.Entity}/{n.EntityId}";
                 await mail.Send(n.Email, $"{what}: {n.Title}",
                     $"Assalomu alaykum, {n.UserName}!\n\n{what}: {n.Title}\nKorxona: {n.OrgName}\n{(n.ActorName is null ? "" : $"Tayinlagan: {n.ActorName}\n")}\n{link}\n",
