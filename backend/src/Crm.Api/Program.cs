@@ -135,6 +135,8 @@ api.MapIntegrations();
 api.MapLeadSources();
 api.MapAutomation();
 api.MapEInvoice();
+api.MapPayments();
+api.MapPlatform();
 api.MapChat();
 
 app.Run();

@@ -1,9 +1,12 @@
-import React from 'react';
-import { Check, Minus } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Minus, CreditCard } from 'lucide-react';
+import { api } from '../../lib/api';
+import { useAuth } from '../../lib/core/auth/AuthContext';
+import { useMyAccess } from '../../frontend/hooks/useOrgAdmin';
 import { useI18n } from '../../lib/i18n';
 import { formatDateTime } from '../../lib/locale';
-import { daysLeft, useBilling } from '../../frontend/hooks/useBilling';
-import { Section } from './ui';
+import { daysLeft, useBilling, usePayProviders, useBillingInvoices, Billing } from '../../frontend/hooks/useBilling';
+import { Section, Notice, selectClass, btnPrimary } from './ui';
 
 const LIMITS = ['users', 'customers', 'pipelines'] as const;
 
@@ -23,6 +26,7 @@ export function BillingTab() {
       <Section title={t('bl.title')} hint={t('bl.hint')}>
         <p className="text-lg text-white" data-testid="plan-name">{p.name} <span className="ml-2 text-xs rounded-full border border-white/15 px-2 py-0.5 text-white/70">{statusText}</span></p>
         {p.status === 'trial' && p.trialEndsAt && <p className="text-xs text-white/50">{t('bl.trialEnds')}: {formatDateTime(p.trialEndsAt)}</p>}
+        {p.paidUntil && <p className="text-xs text-white/50" data-testid="paid-until">{t('bl.paidUntil')}: {formatDateTime(p.paidUntil)}</p>}
         <div className="grid gap-3 sm:grid-cols-3 pt-2">
           {LIMITS.map((k) => {
             const used = data.usage[k] ?? 0; const max = p.limits[k];
@@ -37,6 +41,8 @@ export function BillingTab() {
           })}
         </div>
       </Section>
+
+      <PaySection data={data} />
 
       <Section title={t('bl.compare')} hint={t('bl.changeHint')}>
         <div className="overflow-x-auto">
@@ -61,5 +67,71 @@ export function BillingTab() {
         </div>
       </Section>
     </div>
+  );
+}
+
+/** Onlayn to'lov: tarif + muddat → provayder sahifasi. Faqat egasi (org.billing); narxi belgilangan tariflar. */
+function PaySection({ data }: { data: Billing }) {
+  const { t } = useI18n();
+  const { activeOrgId } = useAuth();
+  const { data: access } = useMyAccess(activeOrgId);
+  const canPay = !!access && 'org.billing' in access.permissions;
+  const { data: providers } = usePayProviders();
+  const { data: invoices = [] } = useBillingInvoices(canPay);
+  const payable = data.plans.filter((x) => (x.priceMonthlyUzs ?? 0) > 0);
+  const [plan, setPlan] = useState('');
+  const [months, setMonths] = useState(1);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const chosen = payable.find((x) => x.code === (plan || data.plan.subscribedPlan)) ?? payable[0];
+  const enabled = (['payme', 'click'] as const).filter((k) => providers?.[k]);
+  if (!canPay) return null;
+
+  const pay = async (provider: 'payme' | 'click') => {
+    if (!chosen) return;
+    setBusy(true); setError(null);
+    try {
+      const r = (await api.post('/billing/checkout', { plan: chosen.code, months, provider })).data as { url: string };
+      window.location.assign(r.url);
+    } catch (e) { setError(e); setBusy(false); }
+  };
+
+  return (
+    <Section title={t('bl.pay')} hint={t('bl.payHint')}>
+      <Notice error={error} />
+      {payable.length === 0 || enabled.length === 0 ? (
+        <p className="text-sm text-white/50" data-testid="pay-unavailable">{payable.length === 0 ? t('bl.noPrices') : t('bl.noProviders')}</p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3" data-testid="pay-form">
+          <select aria-label={t('bl.payPlan')} className={selectClass} value={chosen?.code} onChange={(e) => setPlan(e.target.value)}>
+            {payable.map((x) => <option key={x.code} value={x.code}>{x.name} — {x.priceMonthlyUzs!.toLocaleString()} so'm/oy</option>)}
+          </select>
+          <select aria-label={t('bl.payMonths')} className={selectClass} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+            {[1, 3, 6, 12].map((m) => <option key={m} value={m}>{t('bl.months', { n: String(m) })}</option>)}
+          </select>
+          <span className="text-white" data-testid="pay-total">{((chosen?.priceMonthlyUzs ?? 0) * months).toLocaleString()} so'm</span>
+          {enabled.map((k) => (
+            <button key={k} type="button" className={btnPrimary} disabled={busy} onClick={() => pay(k)}>
+              <CreditCard className="size-4 inline mr-1" />{k === 'payme' ? 'Payme' : 'Click'}
+            </button>
+          ))}
+        </div>
+      )}
+      {invoices.length > 0 && (
+        <table className="w-full text-xs mt-3" data-testid="billing-invoices">
+          <tbody>
+            {invoices.map((i) => (
+              <tr key={i.id} className="border-t border-white/5">
+                <td className="py-1.5 pr-2 text-white/50">№ {i.number}</td>
+                <td className="pr-2 text-white/80">{data.plans.find((x) => x.code === i.plan)?.name ?? i.plan} · {t('bl.months', { n: String(i.months) })}</td>
+                <td className="pr-2 text-white">{i.amount.toLocaleString()} so'm</td>
+                <td className={`pr-2 ${i.status === 'paid' ? 'text-emerald-300' : i.status === 'pending' ? 'text-amber-300' : 'text-white/40'}`}>{t(`bl.inv.${i.status}`)}</td>
+                <td className="text-white/50">{i.paidAt ? formatDateTime(i.paidAt) : formatDateTime(i.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Section>
   );
 }

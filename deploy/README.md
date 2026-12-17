@@ -32,6 +32,13 @@ To'xtatish: `docker compose -f compose.uat.yml --profile mailpit stop` · qayta 
 ## Valyutalar va QQS
 Sozlamalar → Korxona: asosiy valyuta, QQS (o'chiq / narx ichida / narx ustiga, stavka), kurslar (qo'lda yoki Markaziy bankdan avtomatik). O'tgan kun kursi o'zgartirilmaydi.
 
+## Platforma admini va to'lovlar (ixtiyoriy)
+`.env` ga qo'shiladi (bo'sh qolsa — o'chiq):
+- `PLATFORM_ADMIN_EMAILS` — platforma admini emaillari (vergul bilan). Kirish uchun shu foydalanuvchida 2FA yoqilgan bo'lishi shart; menyuda "Platforma boshqaruvi" chiqadi.
+- `PAYME_MERCHANT_ID`, `PAYME_KEY` (sinov uchun `PAYME_CHECKOUT_BASE=https://test.paycom.uz`) — Payme kabinetida endpoint: `https://<domen>/api/v1/public/payments/payme`, hisob maydoni `invoice_id`.
+- `CLICK_SERVICE_ID`, `CLICK_MERCHANT_ID`, `CLICK_SECRET_KEY` — Click kabinetida Prepare: `.../api/v1/public/payments/click/prepare`, Complete: `.../click/complete`.
+- Tarif narxlari platforma admini sahifasida belgilanadi; narxsiz tarifni onlayn to'lab bo'lmaydi.
+
 ## Yangilash
 `git pull` → `docker compose -f compose.uat.yml up -d --build` (migratsiyalar avtomatik, faqat oldinga). Avval zaxira borligini tekshiring.
 

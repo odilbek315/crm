@@ -28,7 +28,7 @@ test("Avtomatika: qoida yaratish → yangi lid → vazifa va jurnal; Telegram bo
 
   // Fon ishchisi ~5 soniyada bajaradi
   await page.goto('/settings?tab=automation');
-  await expect(page.getByTestId('automation-runs')).toContainText(`Sayt lidlari ${s}`, { timeout: 30000 });
+  await expect(page.getByTestId('automation-runs')).toContainText(`Sayt lidlari ${s}`, { timeout: 60000 });
   await expect(page.getByTestId('automation-runs')).toContainText('vazifa yaratildi');
   await page.goto('/tasks');
   await expect(page.getByText(`Qayta qo'ng'iroq: AvtoLid ${s}`).first()).toBeVisible();

@@ -36,6 +36,8 @@ public static class BusinessServiceExtensions
         s.AddLeadSources();
         s.AddAutomation();
         s.AddEInvoice();
+        s.AddPayments();
+        s.AddPlatform();
         s.AddTelephony();
         s.AddSingleton<ImportStore>();
         s.AddSingleton<GeminiAdapter>();

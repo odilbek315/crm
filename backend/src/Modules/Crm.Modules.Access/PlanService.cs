@@ -36,7 +36,7 @@ public sealed class PlanService(NpgsqlDataSource ds) : IPlanService
         ["external_stock"] = "Tashqi ombor tizimi",
         ["marketplace"] = "Marketplace",
     };
-    private static readonly Dictionary<string, string> LimitNames = new() { ["users"] = "foydalanuvchilar", ["customers"] = "mijozlar", ["pipelines"] = "varonkalar" };
+    public static readonly Dictionary<string, string> LimitNames = new() { ["users"] = "foydalanuvchilar", ["customers"] = "mijozlar", ["pipelines"] = "varonkalar" };
     public static readonly Dictionary<string, int> TierRank = new() { ["free"] = 0, ["standard"] = 1, ["business"] = 2 };
 
     public async Task<PlanInfo[]> Catalog(CancellationToken ct = default)
@@ -72,7 +72,8 @@ public sealed class PlanService(NpgsqlDataSource ds) : IPlanService
         var plan = new OrgPlan(j.GetProperty("code").GetString()!, j.GetProperty("name").GetString()!, j.GetProperty("rank").GetInt32(),
             j.GetProperty("status").GetString()!, j.GetProperty("subscribedPlan").GetString()!,
             j.GetProperty("trialEndsAt").ValueKind == JsonValueKind.Null ? null : j.GetProperty("trialEndsAt").GetDateTimeOffset().UtcDateTime,
-            Limits(j.GetProperty("limits").GetRawText()), j.GetProperty("features").EnumerateArray().Select(x => x.GetString()!).ToHashSet());
+            Limits(j.GetProperty("limits").GetRawText()), j.GetProperty("features").EnumerateArray().Select(x => x.GetString()!).ToHashSet(),
+            j.TryGetProperty("paidUntil", out var pu) && pu.ValueKind != JsonValueKind.Null ? pu.GetDateTimeOffset().UtcDateTime : null);
         _cache[orgId] = (plan, DateTime.UtcNow.Add(Ttl));
         return plan;
     }
@@ -117,6 +118,7 @@ public sealed class PlanService(NpgsqlDataSource ds) : IPlanService
     }
 
     public void Invalidate(Guid orgId) => _cache.TryRemove(orgId, out _);
+    public void InvalidateAll() { _cache.Clear(); _catalog = ([], DateTime.MinValue); }
 }
 
 public static class PlanExtensions
@@ -154,7 +156,7 @@ public static class PlanExtensions
             var plan = await plans.Get(a.OrgId, ct);
             return Results.Ok(new
             {
-                plan = new { plan.Code, plan.Name, plan.Rank, plan.Status, plan.SubscribedPlan, plan.TrialEndsAt, limits = plan.Limits, features = plan.Features.Order() },
+                plan = new { plan.Code, plan.Name, plan.Rank, plan.Status, plan.SubscribedPlan, plan.TrialEndsAt, plan.PaidUntil, limits = plan.Limits, features = plan.Features.Order() },
                 usage = await plans.Usage(a.OrgId, ct),
                 plans = await plans.Catalog(ct),
                 featureNames = PlanService.FeatureNames,

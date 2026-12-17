@@ -71,6 +71,12 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseSetting("Rates:PollSeconds", "0");
         b.UseSetting("Webhooks:PollSeconds", "0");
         b.UseSetting("Automation:PollSeconds", "0");
+        b.UseSetting("Platform:AdminEmails", PlatformAdminEmail);
+        b.UseSetting("Payments:Payme:MerchantId", "test-merchant");
+        b.UseSetting("Payments:Payme:Key", "payme-test-key");
+        b.UseSetting("Payments:Click:ServiceId", "111");
+        b.UseSetting("Payments:Click:MerchantId", "222");
+        b.UseSetting("Payments:Click:SecretKey", "click-secret");
         b.UseSetting("Eskiz:ApiBase", "https://eskiz.test/api");
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
         b.UseSetting("Public:ApiBaseUrl", "https://crm.example.test");
@@ -96,6 +102,8 @@ public class TestingFactory : WebApplicationFactory<Program>
     public FakeRates Rates { get; } = new();
     public FakeHooks Hooks { get; } = new();
     public FakeAiHttp AiHttp { get; } = new();
+    /// <summary>Har bir fabrika nusxasi uchun alohida platforma admini emaili.</summary>
+    public string PlatformAdminEmail { get; } = $"platform-{Guid.NewGuid():N}@example.test";
 }
 
 /// <summary>Haqiqiy PostgreSQL (Testcontainers) bilan to'liq API. Migratsiyalar migrator roli bilan, ilova crm_app roli bilan ulanadi.</summary>

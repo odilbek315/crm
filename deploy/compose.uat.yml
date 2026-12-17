@@ -20,6 +20,14 @@ x-api-env: &api-env
   Reports__TimeZone: ${TIME_ZONE}
   Proxy__TrustedNetwork: 172.31.77.0/24
   Migrations__Dir: /app/db/migrations
+  # Platforma admini (vergul bilan emaillar; 2FA yoqilgan bo'lishi shart) va obuna to'lovlari — bo'sh bo'lsa o'chiq
+  Platform__AdminEmails: ${PLATFORM_ADMIN_EMAILS:-}
+  Payments__Payme__MerchantId: ${PAYME_MERCHANT_ID:-}
+  Payments__Payme__Key: ${PAYME_KEY:-}
+  Payments__Payme__CheckoutBase: ${PAYME_CHECKOUT_BASE:-https://checkout.paycom.uz}
+  Payments__Click__ServiceId: ${CLICK_SERVICE_ID:-}
+  Payments__Click__MerchantId: ${CLICK_MERCHANT_ID:-}
+  Payments__Click__SecretKey: ${CLICK_SECRET_KEY:-}
 
 services:
   postgres:

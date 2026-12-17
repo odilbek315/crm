@@ -53,8 +53,8 @@ import {
   Heart,
   Globe,
   Plug,
-  Code2
-} from 'lucide-react';
+  Code2 } from 'lucide-react';
+import { usePlatformMe } from '../../frontend/hooks/usePlatform';
 import { cn } from '../../lib/utils';
 import { comingSoon } from '../../lib/comingSoon';
 import { Button } from '../ui/button';
@@ -125,6 +125,7 @@ const PAGE_PERMISSION: Record<string, string> = {
 export function DashboardLayout() {
   const { user, logout, activeOrgId } = useAuth();
   const access = useMyAccess(activeOrgId);
+  const { data: platformMe } = usePlatformMe();
   const removed = (access.error as { response?: { status?: number } } | null)?.response?.status === 403;
   const section = useLocation().pathname.split('/')[1] ?? '';
   const required = PAGE_PERMISSION[section];
@@ -439,7 +440,7 @@ export function DashboardLayout() {
           </div>
 
           <nav className="relative z-10 flex-1 overflow-y-auto pt-24 pb-4 px-4 flex flex-col gap-2 custom-scrollbar">
-            {navGroups.map((group, i) => (
+            {(platformMe?.admin ? [...navGroups, { titleKey: 'nav.group.platform', items: [{ icon: Server, labelKey: 'nav.platform', href: '/platform' }] }] : navGroups).map((group, i) => (
               <div key={i} className="mb-2">
                 <p className={cn("text-[10px] uppercase font-semibold text-white/30 tracking-wider mb-2 px-3", !sidebarOpen && "hidden")}>
                   {t(group.titleKey)}

@@ -324,7 +324,7 @@ public class AccessTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await (await ApiClient.Create(f)).Get("/api/v1/org/access")).StatusCode);
     }
 
-    static byte[] FromBase32(string v)
+    internal static byte[] FromBase32(string v)
     {
         const string A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         var bytes = new List<byte>(); int buf = 0, bits = 0;
