@@ -10,6 +10,8 @@ public static class AccessServiceExtensions
         s.AddSingleton<AccessStore>();
         s.AddSingleton<AccessService>();
         s.AddSingleton<IAccessService>(sp => sp.GetRequiredService<AccessService>());
+        s.AddSingleton<PlanService>();
+        s.AddSingleton<IPlanService>(sp => sp.GetRequiredService<PlanService>());
         return s;
     }
 }

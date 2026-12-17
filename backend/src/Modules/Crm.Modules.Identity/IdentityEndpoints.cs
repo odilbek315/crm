@@ -325,7 +325,7 @@ public static class IdentityEndpoints
 
     // ---------- takliflar ----------
     private static async Task<IResult> CreateInvite(InviteRequest req, ClaimsPrincipal u, HttpContext ctx, IdentityStore store,
-        IAccessService acl, IEmailSender mail, AuthOptions o, CancellationToken ct)
+        IAccessService acl, IEmailSender mail, AuthOptions o, IPlanService plans, CancellationToken ct)
     {
         var uid = Claim(u, "sub")!.Value; var org = Claim(u, "org");
         if (org is null) return Problem(403, "Korxona tanlanmagan");
@@ -335,6 +335,8 @@ public static class IdentityEndpoints
         if (!ValidEmail(email)) return Problem(400, "Email noto'g'ri");
         // Rol ko'rinadimi, Owner emasmi, ruxsatlari o'zinikidan oshmaydimi, Adminni faqat Owner beradimi
         if (!await acl.CanAssignRole(actor, req.RoleId, ct)) return Problem(403, "Bu rolni berishga huquqingiz yo'q");
+        if (await plans.CheckLimit(org.Value, "users", ct: ct) is { } block)
+            return Results.Json(new { title = block.Title, status = 402, code = block.Code, limit = block.Limit, requiredPlan = block.RequiredPlan }, statusCode: 402);
         var raw = TokenService.Base64Url(RandomNumberGenerator.GetBytes(32));
         await store.CreateInvite(org.Value, uid, email, req.RoleId, TokenService.Hash(raw), 7, ctx.Connection.RemoteIpAddress?.ToString(), ct);
         await mail.Send(email, "CRM: sizni jamoaga taklif qilishdi",
@@ -361,6 +363,7 @@ public static class IdentityEndpoints
             case AcceptStatus.EmailMismatch: return Problem(403, "Taklif boshqa email uchun yuborilgan");
             case AcceptStatus.UserExists: return Problem(409, "Bu email bilan hisob mavjud: avval tizimga kiring", "login_required");
             case AcceptStatus.AlreadyMember: return Problem(409, "Siz allaqachon a'zosiz");
+            case AcceptStatus.PlanLimit: return Results.Json(new { title = "Korxona tarifida foydalanuvchilar soni to'lgan — administratorga murojaat qiling", status = 402, code = "plan_limit", limit = "users" }, statusCode: 402);
         }
         acl.Invalidate(orgId); // yangi a'zolik: keshdagi eski "a'zo emas" natijasi darhol bekor
         if (existing is null)

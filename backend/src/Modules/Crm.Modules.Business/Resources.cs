@@ -6,6 +6,7 @@ public static class Resources
     {
         Route = "customers",
         Table = "customers",
+        PlanLimit = "customers",
         Prefix = "customers",
         Entity = "customer",
         Search = ["name", "email", "company"],

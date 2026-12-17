@@ -70,7 +70,7 @@ public static class BusinessEndpoints
         api.MapGet("/stock/policy", (HttpContext h, StockStore s, CancellationToken ct) => s.Policy(h, ct)).RequireMember();
         api.MapPut("/stock/policy", (StockPolicyRequest r, HttpContext h, StockStore s, CancellationToken ct) => s.SetPolicy(r, h, ct)).RequirePermission("org.settings");
         api.MapGet("/products/{id:guid}/stock-movements", (Guid id, HttpContext h, StockStore s, CancellationToken ct) => s.Movements(id, h, ct)).RequirePermission("products.read");
-        api.MapPost("/stock/sync", (StockSyncRequest r, HttpContext h, StockStore s, CancellationToken ct) => s.Sync(r, h, ct)).RequirePermission("products.write");
+        api.MapPost("/stock/sync", (StockSyncRequest r, HttpContext h, StockStore s, CancellationToken ct) => s.Sync(r, h, ct)).RequirePermission("products.write").RequireFeature("external_stock");
         api.MapPost("/invoices/{id:guid}/pay", (Guid id, HttpContext h, BusinessStore s, CancellationToken ct) => s.PayInvoice(id, h, ct)).RequirePermission("invoices.write");
 
         // Tasdiqlash: qaror (so'rovchi o'zinikini tasdiqlay olmaydi)
@@ -97,8 +97,8 @@ public static class BusinessEndpoints
         api.MapGet("/activities/{id:guid}/versions", (Guid id, HttpContext h, ActivityStore s, CancellationToken ct) => s.Versions(id, h, ct)).RequireMember();
         api.MapGet("/ai/status", (HttpContext h, AiStore s, CancellationToken ct) => s.Status(h, ct)).RequireMember();
         api.MapGet("/ai/deals/{id:guid}/score", (Guid id, HttpContext h, AiStore s, CancellationToken ct) => s.DealScore(id, h, ct)).RequirePermission("deals.read");
-        api.MapPost("/ai/deals/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("deals", id, h, c, ct)).RequirePermission("deals.read");
-        api.MapPost("/ai/customers/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("customers", id, h, c, ct)).RequirePermission("customers.read");
+        api.MapPost("/ai/deals/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("deals", id, h, c, ct)).RequirePermission("deals.read").RequireFeature("ai");
+        api.MapPost("/ai/customers/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("customers", id, h, c, ct)).RequirePermission("customers.read").RequireFeature("ai");
         api.MapGet("/analytics/funnel", (Guid? pipelineId, int? days, HttpContext h, PipelineStore s, CancellationToken ct) => s.Funnel(pipelineId, days, h, ct)).RequirePermission("deals.read");
 
         // Barcha korxonalardagi menga berilgan vazifalar

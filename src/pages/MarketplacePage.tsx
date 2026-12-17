@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Store, Search, CheckCircle, AlertTriangle, Clock, Settings2, Code2 } from 'lucide-react';
+import { Store, Search, CheckCircle, AlertTriangle, Clock, Settings2, Code2, Lock } from 'lucide-react';
 import { Card, CardContent } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { useI18n } from '../lib/i18n';
+import { TIER_RANK, useBilling } from '../frontend/hooks/useBilling';
 import { useCan } from '../frontend/hooks/useCan';
 import { useCatalog, useConnections, type CatalogItem, type Connection } from '../frontend/hooks/useIntegrations';
 
@@ -64,6 +65,8 @@ export function MarketplacePage() {
 
 function CatalogCard({ item, conn, manage }: { item: CatalogItem; conn?: Connection; manage: boolean }) {
   const { t } = useI18n();
+  const { data: billing } = useBilling();
+  const locked = !!billing && billing.plan.rank < (TIER_RANK[item.tier] ?? 0);
   const target = item.id === 'rest_api' || item.id === 'webhooks' ? '/developer' : `/integrations?provider=${item.id}`;
   return (
     <Card className="glass-card border-white/10 flex flex-col" data-testid={`catalog-${item.id}`}>
@@ -80,6 +83,8 @@ function CatalogCard({ item, conn, manage }: { item: CatalogItem; conn?: Connect
           <Badge className="bg-white/5 text-white/60 border-white/10">{t(`mk.tier.${item.tier}`)}</Badge>
           {item.status === 'planned' ? (
             <span className="text-xs text-white/40 flex items-center gap-1"><Clock className="size-3" />{t('mk.soon')}</span>
+          ) : locked ? (
+            <Link to="/settings?tab=billing" className="text-xs text-amber-300 flex items-center gap-1" data-testid="plan-locked"><Lock className="size-3" />{t('bl.needPlan', { plan: billing?.plans.find((p) => p.rank >= (TIER_RANK[item.tier] ?? 0))?.name ?? '' })}</Link>
           ) : manage ? (
             <Link to={target} className="text-xs px-3 py-1.5 rounded-md bg-white/10 text-white hover:bg-white/20 border border-white/10">
               {item.status === 'builtin' ? t('mk.open') : conn ? t('mk.configure') : t('mk.install')}

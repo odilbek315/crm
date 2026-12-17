@@ -11,7 +11,7 @@ public sealed record SessionRow(Guid Id, Guid UserId, Guid FamilyId, Guid? OrgId
 public sealed record SessionInfo(Guid Id, string? Ip, string? UserAgent, DateTimeOffset LastActive, DateTimeOffset ExpiresAt);
 public sealed record InviteRow(Guid Id, Guid OrgId, string Email, Guid RoleId, Guid? TeamId);
 public enum RotateStatus { Ok, Invalid, Reuse }
-public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, AlreadyMember }
+public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, AlreadyMember, PlanLimit }
 
 public sealed class IdentityStore(NpgsqlDataSource ds)
 {
@@ -346,6 +346,14 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
             if (await r.ReadAsync(ct)) inv = new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4));
         }
         if (inv is null) return (AcceptStatus.InvalidInvite, Guid.Empty, Guid.Empty);
+        // Tarif limiti: taklif yuborilgandan keyin tarif tushgan bo'lishi mumkin
+        await using (var lim = Cmd("select (org_plan(@o)->'limits'->>'users')::bigint, (org_usage(@o)->>'members')::bigint", conn, tx))
+        {
+            lim.Parameters.AddWithValue("o", inv.OrgId);
+            await using var r = await lim.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct);
+            if (!r.IsDBNull(0) && r.GetInt64(1) >= r.GetInt64(0)) return (AcceptStatus.PlanLimit, Guid.Empty, inv.OrgId);
+        }
 
         await using (var s = Cmd("select set_config('app.org_id', @o, true)", conn, tx))
         { s.Parameters.AddWithValue("o", inv.OrgId.ToString()); await s.ExecuteNonQueryAsync(ct); }

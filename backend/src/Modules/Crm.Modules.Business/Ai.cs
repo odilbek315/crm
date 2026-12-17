@@ -31,7 +31,7 @@ public sealed class PlatformAiProvider(GeminiAdapter gemini, IConfiguration cfg)
 }
 
 /// <summary>Bitim/mijoz bo'yicha AI xulosa va bitim bali. Ball mahalliy hisoblanadi (tashqariga ma'lumot ketmaydi).</summary>
-public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStore integrations, IEnumerable<IAiAdapter> adapters)
+public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStore integrations, IEnumerable<IAiAdapter> adapters, IPlanService plans)
 {
     private const int HourlyLimit = 30;
     private static readonly ConcurrentDictionary<Guid, (DateTime Window, int Count)> Usage = new();
@@ -74,7 +74,7 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStor
         var enabled = await AiEnabled(a.OrgId, ct);
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
-        var own = await OwnProvider(c, tx, ct);
+        var own = (await plans.Get(a.OrgId, ct)).Has("ai_own_key") ? await OwnProvider(c, tx, ct) : null;
         return Results.Ok(new { enabled, source = own is null ? "platform" : "own", provider = own, hourlyLimit = own is null ? HourlyLimit : (int?)null });
     }
 
@@ -140,7 +140,8 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStor
         var (c, tx) = await Open(a, ct);
         await using var _ = c; await using var __ = tx;
         // O'z kaliti bo'lsa — platforma kvotasi qo'llanmaydi (xarajat korxonaniki)
-        var own = await OwnProvider(c, tx, ct);
+        // O'z kaliti faqat tarifda "ai_own_key" bo'lsa (tarif tushsa — platforma AI'si)
+        var own = (await plans.Get(a.OrgId, ct)).Has("ai_own_key") ? await OwnProvider(c, tx, ct) : null;
         var adapter = own is null ? null : adapters.FirstOrDefault(x => x.Provider == own);
         if (adapter is null && !TakeQuota(a.UserId)) return Problem(429, "AI so'rovlari soatlik chegaradan oshdi", "ai_rate_limited");
         var sb = new StringBuilder();

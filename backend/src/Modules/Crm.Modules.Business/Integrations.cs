@@ -70,12 +70,25 @@ public sealed class ApiKeyAuthHandler(IOptionsMonitor<ApiKeyAuthOptions> o, ILog
             new(AuthSchemes.KeyClaim, r.GetGuid(0).ToString()),
         };
         claims.AddRange(r.GetFieldValue<string[]>(3).Select(s => new Claim(AuthSchemes.ScopeClaim, s)));
+        // Tarif tushirilgan bo'lsa (masalan, sinov tugagan) — API kalitlar ishlamaydi
+        if (sp.GetService<IPlanService>() is { } plans && await plans.RequireFeature(r.GetGuid(1), "api", Context.RequestAborted) is { } block)
+        {
+            Context.Items[PlanBlockKey] = block;
+            return AuthenticateResult.Fail("plan");
+        }
         var id = new ClaimsIdentity(claims, AuthSchemes.ApiKey, "sub", null);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(id), AuthSchemes.ApiKey));
     }
 
+    private const string PlanBlockKey = "crm.apikey.plan_block";
+
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
+        if (Context.Items[PlanBlockKey] is PlanBlock b)
+        {
+            Response.StatusCode = 402;
+            return Response.WriteAsJsonAsync(new { title = b.Title, status = 402, code = b.Code, feature = b.Feature, requiredPlan = b.RequiredPlan });
+        }
         Response.StatusCode = 401;
         return Response.WriteAsJsonAsync(new { title = "API kalit yaroqsiz yoki bekor qilingan", status = 401, code = "invalid_api_key" });
     }
@@ -139,7 +152,7 @@ public sealed record WebhookCreate(string Url, string[] Events);
 public sealed record WebhookPatch(string? Url, string[]? Events, bool? Enabled);
 
 /// <summary>Ulanishlar, API kalitlari, webhooklar va jurnal. Hammasi korxona konteksti (RLS) ichida.</summary>
-public sealed class IntegrationStore(NpgsqlDataSource ds, ISecretProtector protector, IEnumerable<IIntegrationTester> testers, IConfiguration cfg)
+public sealed class IntegrationStore(NpgsqlDataSource ds, ISecretProtector protector, IEnumerable<IIntegrationTester> testers, IConfiguration cfg, IPlanService plans)
 {
     public const string SecretPurpose = "integration";
     public const string WebhookPurpose = "webhook";
@@ -193,6 +206,7 @@ public sealed class IntegrationStore(NpgsqlDataSource ds, ISecretProtector prote
         var item = IntegrationCatalog.Find(provider);
         if (item is null) return Problem(404, "Bunday integratsiya yo'q");
         if (item.Status != "available") return Problem(409, "Bu integratsiya hali ulanmaydi (rejada)", "not_available");
+        if (req.Enabled != false && await plans.RequireTier(a.OrgId, item.Tier, ct) is { } block) return block.ToResult();
         var config = req.Config ?? [];
         var secrets = req.Secrets ?? [];
         foreach (var (k, v) in config)
@@ -653,15 +667,15 @@ public static class IntegrationsSetup
 
         api.MapGet("/developer/scopes", (HttpContext h, IntegrationStore s) => s.Scopes(h)).RequirePermission(manage);
         api.MapGet("/developer/api-keys", (HttpContext h, IntegrationStore s, CancellationToken ct) => s.ApiKeys(h, ct)).RequirePermission(manage);
-        api.MapPost("/developer/api-keys", (ApiKeyCreate r, HttpContext h, IntegrationStore s, CancellationToken ct) => s.CreateApiKey(r, h, ct)).RequirePermission(manage);
+        api.MapPost("/developer/api-keys", (ApiKeyCreate r, HttpContext h, IntegrationStore s, CancellationToken ct) => s.CreateApiKey(r, h, ct)).RequirePermission(manage).RequireFeature("api");
         api.MapDelete("/developer/api-keys/{id:guid}", (Guid id, HttpContext h, IntegrationStore s, CancellationToken ct) => s.RevokeApiKey(id, h, ct)).RequirePermission(manage);
 
         api.MapGet("/developer/webhook-events", (IntegrationStore s) => s.Events()).RequirePermission(manage);
         api.MapGet("/developer/webhooks", (HttpContext h, IntegrationStore s, CancellationToken ct) => s.Webhooks(h, ct)).RequirePermission(manage);
-        api.MapPost("/developer/webhooks", (WebhookCreate r, HttpContext h, IntegrationStore s, CancellationToken ct) => s.CreateWebhook(r, h, ct)).RequirePermission(manage);
-        api.MapPatch("/developer/webhooks/{id:guid}", (Guid id, WebhookPatch r, HttpContext h, IntegrationStore s, CancellationToken ct) => s.PatchWebhook(id, r, h, ct)).RequirePermission(manage);
+        api.MapPost("/developer/webhooks", (WebhookCreate r, HttpContext h, IntegrationStore s, CancellationToken ct) => s.CreateWebhook(r, h, ct)).RequirePermission(manage).RequireFeature("api");
+        api.MapPatch("/developer/webhooks/{id:guid}", (Guid id, WebhookPatch r, HttpContext h, IntegrationStore s, CancellationToken ct) => s.PatchWebhook(id, r, h, ct)).RequirePermission(manage).RequireFeature("api");
         api.MapDelete("/developer/webhooks/{id:guid}", (Guid id, HttpContext h, IntegrationStore s, CancellationToken ct) => s.DeleteWebhook(id, h, ct)).RequirePermission(manage);
-        api.MapPost("/developer/webhooks/{id:guid}/ping", (Guid id, HttpContext h, IntegrationStore s, CancellationToken ct) => s.PingWebhook(id, h, ct)).RequirePermission(manage);
+        api.MapPost("/developer/webhooks/{id:guid}/ping", (Guid id, HttpContext h, IntegrationStore s, CancellationToken ct) => s.PingWebhook(id, h, ct)).RequirePermission(manage).RequireFeature("api");
         api.MapGet("/developer/webhooks/{id:guid}/deliveries", (Guid id, HttpContext h, IntegrationStore s, CancellationToken ct) => s.Deliveries(id, h, ct)).RequirePermission(manage);
     }
 }

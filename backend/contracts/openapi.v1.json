@@ -434,6 +434,18 @@
         }
       }
     },
+    "/api/v1/billing": {
+      "get": {
+        "tags": [
+          "Crm.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/customers/{id}/owner": {
       "put": {
         "tags": [

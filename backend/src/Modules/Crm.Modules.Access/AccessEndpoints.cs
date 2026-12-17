@@ -86,7 +86,7 @@ public static class AccessEndpoints
 
         api.MapGet("/roles", async (HttpContext h, AccessStore s, CancellationToken ct) =>
             Results.Ok(await s.ListRoles(h.Access().OrgId, h.Access().UserId, ct))).RequirePermission("members.read");
-        api.MapPost("/roles", CreateRole).RequirePermission("roles.manage");
+        api.MapPost("/roles", CreateRole).RequirePermission("roles.manage").RequireFeature("custom_roles");
         api.MapPut("/roles/{id:guid}", UpdateRole).RequirePermission("roles.manage");
         api.MapDelete("/roles/{id:guid}", DeleteRole).RequirePermission("roles.manage");
 

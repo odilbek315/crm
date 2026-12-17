@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Shield, Users, KeyRound, Network, Building, Filter, Palette } from 'lucide-react';
+import { Shield, Users, KeyRound, Network, Building, Filter, Palette, CreditCard } from 'lucide-react';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
 import { SecurityTab } from './settings/SecurityTab';
@@ -10,6 +10,7 @@ import { TeamsTab } from './settings/TeamsTab';
 import { OrganizationTab } from './settings/OrganizationTab';
 import { PipelinesTab } from './settings/PipelinesTab';
 import { AppearanceTab } from './settings/AppearanceTab';
+import { BillingTab } from './settings/BillingTab';
 import { useI18n } from '../lib/i18n';
 
 /** Sozlamalar: faqat haqiqiy (backendga ulangan) bo'limlar. Tugmalar huquqqa qarab ko'rinadi; asosiy tekshiruv serverda. */
@@ -29,6 +30,7 @@ export function SettingsPage() {
     { id: 'teams', label: tr('st.tab.teams'), icon: Network, show: !!access && 'members.read' in access.permissions },
     { id: 'pipelines', label: tr('st.tab.pipelines'), icon: Filter, show: !!access && 'deals.read' in access.permissions },
     { id: 'org', label: tr('st.tab.org'), icon: Building, show: !!access },
+    { id: 'billing', label: tr('st.tab.billing'), icon: CreditCard, show: !!access },
   ].filter((t) => t.show);
 
   return (
@@ -59,6 +61,7 @@ export function SettingsPage() {
           {access && !access.mfaBlocked && tab === 'teams' && <TeamsTab access={access} />}
           {access && !access.mfaBlocked && tab === 'pipelines' && <PipelinesTab access={access} />}
           {access && !access.mfaBlocked && tab === 'org' && <OrganizationTab access={access} />}
+          {access && !access.mfaBlocked && tab === 'billing' && <BillingTab />}
         </div>
       </div>
     </div>

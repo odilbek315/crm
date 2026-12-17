@@ -13,7 +13,7 @@ using Npgsql;
 namespace Crm.Modules.Business;
 
 /// <summary>Resurs qatlamiga sig'maydigan biznes amallar.</summary>
-public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConfiguration cfg)
+public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConfiguration cfg, IPlanService plans)
 {
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
     private static IResult Json(string json, int status = 200) => Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, status);
@@ -187,6 +187,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
             status = s;
         }
         if (status == "Converted") return Problem(409, "Lid allaqachon aylantirilgan", "already_converted");
+        if (await plans.CheckLimit(a.OrgId, "customers", ct: ct) is { } block) return block.ToResult();
 
         var customerId = Guid.NewGuid();
         Guid? dealId = withDeal ? Guid.NewGuid() : null;

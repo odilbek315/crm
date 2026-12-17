@@ -15,7 +15,7 @@ public sealed record StockSyncRequest(List<StockSyncItem> Items);
 /// Ombor rejimi: off (avvalgidek), crm (faktura qoldiqni ko'chiradi), external (qoldiq tashqi tizimdan).
 /// Siyosat tarixda effective_from bilan saqlanadi; har bir faktura yaratilgan paytdagi nusxa bo'yicha ishlaydi.
 /// </summary>
-public sealed class StockStore(NpgsqlDataSource ds)
+public sealed class StockStore(NpgsqlDataSource ds, IPlanService plans)
 {
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
     private static IResult Json(string json) => Results.Content(json, "application/json; charset=utf-8");
@@ -85,6 +85,7 @@ public sealed class StockStore(NpgsqlDataSource ds)
     {
         var a = h.Access();
         if (req.Mode is not ("off" or "crm" or "external")) return Problem(400, "Rejim: off, crm yoki external");
+        if (req.Mode == "external" && await plans.RequireFeature(a.OrgId, "external_stock", ct) is { } block) return block.ToResult();
         var trigger = req.Trigger ?? "issue";
         if (trigger is not ("issue" or "payment")) return Problem(400, "Faktura qoldiqni qachon kamaytiradi: issue yoki payment");
         var from = req.EffectiveFrom ?? DateTimeOffset.UtcNow;

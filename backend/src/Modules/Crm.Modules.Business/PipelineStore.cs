@@ -17,7 +17,7 @@ public sealed record LossReasonRequest(string Name);
 public sealed record DealStageRequest(Guid StageId, string? Notes, Guid? LostReasonId, string? LostNote);
 
 /// <summary>Savdo varonkalari, bosqichlar, yo'qotish sabablari, kanban va varonka hisoboti.</summary>
-public sealed partial class PipelineStore(NpgsqlDataSource ds, Microsoft.Extensions.Configuration.IConfiguration cfg)
+public sealed partial class PipelineStore(NpgsqlDataSource ds, Microsoft.Extensions.Configuration.IConfiguration cfg, IPlanService plans)
 {
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
     private static IResult Json(string json, int status = 200) => Results.Content(json, "application/json; charset=utf-8", Encoding.UTF8, status);
@@ -60,6 +60,7 @@ public sealed partial class PipelineStore(NpgsqlDataSource ds, Microsoft.Extensi
     {
         var a = h.Access(); var name = CleanName(req.Name);
         if (name is null) return Problem(400, "Varonka nomi 1–100 belgi bo'lishi kerak");
+        if (await plans.CheckLimit(a.OrgId, "pipelines", ct: ct) is { } block) return block.ToResult();
         var id = Guid.NewGuid();
         var (c, tx) = await Open(a, ct); await using var _ = c; await using var __ = tx;
         try

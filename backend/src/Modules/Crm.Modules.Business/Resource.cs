@@ -24,4 +24,5 @@ public sealed class ResourceDef
     public string? DeleteGuardSql { get; init; }      // masalan: t.status <> 'Paid'
     public string? DeleteGuardMessage { get; init; }
     public bool AllowDelete { get; init; } = true;
+    public string? PlanLimit { get; init; }           // tarif limiti kaliti (masalan, "customers")
 }

@@ -14,7 +14,7 @@ namespace Crm.Modules.Business;
 /// Barcha oddiy resurslar uchun yagona amalga oshirish. Har so'rov: (1) ruxsat endpoint filtrida tekshirilgan,
 /// (2) korxona RLS kontekstida bajariladi, (3) ko'lam filtri markaziy ScopeFilter'dan olinadi, (4) yozuv audit'ga tushadi.
 /// </summary>
-public sealed class ResourceEngine(NpgsqlDataSource ds)
+public sealed class ResourceEngine(NpgsqlDataSource ds, IPlanService plans)
 {
     private const int DefaultLimit = 50, MaxLimit = 200;
 
@@ -209,6 +209,7 @@ public sealed class ResourceEngine(NpgsqlDataSource ds)
     public async Task<IResult> Create(ResourceDef d, HttpContext h, CancellationToken ct)
     {
         var a = h.Access();
+        if (d.PlanLimit is { } limit && await plans.CheckLimit(a.OrgId, limit, ct: ct) is { } block) return block.ToResult();
         var (body, err) = await ReadBody(h); if (err is not null) return err;
         var cols = new List<string>(); var vals = new List<object>(); var names = new List<string>();
         foreach (var p in body!.Value.EnumerateObject())

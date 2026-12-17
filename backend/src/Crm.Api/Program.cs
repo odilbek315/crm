@@ -129,6 +129,7 @@ var api = app.MapGroup("/api/v1");
 api.MapGet("/ping", () => Results.Ok(new { pong = true }));
 api.MapIdentity();
 api.MapAccess();
+api.MapBilling();
 api.MapBusiness();
 api.MapIntegrations();
 api.MapChat();

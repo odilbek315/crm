@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useFeature } from '../frontend/hooks/useBilling';
 import { Code2, Copy, Key, Webhook } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
@@ -8,12 +10,18 @@ import { useApiKeyActions, useApiKeys, useApiScopes, useDeliveries, useWebhookAc
 /** Tashqi dasturlar uchun: API kalitlari, webhooklar va qisqa qo'llanma. */
 export function DeveloperCenterPage() {
   const { t } = useI18n();
+  const has = useFeature();
   return (
     <div className="space-y-6">
       <div className="border-b border-white/10 pb-4">
         <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text flex items-center gap-3"><Code2 className="size-8 text-emerald-400" />{t('nav.developer')}</h1>
         <p className="text-white/60 mt-1 text-sm">{t('dv.sub')}</p>
       </div>
+      {!has('api') && (
+        <p role="status" data-testid="plan-locked" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-200">
+          {t('bl.apiLocked')} <Link to="/settings?tab=billing" className="underline">{t('bl.open')}</Link>
+        </p>
+      )}
       <ApiKeys />
       <Webhooks />
       <Docs />
