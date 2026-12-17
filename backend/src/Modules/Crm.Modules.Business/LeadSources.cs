@@ -483,6 +483,7 @@ public static partial class PublicLeadEndpoints
     {
         api.MapPublicLeads();
         api.MapTelephony();
+        api.MapImport();
         api.MapGet("/lead-sources", (HttpContext h, LeadSourceStore s, CancellationToken ct) => s.Sources(h, ct)).RequirePermission("leads.read");
         api.MapPost("/lead-sources", (LeadSourceRequest r, HttpContext h, LeadSourceStore s, CancellationToken ct) => s.CreateSource(r, h, ct)).RequirePermission("leads.write");
         api.MapPatch("/lead-sources/{id:guid}", (Guid id, LeadSourceRequest r, HttpContext h, LeadSourceStore s, CancellationToken ct) => s.UpdateSource(id, r, h, ct)).RequirePermission("leads.write");

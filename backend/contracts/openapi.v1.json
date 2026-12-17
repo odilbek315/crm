@@ -2226,6 +2226,38 @@
         }
       }
     },
+    "/api/v1/import/{entity}": {
+      "post": {
+        "tags": [
+          "Crm.Api"
+        ],
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/lead-sources": {
       "get": {
         "tags": [
@@ -4115,6 +4147,10 @@
           }
         },
         "additionalProperties": false
+      },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
       },
       "IntegrationSave": {
         "required": [

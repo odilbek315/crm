@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useCan } from '../frontend/hooks/useCan';
-import { Plus, Search, Loader2, Trash2, Edit, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Search, Loader2, Trash2, Edit, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
+import { ImportModal } from '../components/ImportModal';
+import { useFeature } from '../frontend/hooks/useBilling';
 import { Card } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -20,6 +22,8 @@ import { CurrencySelect } from '../components/CurrencySelect';
 
 export function CustomersPage() {
   const can = useCan();
+  const has = useFeature();
+  const [importing, setImporting] = useState(false);
   const { money, currency } = useMoney();
   const { t } = useI18n();
   const [page, setPage] = useState(1);
@@ -105,12 +109,16 @@ export function CustomersPage() {
 
   return (
     <div className="space-y-6">
+      {importing && <ImportModal entity="customers" onClose={() => setImporting(false)} />}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{t('cu.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{t('cu.sub')}</p>
         </div>
         <div className="flex gap-2">
+          {can('customers.write') && has('import') && (<Button variant="ghost" onClick={() => setImporting(true)} className="border border-white/10 text-white/80 hover:bg-white/10 cursor-pointer">
+            <Upload className="size-4 mr-2" />{t('imp.button')}
+          </Button>)}
           {can('customers.write') && (<Button onClick={() => handleOpenModal()} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Plus className="size-4 mr-2" />
             {t('cu.new')}

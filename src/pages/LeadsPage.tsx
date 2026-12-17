@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { FormModal, toBody } from '../components/FormModal';
 import { useCreateLead, type LeadData } from '../frontend/hooks/useLeads';
 import { useCan } from '../frontend/hooks/useCan';
-import { Plus, Search, Loader2, Mail, Phone, ExternalLink } from 'lucide-react';
+import { Plus, Search, Loader2, Mail, Phone, ExternalLink, Upload } from 'lucide-react';
+import { ImportModal } from '../components/ImportModal';
+import { useFeature } from '../frontend/hooks/useBilling';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -26,6 +28,8 @@ export function LeadsPage() {
   const create = useCreateLead();
   const sources = useLeadSources();
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const has = useFeature();
 
   const q = searchQuery.toLowerCase();
   const filteredLeads = leads.filter(lead =>
@@ -39,11 +43,17 @@ export function LeadsPage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{t('ld.title')}</h1>
           <p className="text-white/60 mt-1 text-sm">{t('ld.sub')}</p>
         </div>
-        {can('leads.write') && (<Button onClick={() => setCreating(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
-          <Plus className="size-4 mr-2" />
-          {t('ld.add')}
-        </Button>)}
+        <div className="flex gap-2">
+          {can('leads.write') && has('import') && (<Button variant="ghost" onClick={() => setImporting(true)} className="border border-white/10 text-white/80 hover:bg-white/10 cursor-pointer">
+            <Upload className="size-4 mr-2" />{t('imp.button')}
+          </Button>)}
+          {can('leads.write') && (<Button onClick={() => setCreating(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+            <Plus className="size-4 mr-2" />
+            {t('ld.add')}
+          </Button>)}
+        </div>
       </div>
+      {importing && <ImportModal entity="leads" onClose={() => setImporting(false)} />}
 
       <div className="flex flex-col sm:flex-row gap-4 items-center shrink-0">
         <div className="relative flex-1 w-full max-w-sm">
