@@ -1,6 +1,6 @@
 # CRM — UAT ssenariysi
 
-**Manzil:** ofisda `https://192.168.1.226` · Tailscale orqali `https://fedora.tail8a8e0c.ts.net`
+**Manzil:** ofisda `https://192.168.0.118` (yoki UAT kompyuterining o'zida `https://localhost`) · Tailscale orqali `https://fedora.tail8a8e0c.ts.net`
 **Sinov pochtasi:** `http://127.0.0.1:8026` (faqat server kompyuterida). Barcha xatlar shu yerga tushadi.
 **Natija belgisi:** ✅ o'tdi · ❌ xato · ⏭ o'tkazildi
 

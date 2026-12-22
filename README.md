@@ -1,10 +1,14 @@
 # B2B CRM
 
-SaaS CRM: ko'p korxonali (multi-tenant), xavfsiz chat (reja), ERP va boshqa dasturlar bilan REST API orqali integratsiya (reja).
+SaaS CRM: ko'p korxonali (multi-tenant), ichki xavfsiz chat (WebSocket, xabarlar serverda shifrlangan), ERP va boshqa
+dasturlar uchun integratsiya API (API kalit, kontragent + sotuv hujjatlari, HMAC webhook). ERP tomonidan ulanish — ERP savdo
+qismi tugagach (CRM tomoni tayyor).
 
-- **Backend:** ASP.NET Core (.NET 10), PostgreSQL 16 (Row-Level Security), Redis — `backend/`
+- **Backend:** ASP.NET Core (.NET 10), PostgreSQL 16 (Row-Level Security), Redis (chat pub/sub) — `backend/`
 - **Frontend:** React 19, Vite, Tailwind 4, TanStack Query — `src/`
-- Arxitektura: `docs/ARCHITECTURE.md`, reja: `docs/PLAN.md`, ochiq savollar: `docs/QUESTIONS.md`
+- **O'rnatish (UAT / production):** `deploy/README.md`
+- Arxitektura: `docs/ARCHITECTURE.md`, reja va holat: `docs/PLAN.md`, ochiq savollar: `docs/QUESTIONS.md`,
+  so'nggi tekshiruv: `docs/AUDIT_2026-12-22.md`, UAT ssenariysi: `docs/UAT_SSENARIY.md`
 
 ## Lokal ishga tushirish
 
@@ -28,7 +32,10 @@ Yuborilgan xatlar (tasdiqlash, parol tiklash, taklif) Mailpit'da: http://localho
 backend/scripts/ci.sh      # build (ogohlantirishlar xato), format, barcha testlar (haqiqiy PostgreSQL bilan), zaif paketlar
 npm run lint               # frontend: turlar (tsc) + ESLint (hook qoidalari)
 npm test                   # frontend birlik testlari (Vitest)
+deploy/test-backup.sh      # zaxira konteyneri sinovi (vaqtinchalik postgres bilan)
 ```
+GitHub Actions: `backend.yml` (ci.sh + gitleaks), `frontend.yml` (lint, vitest, build), `deploy.yml` (shellcheck, compose
+sintaksisi, image'lar push'siz, zaxira sinovi) — PR'da va `main`, `feat/**` shoxlariga push'da.
 
 ### E2E (Playwright)
 

@@ -63,6 +63,13 @@ Holat: login va ruxsat qismi kelishilgan. REST API (integratsiya) tafsilotlari k
 ## 10. Xavfsizlik bazaviy talablari
 Sarlavhalar (CSP, HSTS…), so'rov hajmi va vaqt cheklovlari, JSON'da noma'lum maydonlarni rad etish, markazlashgan xato formati (ma'lumot sizmaydi), o'zgarmas audit jurnali, sirlar muhit/vaultda (kodda zaxira kalit yo'q), bog'liqliklarni skanerlash, CI'da xavfsizlik testlari (backend-bench dagi 37 tekshiruv asos bo'ladi).
 
+### 10.1 Migratsiyalar va reliz
+- DbUp, SQL-first, faqat oldinga; har skript o'z tranzaksiyasida (yarim qo'llanmaydi). Tranzaksiyada ishlamaydigan buyruqlar
+  (`CREATE INDEX CONCURRENTLY`, `VACUUM`, `ALTER SYSTEM`) migratsiyada ishlatilmaydi.
+- **Expand/contract:** ustun/jadvalni o'chirish yoki qayta nomlash unga tayanadigan kod bilan bitta relizda bo'lmaydi
+  (qo'shish → kod o'tadi → keyingi relizda o'chirish). Sabab: deployda eski va yangi API bir vaqtda ishlaydi va orqaga
+  qaytish = oldingi image tegi (migratsiya orqaga qaytarilmaydi). Batafsil: `deploy/README.md` "Migratsiya qoidalari".
+
 ## 11. Mavjud CRM'dan ko'chirish
 - **Ko'chadi (qayta yoziladi):** domen modellari (mijoz, lid, bitim, vazifa, hisob-faktura, hujjat, xodim), UI sahifalari (API'ga ulangan 17 tasi), React komponentlari.
 - **Tashlanadi:** Express/Prisma/SQLite server, xotiradagi workflow qoidalari, auth (zaxira JWT kaliti, `switch-tenant`), demo (API'siz) 19 sahifa — kerak bo'lsa keyin qayta quriladi.
