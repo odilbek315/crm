@@ -267,7 +267,7 @@ public sealed class EInvoiceStore(NpgsqlDataSource ds)
     /// </summary>
     private static async Task<string?> LockInvoice(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, HttpContext h, CancellationToken ct)
     {
-        var grant = h.Access().Grant("invoices.read");
+        var grant = h.Access().Grant("invoices.write");
         await using var q = new NpgsqlCommand($"select i.status from invoices i where i.id = @id and i.deleted_at is null and {ScopeFilter.Where(grant, "i")} for update", c, tx);
         q.Parameters.AddWithValue("id", id);
         ScopeFilter.Bind(q, grant);

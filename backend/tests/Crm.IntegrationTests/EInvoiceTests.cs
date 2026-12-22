@@ -143,6 +143,19 @@ public class EInvoiceTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await s.Get($"/api/v1/einvoice/invoices/{inv}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await s.Put("/api/v1/org/requisites", new { tin = "123456789" })).StatusCode);
 
+        // Ko'rish butun korxona, yozish faqat o'ziniki: begona fakturani ko'radi, lekin e-faktura/bekor qilish — 404
+        var role = await Id(await o.Post("/api/v1/roles", new { name = "Ko'ruvchi-hisobchi", permissions = new Dictionary<string, string> { ["invoices.read"] = "org", ["invoices.write"] = "own" } }));
+        var email2 = IdentityTests.Email();
+        Assert.Equal(HttpStatusCode.Accepted, (await o.Post("/api/v1/orgs/current/invites", new { email = email2, roleId = role })).StatusCode);
+        var rw = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.OK, (await rw.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(email2), name = "Hisobchi", password = IdentityTests.Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rw.Get($"/api/v1/einvoice/invoices/{inv}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Post($"/api/v1/einvoice/invoices/{inv}", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Patch($"/api/v1/einvoice/invoices/{inv}/status", new { status = "cancelled" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Post($"/api/v1/invoices/{inv}/cancel")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Post($"/api/v1/invoices/{inv}/pay")).StatusCode);
+        Assert.Equal("Unpaid", (string?)await f.Scalar($"select status from invoices where id = '{inv}'"));
+
         await f.Scalar($"update org_subscriptions set trial_ends_at = now() - interval '1 day' where org_id = '{org}' returning 1");
         f.Services.GetRequiredService<IPlanService>().Invalidate(org);
         Assert.Equal(HttpStatusCode.PaymentRequired, (await o.Get($"/api/v1/einvoice/invoices/{inv}")).StatusCode);
