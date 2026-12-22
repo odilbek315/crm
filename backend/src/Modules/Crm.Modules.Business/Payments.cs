@@ -49,16 +49,29 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
         return list;
     }
 
-    /// <summary>Ro'yxat berilmagan bo'lsa — tekshiruv o'chiq (sinov muhiti); berilgan bo'lsa, boshqa manzildan kelgan so'rov rad etiladi.</summary>
+    /// <summary>
+    /// Ro'yxat berilgan bo'lsa, boshqa manzildan kelgan so'rov rad etiladi. Ro'yxat bo'sh bo'lsa: Production muhitida — rad etiladi
+    /// (aniq log bilan; ataylab ochiq qoldirish uchun Payments:AllowAnyIp=true), boshqa muhitlarda — tekshiruv o'chiq (sinov).
+    /// </summary>
     private bool SourceAllowed(HttpContext h, string provider)
     {
         var nets = Networks(provider);
-        if (nets.Count == 0) return true;
+        if (nets.Count == 0)
+        {
+            if (!FailClosed(cfg, IsProduction(h))) return true;
+            log.LogError("{Provider} so'rovi rad etildi: Payments:{Provider}:AllowedIps bo'sh (Production). Provayder IP ro'yxatini kiriting yoki Payments:AllowAnyIp=true qiling", provider, provider);
+            return false;
+        }
         var ip = h.Connection.RemoteIpAddress;
         if (ip is null) return false;
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
         return nets.Any(n => n.Contains(ip));
     }
+    private static bool IsProduction(HttpContext h) =>
+        h.RequestServices.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>()?.EnvironmentName == "Production";
+    /// <summary>IP ro'yxati bo'sh bo'lganda so'rov rad etiladimi.</summary>
+    public static bool FailClosed(IConfiguration cfg, bool production) => production && !cfg.GetValue("Payments:AllowAnyIp", false);
+
     public bool ClickEnabled => ClickService is not null && ClickMerchant is not null && ClickSecret is not null;
 
     // ---------- korxona tomoni ----------
@@ -90,12 +103,15 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
         await using var _ = c; await using var __ = tx;
         Guid id; long number;
         await using (var q = new NpgsqlCommand("""
-            update billing_invoices set status = 'cancelled' where status = 'pending' and created_at < now() - interval '1 day';
+            update billing_invoices b set status = 'cancelled' where b.status = 'pending' and b.created_at < now() - interval '1 day'
+               and not exists (select 1 from payment_transactions t where t.invoice_id = b.id and t.state = 1
+                                 and t.create_time > (extract(epoch from now()) * 1000)::bigint - @ttl);
             insert into billing_invoices(org_id, plan_code, months, amount_uzs, created_by) values (@o, @p, @m, @a, @u) returning id, number
             """, c, tx))
         {
             q.Parameters.AddWithValue("o", a.OrgId); q.Parameters.AddWithValue("p", plan.Code); q.Parameters.AddWithValue("m", r.Months);
             q.Parameters.AddWithValue("a", amount); q.Parameters.AddWithValue("u", a.UserId);
+            q.Parameters.AddWithValue("ttl", PaymeTimeoutMs); // faol (to'lanayotgan) tranzaksiyasi bor hisob bekor qilinmaydi
             await using var rd = await q.ExecuteReaderAsync(ct);
             await rd.ReadAsync(ct); id = rd.GetGuid(0); number = rd.GetInt64(1);
         }
@@ -247,11 +263,25 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
         return await q.ExecuteScalarAsync(ct) as string;
     }
 
-    /// <summary>Tranzaksiya holatini o'zgartirish (ixtiyoriy: obunani qo'llash/qaytarish) — bitta DB tranzaksiyasida.</summary>
-    private async Task UpdateTx(Tx t, int state, long? perform, long? cancel, int? reason, string? apply, CancellationToken ct)
+    /// <summary>
+    /// Tranzaksiya holatini o'zgartirish (ixtiyoriy: obunani qo'llash/qaytarish) — bitta DB tranzaksiyasida.
+    /// To'lovni qo'llashda hisob qator qulfi ostida qayta tekshiriladi: hisob endi "pending" bo'lmasa (bekor qilingan / boshqa
+    /// to'lov bilan to'langan) — hech narsa o'zgarmaydi va false qaytadi (pul olinib, obuna berilmay qolmasligi uchun provayderga xato).
+    /// </summary>
+    private async Task<bool> UpdateTx(Tx t, int state, long? perform, long? cancel, int? reason, string? apply, CancellationToken ct)
     {
         var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(t.Org, t.User), ct);
         await using var _ = c; await using var __ = tx;
+        if (apply is not null and not "revert")
+        {
+            await using var lk = new NpgsqlCommand("select status from billing_invoices where id = @i for update", c, tx);
+            lk.Parameters.AddWithValue("i", t.Invoice);
+            if (await lk.ExecuteScalarAsync(ct) as string != "pending")
+            {
+                log.LogWarning("To'lov qo'llanmadi: hisob {Invoice} endi pending emas ({Provider} tx {Tx})", t.Invoice, apply, t.External);
+                return false;
+            }
+        }
         await using (var q = new NpgsqlCommand("""
             update payment_transactions set state = @s, perform_time = coalesce(@pf, perform_time), cancel_time = coalesce(@cn, cancel_time), reason = coalesce(@r, reason) where id = @id
             """, c, tx))
@@ -272,6 +302,7 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
         }
         await tx.CommitAsync(ct);
         plans.Invalidate(t.Org);
+        return true;
     }
 
     private static JsonObject TxResult(Tx t) => new() { ["transaction"] = t.Id.ToString(CultureInfo.InvariantCulture), ["state"] = t.State };
@@ -323,7 +354,8 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
                     return RpcError(id, -31008, Msg("Tranzaksiya muddati o'tgan", "Транзакция просрочена", "Transaction expired"));
                 }
                 var now = NowMs();
-                await UpdateTx(t, 2, now, null, null, "payme", ct);
+                if (!await UpdateTx(t, 2, now, null, null, "payme", ct))
+                    return RpcError(id, -31008, Msg("Hisob to'lab bo'lmaydi (bekor qilingan yoki to'langan)", "Счёт нельзя оплатить (отменён или оплачен)", "Invoice is not payable"));
                 return RpcOk(id, new JsonObject { ["transaction"] = t.Id.ToString(CultureInfo.InvariantCulture), ["perform_time"] = now, ["state"] = 2 });
             default: return RpcError(id, -31008, Msg("Amalni bajarib bo'lmaydi", "Невозможно выполнить операцию", "Unable to perform operation"));
         }
@@ -446,7 +478,7 @@ public sealed class BillingPayments(NpgsqlDataSource ds, IConfiguration cfg, Pla
             return ClickReply(f, -9, "Transaction cancelled");
         }
         if (inv.Status != "pending") return ClickReply(f, inv.Status == "paid" ? -4 : -9, inv.Status == "paid" ? "Already paid" : "Transaction cancelled");
-        await UpdateTx(t, 2, NowMs(), null, null, "click", ct);
+        if (!await UpdateTx(t, 2, NowMs(), null, null, "click", ct)) return ClickReply(f, -9, "Transaction cancelled");
         return ClickReply(f, 0, "Success", confirmId: t.Id);
     }
 }

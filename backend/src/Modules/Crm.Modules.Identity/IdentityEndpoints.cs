@@ -9,16 +9,19 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Crm.Modules.Identity;
 
-public sealed record RegisterRequest(string Email, string Password, string Name, string OrganizationName);
+public sealed record RegisterRequest(string Email, string Password, string Name, string OrganizationName, string? CaptchaToken = null);
 public sealed record LoginRequest(string Email, string Password, string? Code);
 public sealed record SwitchOrgRequest(Guid OrgId);
 public sealed record TokenRequest(string Token);
-public sealed record EmailRequest(string Email);
+public sealed record EmailRequest(string Email, string? CaptchaToken = null);
 public sealed record ResetPasswordRequest(string Token, string Password);
 public sealed record CodeRequest(string Code);
 public sealed record DisableMfaRequest(string Password, string Code);
 public sealed record InviteRequest(string Email, Guid RoleId);
 public sealed record AcceptInviteRequest(string Token, string? Name, string? Password);
+
+public sealed record CaptchaView(string Provider, string SiteKey, bool Register, bool ForgotPassword, bool WebForms);
+public sealed record AuthConfigView(string Registration, CaptchaView? Captcha);
 
 public static class IdentityEndpoints
 {
@@ -34,6 +37,10 @@ public static class IdentityEndpoints
             return Results.Ok(new { token });
         });
 
+        // Ommaviy sozlamalar: ro'yxatdan o'tish rejimi va CAPTCHA ochiq kaliti (interfeys shunga qarab ko'rinadi)
+        g.MapGet("/config", (AuthOptions o, ICaptchaVerifier captcha) => Results.Ok(new AuthConfigView(o.RegistrationMode,
+            captcha.SiteKey is { } key ? new CaptchaView("turnstile", key, captcha.Required("register"), captcha.Required("forgot_password"), captcha.Required("web_form")) : null)))
+            .AllowAnonymous();
         g.MapPost("/register", Register).RequireRateLimiting("auth");
         g.MapPost("/verify-email", VerifyEmail).RequireRateLimiting("auth");
         g.MapPost("/resend-verification", ResendVerification).RequireRateLimiting("auth");
@@ -92,36 +99,41 @@ public static class IdentityEndpoints
         string purpose, int minutes, string path, string subject, string intro, CancellationToken ct)
     {
         var raw = TokenService.Base64Url(RandomNumberGenerator.GetBytes(32));
+        if (!await store.TakeMailSlot(u.Email, purpose, o.MailCooldownSeconds, ct)) return;
         if (!await store.CreateEmailToken(u.Id, purpose, TokenService.Hash(raw), minutes, ct)) return;
         await mail.Send(u.Email, subject, $"{intro}\n\n{o.AppBaseUrl}{path}?token={raw}\n\nAgar bu so'rovni siz yubormagan bo'lsangiz, xatni e'tiborsiz qoldiring.", ct);
     }
 
     // ---------- ro'yxatdan o'tish va email ----------
-    /// <summary>Javob har doim bir xil (202): email mavjudligi oshkor bo'lmaydi.</summary>
-    private static async Task<IResult> Register(RegisterRequest req, IdentityStore store, PasswordHasher hasher,
-        IEmailSender mail, AuthOptions o, CancellationToken ct)
+    private static string? Ip(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString();
+
+    /// <summary>Javob har doim bir xil (202) va xat fonda yuboriladi: email mavjudligi javob matnidan ham, vaqtidan ham oshkor bo'lmaydi.</summary>
+    private static async Task<IResult> Register(RegisterRequest req, HttpContext ctx, IdentityStore store, PasswordHasher hasher,
+        IEmailSender mail, AuthOptions o, AuthMailQueue queue, ICaptchaVerifier captcha, CancellationToken ct)
     {
+        if (o.RegistrationMode != "open")
+            return Problem(403, o.RegistrationMode == "invite" ? "Ro'yxatdan o'tish faqat taklif orqali" : "Ro'yxatdan o'tish yopiq", "registration_" + o.RegistrationMode);
         var email = (req.Email ?? "").Trim();
         var name = (req.Name ?? "").Trim();
         var org = (req.OrganizationName ?? "").Trim();
         if (!ValidEmail(email) || name.Length is < 1 or > 100 || org.Length is < 1 or > 100 || !ValidPassword(req.Password))
             return Problem(400, "Ma'lumotlar noto'g'ri (parol kamida 10 belgi)");
+        if (!await captcha.Verify("register", req.CaptchaToken, Ip(ctx), ct)) return Problem(400, "CAPTCHA tekshiruvidan o'ting", "captcha_required");
 
         var created = await store.Register(email, name, hasher.Hash(req.Password), org, ct);
-        if (created is null)
+        await queue.Enqueue(async jt =>
         {
-            // Email band: egasiga xabar beramiz, holat o'zgarmaydi
-            var existing = await store.FindUserByEmail(email, ct);
-            if (existing is not null)
-                await mail.Send(existing.Email, "CRM: hisob allaqachon mavjud",
-                    $"Bu email bilan ro'yxatdan o'tishga urinish bo'ldi, lekin hisob allaqachon mavjud. Parolni unutgan bo'lsangiz, tiklang: {o.AppBaseUrl}/auth/forgot-password", ct);
-        }
-        else
-        {
-            var u = await store.GetUser(created.Value.UserId, ct);
-            if (u is not null)
-                await SendToken(store, mail, o, u, "verify", 24 * 60, "/auth/verify-email", "CRM: emailni tasdiqlang", "Emailingizni tasdiqlash uchun havolani bosing:", ct);
-        }
+            if (created is null)
+            {
+                // Email band: egasiga xabar beramiz (sovish vaqti bilan), holat o'zgarmaydi
+                var existing = await store.FindUserByEmail(email, jt);
+                if (existing is not null && await store.TakeMailSlot(existing.Email, "exists", o.MailCooldownSeconds, jt))
+                    await mail.Send(existing.Email, "CRM: hisob allaqachon mavjud",
+                        $"Bu email bilan ro'yxatdan o'tishga urinish bo'ldi, lekin hisob allaqachon mavjud. Parolni unutgan bo'lsangiz, tiklang: {o.AppBaseUrl}/auth/forgot-password", jt);
+            }
+            else if (await store.GetUser(created.Value.UserId, jt) is { } u)
+                await SendToken(store, mail, o, u, "verify", 24 * 60, "/auth/verify-email", "CRM: emailni tasdiqlang", "Emailingizni tasdiqlash uchun havolani bosing:", jt);
+        }, ct);
         return Results.Accepted(value: new { message = "Agar ma'lumotlar to'g'ri bo'lsa, emailingizga xat yuboriladi" });
     }
 
@@ -136,19 +148,31 @@ public static class IdentityEndpoints
 
     private static readonly IResult Generic = Results.Accepted(value: new { message = "Agar hisob mavjud bo'lsa, emailingizga xat yuboriladi" });
 
-    private static async Task<IResult> ResendVerification(EmailRequest req, IdentityStore store, IEmailSender mail, AuthOptions o, CancellationToken ct)
+    private static async Task<IResult> ResendVerification(EmailRequest req, IdentityStore store, IEmailSender mail, AuthOptions o, AuthMailQueue queue, CancellationToken ct)
     {
-        var u = await store.FindUserByEmail((req.Email ?? "").Trim(), ct);
-        if (u is { EmailVerified: false, Status: "active" })
-            await SendToken(store, mail, o, u, "verify", 24 * 60, "/auth/verify-email", "CRM: emailni tasdiqlang", "Emailingizni tasdiqlash uchun havolani bosing:", ct);
+        var email = (req.Email ?? "").Trim();
+        if (email.Length is < 1 or > 254) return Generic;
+        await queue.Enqueue(async jt =>
+        {
+            var u = await store.FindUserByEmail(email, jt);
+            if (u is { EmailVerified: false, Status: "active" })
+                await SendToken(store, mail, o, u, "verify", 24 * 60, "/auth/verify-email", "CRM: emailni tasdiqlang", "Emailingizni tasdiqlash uchun havolani bosing:", jt);
+        }, ct);
         return Generic;
     }
 
-    private static async Task<IResult> ForgotPassword(EmailRequest req, IdentityStore store, IEmailSender mail, AuthOptions o, CancellationToken ct)
+    private static async Task<IResult> ForgotPassword(EmailRequest req, HttpContext ctx, IdentityStore store, IEmailSender mail, AuthOptions o,
+        AuthMailQueue queue, ICaptchaVerifier captcha, CancellationToken ct)
     {
-        var u = await store.FindUserByEmail((req.Email ?? "").Trim(), ct);
-        if (u is { Status: "active" })
-            await SendToken(store, mail, o, u, "reset", 60, "/auth/reset-password", "CRM: parolni tiklash", "Parolni tiklash uchun havolani bosing (1 soat amal qiladi):", ct);
+        if (!await captcha.Verify("forgot_password", req.CaptchaToken, Ip(ctx), ct)) return Problem(400, "CAPTCHA tekshiruvidan o'ting", "captcha_required");
+        var email = (req.Email ?? "").Trim();
+        if (email.Length is < 1 or > 254) return Generic;
+        await queue.Enqueue(async jt =>
+        {
+            var u = await store.FindUserByEmail(email, jt);
+            if (u is { Status: "active" })
+                await SendToken(store, mail, o, u, "reset", 60, "/auth/reset-password", "CRM: parolni tiklash", "Parolni tiklash uchun havolani bosing (1 soat amal qiladi):", jt);
+        }, ct);
         return Generic;
     }
 
@@ -179,36 +203,48 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> Login(LoginRequest req, HttpContext ctx, IdentityStore store,
+        PasswordHasher hasher, TokenService tokens, DataProtector dp, AuthOptions o, LoginThrottle throttle, CancellationToken ct)
+    {
+        var dummy = _dummy ??= hasher.Hash("dummy-password-for-timing");
+        var email = (req.Email ?? "").Trim();
+        var ip = Ip(ctx);
+        // IP va hisob bo'yicha xato urinishlar chegarasi (mavjud bo'lmagan email uchun ham bir xil javob)
+        if (throttle.Blocked(ip, email)) return Problem(429, "Juda ko'p urinish. Birozdan keyin qayta urining", "login_throttled");
+        var (result, failed) = await LoginCore(req, email, dummy, ctx, store, hasher, tokens, dp, o, ct);
+        if (failed) throttle.Failed(ip, email);
+        return result;
+    }
+
+    /// <returns>Javob va bu urinish "xato" sifatida sanaladimi (parol/kod noto'g'ri, hisob yo'q yoki bloklangan).</returns>
+    private static async Task<(IResult Result, bool Failed)> LoginCore(LoginRequest req, string email, string dummy, HttpContext ctx, IdentityStore store,
         PasswordHasher hasher, TokenService tokens, DataProtector dp, AuthOptions o, CancellationToken ct)
     {
-        _dummy ??= hasher.Hash("dummy-password-for-timing");
-        var email = (req.Email ?? "").Trim();
         var user = email.Length is > 0 and <= 254 ? await store.FindUserByEmail(email, ct) : null;
         // Foydalanuvchi bo'lmasa ham hash hisoblanadi: vaqt farqi orqali email aniqlab bo'lmaydi
-        var passwordOk = hasher.Verify(req.Password ?? "", user?.PasswordHash ?? _dummy);
+        var passwordOk = hasher.Verify(req.Password ?? "", user?.PasswordHash ?? dummy);
         var locked = user?.LockedUntil is { } lu && lu > DateTimeOffset.UtcNow;
-        if (user is null || user.Status != "active" || locked) return Problem(401, "Email yoki parol noto'g'ri");
+        if (user is null || user.Status != "active" || locked) return (Problem(401, "Email yoki parol noto'g'ri"), true);
         if (!passwordOk)
         {
             await store.RecordFailure(user.Id, o.MaxFailedLogins, o.LockMinutes, ct);
-            return Problem(401, "Email yoki parol noto'g'ri");
+            return (Problem(401, "Email yoki parol noto'g'ri"), true);
         }
         if (user.TotpEnabled)
         {
-            if (string.IsNullOrWhiteSpace(req.Code)) return Problem(401, "Ikki bosqichli kod kerak", "mfa_required");
+            if (string.IsNullOrWhiteSpace(req.Code)) return (Problem(401, "Ikki bosqichli kod kerak", "mfa_required"), false);
             if (!await CheckSecondFactor(store, dp, user, req.Code, ct))
             {
                 await store.RecordFailure(user.Id, o.MaxFailedLogins, o.LockMinutes, ct);
-                return Problem(401, "Kod noto'g'ri", "mfa_invalid");
+                return (Problem(401, "Kod noto'g'ri", "mfa_invalid"), true);
             }
         }
-        if (!user.EmailVerified) return Problem(403, "Email tasdiqlanmagan", "email_not_verified");
+        if (!user.EmailVerified) return (Problem(403, "Email tasdiqlanmagan", "email_not_verified"), false);
         await store.ResetFailures(user.Id, ct);
         var orgs = await store.Memberships(user.Id, ct);
         // MFA majburiy korxonaga MFAsiz foydalanuvchi o'z-o'zidan tushmaydi (siyosat faqat o'sha korxonaga tegishli)
         var first = orgs.FirstOrDefault(m => !m.MfaRequired || user.TotpEnabled);
         await IssueSession(ctx, store, tokens, o, user.Id, first?.OrgId, null, ct);
-        return Results.Ok(new { userId = user.Id });
+        return (Results.Ok(new { userId = user.Id }), false);
     }
 
     private static async Task<IResult> Refresh(HttpContext ctx, IdentityStore store, TokenService tokens, AuthOptions o, CancellationToken ct)
@@ -331,6 +367,7 @@ public static class IdentityEndpoints
         if (org is null) return Problem(403, "Korxona tanlanmagan");
         var actor = await acl.Get(org.Value, uid, ct);
         if (actor is null || !actor.Can("members.invite")) return Problem(403, "Taklif qilish huquqi yo'q");
+        if (actor.MfaBlocked) return Problem(403, "Bu korxona ikki bosqichli kirishni talab qiladi", "mfa_enrollment_required");
         var email = (req.Email ?? "").Trim();
         if (!ValidEmail(email)) return Problem(400, "Email noto'g'ri");
         // Rol ko'rinadimi, Owner emasmi, ruxsatlari o'zinikidan oshmaydimi, Adminni faqat Owner beradimi
@@ -350,6 +387,8 @@ public static class IdentityEndpoints
         if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Taklif yaroqsiz");
         Guid? existing = u.Identity?.IsAuthenticated == true ? Claim(u, "sub") : null;
         (string, string)? newUser = null;
+        if (existing is null && o.RegistrationMode == "closed")
+            return Problem(403, "Yangi hisob yaratish yopiq: mavjud hisobingiz bilan tizimga kirib qabul qiling", "registration_closed");
         if (existing is null)
         {
             var name = (req.Name ?? "").Trim();
@@ -363,6 +402,7 @@ public static class IdentityEndpoints
             case AcceptStatus.EmailMismatch: return Problem(403, "Taklif boshqa email uchun yuborilgan");
             case AcceptStatus.UserExists: return Problem(409, "Bu email bilan hisob mavjud: avval tizimga kiring", "login_required");
             case AcceptStatus.AlreadyMember: return Problem(409, "Siz allaqachon a'zosiz");
+            case AcceptStatus.InviterRevoked: return Problem(400, "Taklif bekor qilingan: taklif qilgan xodim endi bu huquqqa ega emas", "invite_revoked");
             case AcceptStatus.PlanLimit: return Results.Json(new { title = "Korxona tarifida foydalanuvchilar soni to'lgan — administratorga murojaat qiling", status = 402, code = "plan_limit", limit = "users" }, statusCode: 402);
         }
         acl.Invalidate(orgId); // yangi a'zolik: keshdagi eski "a'zo emas" natijasi darhol bekor

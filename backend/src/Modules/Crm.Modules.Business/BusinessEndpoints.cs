@@ -32,7 +32,8 @@ public static class BusinessServiceExtensions
         s.AddSingleton<AiCache>();
         s.AddSingleton<StockStore>();
         s.AddHttpClient(AiHttp.Client);
-        s.AddHttpClient(TelegramBot.HttpClientName);
+        // Bot tokeni URL yo'lida (api.telegram.org/bot<token>/...): standart HttpClient loglari URL'ni yozadi — o'chiriladi
+        s.AddHttpClient(TelegramBot.HttpClientName).RemoveAllLoggers();
         s.AddLeadSources();
         s.AddAutomation();
         s.AddEInvoice();

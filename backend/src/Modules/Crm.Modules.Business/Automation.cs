@@ -367,6 +367,29 @@ public sealed partial class AutomationWorker(IServiceProvider sp, IConfiguration
     private static string Fill(string template, JsonObject p) => Placeholder().Replace(template, m =>
         p[m.Groups[1].Value] is { } n ? (n.GetValueKind() == JsonValueKind.String ? n.GetValue<string>() : n.ToJsonString()) : "");
 
+    /// <summary>Ommaviy kanaldan kelgan yozuvda ham xavfsiz qo'yiladigan maydonlar (hujumchi erkin matn kirita olmaydi).</summary>
+    private static readonly HashSet<string> SafePublicFields = ["status", "source", "score", "direction", "ext", "currency", "value", "total", "number"];
+    [GeneratedRegex(@"[^\p{L}\p{N} '\-]")] private static partial Regex Unsafe();
+
+    /// <summary>
+    /// SMS matni. Yozuv ommaviy kanaldan (sayt formasi, Telegram, qo'ng'iroq) bo'lsa, erkin matnli maydonlar (ism, kompaniya, UTM...)
+    /// hujumchi qo'lida: "strip" — qo'yilmaydi (standart), "sanitize" — faqat harf/raqam/bo'shliq, 30 belgigacha, "allow" — o'zgarishsiz.
+    /// </summary>
+    public static string FillSms(string template, JsonObject p, bool isPublic, string mode)
+    {
+        if (!isPublic || mode == "allow") return Fill(template, p);
+        return Placeholder().Replace(template, m =>
+        {
+            var key = m.Groups[1].Value;
+            if (p[key] is not { } n) return "";
+            var v = n.GetValueKind() == JsonValueKind.String ? n.GetValue<string>() : n.ToJsonString();
+            if (SafePublicFields.Contains(key)) return v.Length > 40 ? v[..40] : v;
+            if (mode != "sanitize") return "";
+            var clean = Unsafe().Replace(v, "").Trim();
+            return clean.Length > 30 ? clean[..30] : clean;
+        });
+    }
+
     // ---------- amallar ----------
     /// <returns>Bajarilganlar ro'yxati; "!" bilan boshlansa — xato.</returns>
     private async Task<string> Execute(NpgsqlDataSource ds, Ev e, Rule rule, OrgPlan plan, CancellationToken ct)
@@ -375,6 +398,10 @@ public sealed partial class AutomationWorker(IServiceProvider sp, IConfiguration
         var recOwner = Guid.TryParse(e.Payload["owner_user_id"]?.ToString(), out var ro) ? ro : (Guid?)null;
         Guid Who(JsonElement a, string key) => AutomationStore.Assignee(a, key) is { } s && Guid.TryParse(s, out var g) ? g : recOwner ?? rule.CreatedBy;
         var smsQueue = new List<(string Phone, string Text)>();
+        // Hujumchi boshqaradigan yozuvlar: ommaviy kanaldan kelgan lid va kiruvchi qo'ng'iroq (raqam va ism tashqaridan)
+        var isPublic = e.Entity == "calls" || (e.Entity == "leads" && e.Payload["public_intake"]?.GetValueKind() == JsonValueKind.True);
+        var smsSettings = await sp.GetRequiredService<AccessStore>().GetSettings(e.Org, ct);
+        var placeholderMode = smsSettings.SmsPublicPlaceholders ?? cfg["Sms:PublicPlaceholders"] ?? "strip";
 
         var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(e.Org, rule.CreatedBy), ct);
         await using (c) await using (tx)
@@ -460,7 +487,7 @@ public sealed partial class AutomationWorker(IServiceProvider sp, IConfiguration
                                 _ => e.Payload["phone"]?.ToString(),
                             };
                             if (string.IsNullOrWhiteSpace(phone)) { done.Add("SMS: raqam yo'q"); break; }
-                            smsQueue.Add((phone, Fill(AutomationStore.Str(a, "text")!, e.Payload)));
+                            smsQueue.Add((phone, FillSms(AutomationStore.Str(a, "text")!, e.Payload, isPublic, placeholderMode)));
                             break;
                         }
                 }
@@ -470,10 +497,55 @@ public sealed partial class AutomationWorker(IServiceProvider sp, IConfiguration
         // Tashqi xizmat tranzaksiyadan keyin (sekin SMS bazani band qilmaydi)
         foreach (var (phone, text) in smsQueue)
         {
+            var orgLimit = smsSettings.SmsDailyLimit ?? cfg.GetValue("Sms:DailyLimitPerOrg", 500);
+            var numberLimit = smsSettings.SmsDailyLimitPerNumber ?? cfg.GetValue("Sms:DailyLimitPerNumber", 3);
+            var (slot, why) = await ReserveSms(ds, e.Org, rule, phone, orgLimit, numberLimit, ct);
+            if (slot is null) { if (why!.StartsWith('!')) error = why[1..]; else done.Add(why); continue; }
             var err = await sp.GetRequiredService<EskizSms>().Send(e.Org, rule.CreatedBy, phone, text, ct);
-            if (err is null) done.Add("SMS yuborildi"); else error = err;
+            if (err is null) { done.Add("SMS yuborildi"); continue; }
+            error = err;
+            await ReleaseSms(ds, e.Org, rule, slot.Value, ct); // yuborilmagan SMS chegaraga kirmaydi
         }
         return error is null ? string.Join("; ", done) : "!" + string.Join("; ", done.Append(error));
+    }
+
+    /// <summary>
+    /// Kunlik SMS chegarasi (SMS-pumping himoyasi): korxona bo'yicha va bitta raqamga. Joy band qilinadi (yuborilmasa qaytariladi).
+    /// Raqam chegarasi — o'tkazib yuboriladi (yozuv xatosi emas), korxona chegarasi — xato sifatida jurnalga.
+    /// </summary>
+    private static async Task<(long? Id, string? Why)> ReserveSms(NpgsqlDataSource ds, Guid org, Rule rule, string phone, int orgLimit, int numberLimit, CancellationToken ct)
+    {
+        var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(org, rule.CreatedBy), ct);
+        await using var _ = c; await using var __ = tx;
+        // Bir korxonaning parallel yuborishlari navbat bilan sanaladi
+        await using (var l = new NpgsqlCommand("select pg_advisory_xact_lock(hashtextextended('sms:' || @o::text, 0))", c, tx))
+        { l.Parameters.AddWithValue("o", org); await l.ExecuteNonQueryAsync(ct); }
+        long orgCount, numCount;
+        await using (var q = new NpgsqlCommand("""
+            select count(*), count(*) filter (where phone_key = phone_key(@p)) from sms_sends where sent_at > now() - interval '1 day'
+            """, c, tx))
+        {
+            q.Parameters.AddWithValue("p", phone);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct); orgCount = r.GetInt64(0); numCount = r.GetInt64(1);
+        }
+        if (orgCount >= orgLimit) return (null, $"!SMS kunlik chegarasi ({orgLimit}) tugadi");
+        if (numCount >= numberLimit) return (null, $"SMS: bu raqamga kunlik chegara ({numberLimit}) tugadi");
+        await using var ins = new NpgsqlCommand("insert into sms_sends(org_id, phone_key, rule_id) values (@o, coalesce(phone_key(@p), @p), @r) returning id", c, tx);
+        ins.Parameters.AddWithValue("o", org); ins.Parameters.AddWithValue("p", phone); ins.Parameters.AddWithValue("r", rule.Id);
+        var id = (long)(await ins.ExecuteScalarAsync(ct))!;
+        await tx.CommitAsync(ct);
+        return (id, null);
+    }
+
+    private static async Task ReleaseSms(NpgsqlDataSource ds, Guid org, Rule rule, long id, CancellationToken ct)
+    {
+        var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(org, rule.CreatedBy), ct);
+        await using var _ = c; await using var __ = tx;
+        await using var q = new NpgsqlCommand("delete from sms_sends where id = @id", c, tx);
+        q.Parameters.AddWithValue("id", id);
+        await q.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     private static async Task<string?> Scalar(NpgsqlConnection c, NpgsqlTransaction tx, string sql, Guid id, CancellationToken ct)

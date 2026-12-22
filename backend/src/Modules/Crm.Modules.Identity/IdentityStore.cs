@@ -9,9 +9,9 @@ public sealed record UserRow(Guid Id, string Email, string Name, string Password
 public sealed record MembershipRow(Guid OrgId, string OrgName, string Role, bool MfaRequired);
 public sealed record SessionRow(Guid Id, Guid UserId, Guid FamilyId, Guid? OrgId);
 public sealed record SessionInfo(Guid Id, string? Ip, string? UserAgent, DateTimeOffset LastActive, DateTimeOffset ExpiresAt);
-public sealed record InviteRow(Guid Id, Guid OrgId, string Email, Guid RoleId, Guid? TeamId);
+public sealed record InviteRow(Guid Id, Guid OrgId, string Email, Guid RoleId, Guid? TeamId, Guid InvitedBy);
 public enum RotateStatus { Ok, Invalid, Reuse }
-public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, AlreadyMember, PlanLimit }
+public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, AlreadyMember, PlanLimit, InviterRevoked }
 
 public sealed class IdentityStore(NpgsqlDataSource ds)
 {
@@ -70,9 +70,14 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
     public async Task RecordFailure(Guid userId, int max, int lockMinutes, CancellationToken ct)
     {
         await using var c = await ds.OpenConnectionAsync(ct);
+        // Bloklash muddati o'tgan bo'lsa hisoblagich noldan boshlanadi (aks holda bitta xato urinish hisobni yana bloklardi)
         await using var cmd = Cmd("""
-            update users set failed_logins = failed_logins + 1,
-              locked_until = case when failed_logins + 1 >= @m then now() + make_interval(mins => @l) else locked_until end
+            update users set
+              failed_logins = case when locked_until is not null and locked_until <= now() then 1 else failed_logins + 1 end,
+              locked_until = case
+                when (case when locked_until is not null and locked_until <= now() then 1 else failed_logins + 1 end) >= @m then now() + make_interval(mins => @l)
+                when locked_until is not null and locked_until <= now() then null
+                else locked_until end
             where id=@i
             """, c);
         cmd.Parameters.AddWithValue("m", max); cmd.Parameters.AddWithValue("l", lockMinutes); cmd.Parameters.AddWithValue("i", userId);
@@ -108,6 +113,17 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         cmd.Parameters.AddWithValue("u", userId); cmd.Parameters.AddWithValue("p", purpose);
         cmd.Parameters.AddWithValue("h", hash); cmd.Parameters.AddWithValue("m", minutes);
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    /// <summary>Email manziliga shu turdagi xat yuborish mumkinmi (sovish vaqti). Manzil xesh ko'rinishida saqlanadi.</summary>
+    public async Task<bool> TakeMailSlot(string email, string kind, int seconds, CancellationToken ct)
+    {
+        if (seconds <= 0) return true;
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = Cmd("select auth_mail_take(@h, @k, @s)", c);
+        cmd.Parameters.AddWithValue("h", System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(email.Trim().ToLowerInvariant())));
+        cmd.Parameters.AddWithValue("k", kind); cmd.Parameters.AddWithValue("s", seconds);
+        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
     /// <summary>Tokenni bir martalik sarflaydi. Egasining id'sini qaytaradi.</summary>
@@ -339,11 +355,11 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         { s.Parameters.AddWithValue("h", Convert.ToHexString(tokenHash).ToLowerInvariant()); await s.ExecuteNonQueryAsync(ct); }
 
         InviteRow? inv = null;
-        await using (var q = Cmd("select id,org_id,email,role_id,team_id from invites where token_hash=@h and accepted_at is null and expires_at>now()", conn, tx))
+        await using (var q = Cmd("select id,org_id,email,role_id,team_id,invited_by from invites where token_hash=@h and accepted_at is null and expires_at>now()", conn, tx))
         {
             q.Parameters.AddWithValue("h", tokenHash);
             await using var r = await q.ExecuteReaderAsync(ct);
-            if (await r.ReadAsync(ct)) inv = new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4));
+            if (await r.ReadAsync(ct)) inv = new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.GetGuid(5));
         }
         if (inv is null) return (AcceptStatus.InvalidInvite, Guid.Empty, Guid.Empty);
         // Tarif limiti: taklif yuborilgandan keyin tarif tushgan bo'lishi mumkin
@@ -357,6 +373,23 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
 
         await using (var s = Cmd("select set_config('app.org_id', @o, true)", conn, tx))
         { s.Parameters.AddWithValue("o", inv.OrgId.ToString()); await s.ExecuteNonQueryAsync(ct); }
+
+        // Taklif qilgan odam hali faol a'zo va bu rolni berish huquqi saqlanganmi (chiqarilgan/rol pasaytirilgan bo'lsa — taklif bekor)
+        await using (var chk = Cmd("""
+            select exists(
+              select 1 from memberships m where m.org_id=@o and m.user_id=@by and m.status='active' and (
+                m.is_owner or (
+                  @role <> '00000000-0000-0000-0000-0000000000a2'::uuid
+                  and exists (select 1 from role_permissions p where p.role_id=m.role_id and p.permission='members.invite')
+                  and not exists (
+                    select 1 from role_permissions need where need.role_id=@role and not exists (
+                      select 1 from role_permissions mine where mine.role_id=m.role_id and mine.permission=need.permission
+                        and (case mine.scope when 'own' then 1 when 'team' then 2 else 3 end) >= (case need.scope when 'own' then 1 when 'team' then 2 else 3 end))))))
+            """, conn, tx))
+        {
+            chk.Parameters.AddWithValue("o", inv.OrgId); chk.Parameters.AddWithValue("by", inv.InvitedBy); chk.Parameters.AddWithValue("role", inv.RoleId);
+            if (!(bool)(await chk.ExecuteScalarAsync(ct))!) return (AcceptStatus.InviterRevoked, Guid.Empty, Guid.Empty);
+        }
 
         Guid userId;
         if (existingUserId is { } eu)

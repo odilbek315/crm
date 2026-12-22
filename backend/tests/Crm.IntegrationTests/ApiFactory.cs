@@ -29,6 +29,18 @@ public sealed class CapturingMail : IEmailSender
     public int Count(string to) => All.Count(x => string.Equals(x.To, to, StringComparison.OrdinalIgnoreCase));
 }
 
+/// <summary>Serilog hodisalarini yozib oladi (loglarda sir yo'qligini tekshirish uchun).</summary>
+public sealed class CapturingLogs : Serilog.Core.ILogEventSink
+{
+    private readonly List<string> _all = [];
+    public List<string> All { get { lock (_all) return [.. _all]; } }
+    public void Emit(Serilog.Events.LogEvent e)
+    {
+        var text = e.RenderMessage() + " " + string.Join(" ", e.Properties.Select(p => p.Value.ToString())) + " " + e.Exception;
+        lock (_all) _all.Add(text);
+    }
+}
+
 public sealed class FakeRates : Crm.Modules.Business.IRateSource
 {
     public List<Crm.Modules.Business.CbuRate> List = [];
@@ -81,6 +93,10 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
         b.UseSetting("Public:ApiBaseUrl", "https://crm.example.test");
         b.UseSetting("PublicForms:RateLimitPerMinute", "1000");
+        b.UseSetting("Auth:BackgroundMail", "false"); // xatlar so'rov ichida (testlar darhol tekshiradi)
+        b.UseSetting("Auth:LoginFailuresPerIp", "100000"); // testlar bitta IP'dan; alohida test past chegarani tekshiradi
+        b.UseSetting("Auth:LoginFailuresPerAccount", "1000");
+        b.UseSetting("ApiKeys:FailedPerMinutePerIp", "100000");
         b.ConfigureServices(sv =>
         {
             sv.RemoveAll<IEmailSender>();
@@ -95,6 +111,8 @@ public class TestingFactory : WebApplicationFactory<Program>
             sv.AddHttpClient("telegram").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
             sv.AddHttpClient("pbx").ConfigurePrimaryHttpMessageHandler(() => Hooks);
             sv.AddHttpClient("eskiz").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
+            sv.AddHttpClient("captcha").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
+            sv.AddSingleton<Serilog.Core.ILogEventSink>(Logs);
         });
     }
     public CapturingMail Mail { get; } = new();
@@ -102,6 +120,7 @@ public class TestingFactory : WebApplicationFactory<Program>
     public FakeRates Rates { get; } = new();
     public FakeHooks Hooks { get; } = new();
     public FakeAiHttp AiHttp { get; } = new();
+    public CapturingLogs Logs { get; } = new();
     /// <summary>Har bir fabrika nusxasi uchun alohida platforma admini emaili.</summary>
     public string PlatformAdminEmail { get; } = $"platform-{Guid.NewGuid():N}@example.test";
 }
@@ -177,6 +196,7 @@ public sealed class FakeAiHttp : HttpMessageHandler
             ("api.anthropic.com", "POST") => $"{{\"id\":\"msg_test\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[{{\"type\":\"text\",\"text\":{text}}}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{{\"input_tokens\":10,\"output_tokens\":10}}}}",
             ("eskiz.test", "POST") when path.EndsWith("/auth/login") => body.Contains("bad-pass") ? null! : "{\"message\":\"token_generated\",\"data\":{\"token\":\"eskiz-jwt\"}}",
             ("eskiz.test", "POST") => "{\"id\":\"sms-1\",\"status\":\"waiting\"}",
+            ("challenges.cloudflare.com", "POST") => body.Contains("response=ok-token") ? "{\"success\":true}" : "{\"success\":false,\"error-codes\":[\"invalid-input-response\"]}",
             ("api.telegram.org", _) => "{\"ok\":true,\"result\":{\"id\":1,\"is_bot\":true,\"username\":\"test_crm_bot\"}}",
             ("api.anthropic.com", "GET") => $"{{\"id\":\"{path.Split('/').Last()}\",\"type\":\"model\",\"display_name\":\"Test\",\"created_at\":\"2026-01-01T00:00:00Z\"}}",
             _ => "{\"id\":\"model\"}",

@@ -11,7 +11,8 @@ public sealed record RoleRequest(string Name, Dictionary<string, string> Permiss
 public sealed record MemberPatch(Guid? RoleId, Guid? TeamId, bool? ClearTeam);
 public sealed record TeamRequest(string Name, string Kind, Guid? ParentId);
 public sealed record TeamPatch(string? Name, Guid? ParentId, bool? MoveToRoot);
-public sealed record SettingsPatch(bool? MfaRequired, bool? CrossOrgTasksEnabled, bool? TeamScopeIncludesChildren, bool? AiEnabled = null, bool? NotificationEmails = null, string? Currency = null, string? VatMode = null, decimal? VatRate = null, bool? CbuRates = null);
+public sealed record SettingsPatch(bool? MfaRequired, bool? CrossOrgTasksEnabled, bool? TeamScopeIncludesChildren, bool? AiEnabled = null, bool? NotificationEmails = null, string? Currency = null, string? VatMode = null, decimal? VatRate = null, bool? CbuRates = null,
+    int? SmsDailyLimit = null, int? SmsDailyLimitPerNumber = null, string? SmsPublicPlaceholders = null);
 public sealed record TransferRequest(Guid UserId, string Password);
 
 public static class PermissionExtensions
@@ -95,6 +96,10 @@ public static class AccessEndpoints
         api.MapPatch("/members/{userId:guid}", PatchMember).RequirePermission("members.manage");
         api.MapDelete("/members/{userId:guid}", RemoveMember).RequirePermission("members.manage");
         api.MapPost("/org/leave", Leave).RequireAuthorization();
+        // Kutilayotgan takliflar (yaratish — Identity moduli: POST /orgs/current/invites)
+        api.MapGet("/orgs/current/invites", async (HttpContext h, AccessStore s, CancellationToken ct) =>
+            Results.Ok(await s.PendingInvites(h.Access().OrgId, h.Access().UserId, ct))).RequirePermission("members.invite");
+        api.MapDelete("/orgs/current/invites/{id:guid}", RevokeInvite).RequirePermission("members.invite");
         api.MapPost("/org/transfer-ownership", Transfer).RequirePermission("org.transfer");
 
         api.MapGet("/teams", async (HttpContext h, AccessStore s, CancellationToken ct) =>
@@ -205,6 +210,16 @@ public static class AccessEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>Taklifni bekor qilish: faqat o'zi bera oladigan roldagi takliflarni (Admin taklifini — faqat Owner).</summary>
+    private static async Task<IResult> RevokeInvite(Guid id, HttpContext h, AccessStore s, IAccessService acl, CancellationToken ct)
+    {
+        var a = h.Access();
+        var role = await s.PendingInviteRole(a.OrgId, a.UserId, id, ct);
+        if (role is null) return Problem(404, "Taklif topilmadi");
+        if (!await acl.CanAssignRole(a, role.Value, ct)) return Problem(403, "Bu taklifni bekor qilishga huquqingiz yo'q", "escalation");
+        return await s.RevokeInvite(a.OrgId, a.UserId, id, Ip(h), ct) ? Results.NoContent() : Problem(404, "Taklif topilmadi");
+    }
+
     private static async Task<IResult> Leave(ClaimsPrincipal u, HttpContext h, AccessStore s, IAccessService acl, CancellationToken ct)
     {
         if (!Guid.TryParse(u.FindFirstValue("sub"), out var uid) || !Guid.TryParse(u.FindFirstValue("org"), out var org)) return Problem(403, "Korxona tanlanmagan");
@@ -262,7 +277,10 @@ public static class AccessEndpoints
         if (req.Currency is { } code && !(code.Length == 3 && code.All(char.IsAsciiLetterUpper))) return Problem(400, "Valyuta kodi 3 ta lotin bosh harfi bo'lishi kerak (ISO 4217)");
         // MFA majburiy qilayotgan odamning o'zida MFA bo'lmasa, o'zini korxonadan qulflab qo'yadi
         if (req.MfaRequired == true && !await s.UserHasTotp(a.UserId, ct)) return Problem(409, "Avval o'zingiz ikki bosqichli kirishni yoqing", "mfa_enrollment_required");
-        await s.UpdateSettings(a.OrgId, a.UserId, req.MfaRequired, req.CrossOrgTasksEnabled, req.TeamScopeIncludesChildren, req.AiEnabled, req.NotificationEmails, req.Currency, req.VatMode, req.VatRate, req.CbuRates, Ip(h), ct);
+        if (req.SmsDailyLimit is < 0 or > 100_000 || req.SmsDailyLimitPerNumber is < 0 or > 1000) return Problem(400, "SMS chegarasi: korxona uchun 0–100000, raqam uchun 0–1000 (kuniga)");
+        if (req.SmsPublicPlaceholders is not (null or "strip" or "sanitize" or "allow")) return Problem(400, "Ommaviy lid matni: strip, sanitize yoki allow");
+        await s.UpdateSettings(a.OrgId, a.UserId, req.MfaRequired, req.CrossOrgTasksEnabled, req.TeamScopeIncludesChildren, req.AiEnabled, req.NotificationEmails, req.Currency, req.VatMode, req.VatRate, req.CbuRates, Ip(h), ct,
+            req.SmsDailyLimit, req.SmsDailyLimitPerNumber, req.SmsPublicPlaceholders);
         acl.Invalidate(a.OrgId);
         return Results.NoContent();
     }

@@ -360,8 +360,8 @@ public sealed class InboundLeads(NpgsqlDataSource ds)
         else
         {
             await using var ins = new NpgsqlCommand("""
-                insert into leads(org_id, owner_user_id, name, email, phone, company, source, status, utm_source, utm_medium, utm_campaign, utm_term, utm_content, referrer, landing_page, external_ref)
-                values (@o, @u, @n, @e::citext, @p, @c, @s, 'New', @us, @um, @uc, @ut, @uco, @r, @lp, @ext) returning id
+                insert into leads(org_id, owner_user_id, name, email, phone, company, source, status, utm_source, utm_medium, utm_campaign, utm_term, utm_content, referrer, landing_page, external_ref, public_intake)
+                values (@o, @u, @n, @e::citext, @p, @c, @s, 'New', @us, @um, @uc, @ut, @uco, @r, @lp, @ext, true) returning id
                 """, c, tx);
             ins.Parameters.AddWithValue("o", org); ins.Parameters.AddWithValue("u", owner); ins.Parameters.AddWithValue("n", x.Name); ins.Parameters.AddWithValue("s", x.Source);
             void P(string n, string? v) => ins.Parameters.AddWithValue(n, NpgsqlTypes.NpgsqlDbType.Text, (object?)v ?? DBNull.Value);
@@ -399,7 +399,9 @@ public static partial class PublicLeadEndpoints
         api.MapMethods("/public/forms/{key}", ["OPTIONS"], (string key, HttpContext h) => { Cors(h, null); h.Response.Headers["Access-Control-Max-Age"] = "86400"; return Results.NoContent(); })
             .AllowAnonymous().ExcludeFromDescription();
         api.MapPost("/public/forms/{key}", SubmitForm).AllowAnonymous().RequireRateLimiting("public").DisableAntiforgery();
-        api.MapPost("/public/telegram/{hook}", TelegramBot.Webhook).AllowAnonymous().RequireRateLimiting("public").ExcludeFromDescription();
+        // Telegram hamma botlar uchun bir xil IP'lardan yuboradi: umumiy IP chegarasi bir korxona botini boshqasiga bog'lab qo'yardi.
+        // Shuning uchun webhooklar o'z chegarasida — har bir hook alohida (PublicWebhooks:RateLimitPerMinute).
+        api.MapPost("/public/telegram/{hook}", TelegramBot.Webhook).AllowAnonymous().RequireRateLimiting("public-webhook").ExcludeFromDescription();
     }
 
     private static void Cors(HttpContext h, string[]? allowed)
@@ -413,7 +415,7 @@ public static partial class PublicLeadEndpoints
         h.Response.Headers["Access-Control-Allow-Headers"] = "Content-Type";
     }
 
-    private static async Task<IResult> SubmitForm(string key, HttpContext h, NpgsqlDataSource ds, InboundLeads inbound, IPlanService plans, CancellationToken ct)
+    private static async Task<IResult> SubmitForm(string key, HttpContext h, NpgsqlDataSource ds, InboundLeads inbound, IPlanService plans, ICaptchaVerifier captcha, CancellationToken ct)
     {
         if (key.Length is < 20 or > 64) return Problem(404, "Forma topilmadi");
         Dictionary<string, string?> v = new(StringComparer.OrdinalIgnoreCase);
@@ -453,6 +455,9 @@ public static partial class PublicLeadEndpoints
             : Results.Ok(new { ok = true, message });
         // Spam tuzog'i: ko'rinmas "website" maydoni to'ldirilgan bo'lsa — jim qabul qilamiz, lid yaratilmaydi
         if (!string.IsNullOrEmpty(v.GetValueOrDefault("website"))) return Done();
+        // Ixtiyoriy CAPTCHA (Captcha:WebForms=true va Turnstile kalitlari berilganda): vidjet "cf-turnstile-response" maydonini qo'shadi
+        if (!await captcha.Verify("web_form", v.GetValueOrDefault("cf-turnstile-response") ?? v.GetValueOrDefault("captchaToken"), h.Connection.RemoteIpAddress?.ToString(), ct))
+            return Problem(400, "CAPTCHA tekshiruvidan o'ting", "captcha_required");
 
         var email = Clean(v.GetValueOrDefault("email"), 254);
         var phone = Clean(v.GetValueOrDefault("phone"), 30);
@@ -499,6 +504,8 @@ public static partial class PublicLeadEndpoints
         api.MapPost("/integrations/telegram_bot/connect", (HttpContext h, TelegramBot b, CancellationToken ct) => b.Connect(h, ct)).RequirePermission("integrations.manage");
     }
 
+    [GeneratedRegex("^[A-Za-z0-9_-]{20,64}$")] private static partial Regex HookShape();
+
     public static IServiceCollection AddLeadSources(this IServiceCollection s)
     {
         s.AddSingleton<LeadSourceStore>();
@@ -511,6 +518,12 @@ public static partial class PublicLeadEndpoints
             o.AddPolicy("public", http => RateLimitPartition.GetFixedWindowLimiter(
                 "pub:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            var hookPerMinute = cfg.GetValue("PublicWebhooks:RateLimitPerMinute", 300);
+            // Yaroqli ko'rinishdagi hook — o'z bo'lagida; yaroqsizi (tasodifiy/uzun) — IP bo'yicha umumiy bo'lakda
+            o.AddPolicy("public-webhook", http => RateLimitPartition.GetFixedWindowLimiter(
+                http.Request.RouteValues.TryGetValue("hook", out var hk) && hk is string hs && HookShape().IsMatch(hs)
+                    ? "hook:" + hs : "hook-ip:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = hookPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
         return s;
     }

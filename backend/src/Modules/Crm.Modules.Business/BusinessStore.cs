@@ -58,6 +58,7 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         await using var _ = c; await using var __ = tx;
         try
         {
+            if (!await ResourceEngine.CustomerReadable(c, tx, a, req.CustomerId, ct)) return Problem(400, "Mijoz topilmadi yoki sizga ko'rinmaydi", "bad_reference");
             await using (var ins = new NpgsqlCommand("insert into invoices(id,org_id,owner_user_id,team_id,customer_id,due_date,currency) values (@id,@o,@u,@t,@c,@d,@cur)", c, tx))
             {
                 ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("o", a.OrgId); ins.Parameters.AddWithValue("u", a.UserId);
@@ -280,7 +281,8 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         foreach (var (orgId, orgName, enabled) in orgs.Where(o => o.Enabled))
         {
             var a = await acl.Get(orgId, uid, ct);
-            if (a is null || !a.Can("tasks.read")) continue;
+            // Korxona MFA talab qilsa-yu, foydalanuvchida MFA bo'lmasa — o'sha korxona vazifalari ko'rsatilmaydi (markaziy siyosat)
+            if (a is null || a.MfaBlocked || !a.Can("tasks.read")) continue;
             var (c, tx) = await Open(a, ct);
             await using var _ = c; await using var __ = tx;
             await using var q = new NpgsqlCommand("""

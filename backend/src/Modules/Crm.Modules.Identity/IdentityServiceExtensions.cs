@@ -37,6 +37,12 @@ public static class IdentityServiceExtensions
         s.AddSingleton<IdentityStore>();
         s.AddSingleton<IPasswordVerifier, IdentityPasswordVerifier>();
         s.AddSingleton<ISessionValidator, IdentitySessionValidator>();
+        s.AddSingleton<LoginThrottle>();
+        s.AddSingleton<AuthMailQueue>();
+        s.AddHostedService(sp => sp.GetRequiredService<AuthMailQueue>());
+        s.AddSingleton(cfg.GetSection("Captcha").Get<CaptchaOptions>() ?? new CaptchaOptions());
+        s.AddSingleton<ICaptchaVerifier, TurnstileVerifier>();
+        s.AddHttpClient(TurnstileVerifier.HttpClientName);
 
         s.AddRateLimiter(rl =>
         {

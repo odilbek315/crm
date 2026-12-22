@@ -31,26 +31,36 @@ public sealed class PlatformAiProvider(GeminiAdapter gemini, IConfiguration cfg)
 }
 
 /// <summary>Bitim/mijoz bo'yicha AI xulosa va bitim bali. Ball mahalliy hisoblanadi (tashqariga ma'lumot ketmaydi).</summary>
-public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStore integrations, IEnumerable<IAiAdapter> adapters, IPlanService plans)
+public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStore integrations, IEnumerable<IAiAdapter> adapters, IPlanService plans, IConfiguration cfg)
 {
-    private const int HourlyLimit = 30;
-    private static readonly ConcurrentDictionary<Guid, (DateTime Window, int Count)> Usage = new();
+    /// <summary>Platforma (umumiy) AI kaliti chegaralari: foydalanuvchi va korxona bo'yicha soatiga (Ai:PlatformHourlyLimitPerUser/PerOrg).
+    /// Korxona chegarasi bo'lmasa, ko'p "foydalanuvchi" ochgan bitta korxona platforma kalitini tugatib qo'yishi mumkin edi.</summary>
+    private int HourlyLimit => Math.Max(1, cfg.GetValue("Ai:PlatformHourlyLimitPerUser", 30));
+    private int OrgHourlyLimit => Math.Max(1, cfg.GetValue("Ai:PlatformHourlyLimitPerOrg", 200));
+    private static readonly ConcurrentDictionary<string, (DateTime Window, int Count)> Usage = new();
+    private static readonly Lock QuotaLock = new();
 
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
     private static string? Ip(HttpContext h) => h.Connection.RemoteIpAddress?.ToString();
     private Task<(NpgsqlConnection, NpgsqlTransaction)> Open(EffectiveAccess a, CancellationToken ct) =>
         OrgScopedConnection.OpenAsync(ds, new TenantContext(a.OrgId, a.UserId), ct);
 
-    private static bool TakeQuota(Guid user)
+    private static int Current(string key, DateTime now) =>
+        Usage.TryGetValue(key, out var v) && now - v.Window <= TimeSpan.FromHours(1) ? v.Count : 0;
+    private static void Add(string key, DateTime now) =>
+        Usage.AddOrUpdate(key, _ => (now, 1), (_, v) => now - v.Window > TimeSpan.FromHours(1) ? (now, 1) : (v.Window, v.Count + 1));
+
+    /// <summary>Foydalanuvchi va korxona kvotasi birga tekshiriladi va birga sarflanadi. null — ruxsat, aks holda qaysi chegara.</summary>
+    private string? TakeQuota(Guid org, Guid user)
     {
-        var now = DateTime.UtcNow; var ok = true;
-        Usage.AddOrUpdate(user, _ => (now, 1), (_, v) =>
+        var now = DateTime.UtcNow;
+        lock (QuotaLock)
         {
-            if (now - v.Window > TimeSpan.FromHours(1)) return (now, 1);
-            if (v.Count >= HourlyLimit) { ok = false; return v; }
-            return (v.Window, v.Count + 1);
-        });
-        return ok;
+            if (Current("u:" + user, now) >= HourlyLimit) return "user";
+            if (Current("o:" + org, now) >= OrgHourlyLimit) return "org";
+            Add("u:" + user, now); Add("o:" + org, now);
+            return null;
+        }
     }
 
     private async Task<bool> AiEnabled(Guid org, CancellationToken ct)
@@ -143,7 +153,8 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStor
         // O'z kaliti faqat tarifda "ai_own_key" bo'lsa (tarif tushsa — platforma AI'si)
         var own = (await plans.Get(a.OrgId, ct)).Has("ai_own_key") ? await OwnProvider(c, tx, ct) : null;
         var adapter = own is null ? null : adapters.FirstOrDefault(x => x.Provider == own);
-        if (adapter is null && !TakeQuota(a.UserId)) return Problem(429, "AI so'rovlari soatlik chegaradan oshdi", "ai_rate_limited");
+        if (adapter is null && TakeQuota(a.OrgId, a.UserId) is { } which)
+            return Problem(429, which == "org" ? "Korxonaning AI so'rovlari soatlik chegaradan oshdi" : "AI so'rovlari soatlik chegaradan oshdi", which == "org" ? "ai_org_rate_limited" : "ai_rate_limited");
         var sb = new StringBuilder();
         if (kind == "deals")
         {

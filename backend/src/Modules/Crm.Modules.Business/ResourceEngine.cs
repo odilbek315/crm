@@ -245,13 +245,29 @@ public sealed class ResourceEngine(NpgsqlDataSource ds, IPlanService plans)
         catch (PostgresException e) when (MapDbError(e) is { } r) { return r; }
     }
 
+    /// <summary>Mijoz shu foydalanuvchining customers.read ko'lamida ko'rinadimi (boshqa xodimning mijoziga bog'lab, uning nomini ko'rib bo'lmasligi uchun).</summary>
+    public static async Task<bool> CustomerReadable(NpgsqlConnection c, NpgsqlTransaction tx, EffectiveAccess a, Guid customerId, CancellationToken ct)
+    {
+        if (!a.Can("customers.read")) return false;
+        var g = a.Grant("customers.read");
+        await using var q = new NpgsqlCommand($"select exists(select 1 from customers t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(g, "t", Resources.Customers.ExtraOwn)})", c, tx);
+        q.Parameters.AddWithValue("id", customerId); ScopeFilter.Bind(q, g);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>MemberRef maydonlar: ko'rsatilgan foydalanuvchi shu korxonaning faol a'zosi bo'lishi shart.</summary>
     private static async Task<IResult?> CheckMembers(ResourceDef d, NpgsqlConnection c, NpgsqlTransaction tx, EffectiveAccess a, List<string> names, List<object> vals, CancellationToken ct)
     {
         for (var i = 0; i < names.Count; i++)
         {
             var f = d.Fields.First(x => x.Name == names[i]);
-            if (!f.MemberRef || vals[i] is DBNull) continue;
+            if (vals[i] is DBNull) continue;
+            if (f.CustomerRef)
+            {
+                if (!await CustomerReadable(c, tx, a, (Guid)vals[i], ct)) return Problem(400, $"{f.Name}: mijoz topilmadi yoki sizga ko'rinmaydi", "bad_reference");
+                continue;
+            }
+            if (!f.MemberRef) continue;
             await using var q = new NpgsqlCommand("select exists(select 1 from memberships where org_id=@o and user_id=@u and status='active')", c, tx);
             q.Parameters.AddWithValue("o", a.OrgId); q.Parameters.AddWithValue("u", (Guid)vals[i]);
             if (!(bool)(await q.ExecuteScalarAsync(ct))!) return Problem(400, $"{f.Name}: foydalanuvchi bu korxona a'zosi emas", "bad_reference");

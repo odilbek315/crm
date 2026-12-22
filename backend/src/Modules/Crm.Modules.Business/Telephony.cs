@@ -66,19 +66,27 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
         };
         if (ev is null || id is null || id.Length > 200 || dir is null) return null;
         static string? Num(string? n) => n is null ? null : n.Length > 40 ? n[..40] : n;
-        var rec = S("recordingUrl", "recording_url", "recording");
-        if (rec is not null && (rec.Length > 1000 || !Uri.TryCreate(rec, UriKind.Absolute, out var ru) || ru.Scheme is not ("http" or "https"))) rec = null;
+        var rec = SafeRecordingUrl(S("recordingUrl", "recording_url", "recording"));
         var at = S("timestamp", "time", "at") is { } ts && DateTimeOffset.TryParse(ts, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t)
             && Math.Abs((t - DateTimeOffset.UtcNow).TotalDays) < 2 ? t : DateTimeOffset.UtcNow;
         return new PbxEvent(ev, id, dir, Num(S("from", "caller", "callerid", "src")), Num(S("to", "callee", "called", "dst")),
             S("ext", "extension", "agent", "operator") is { Length: <= 20 } e ? e : null, I("duration", "billsec_total"), I("talk", "billsec", "talkTime"), rec, at);
     }
 
+    /// <summary>ATS'dan kelgan yozuv havolasi: faqat mutlaq http/https (javascript:, data:, file: va h.k. — XSS/lokal fayl), 1000 belgigacha.</summary>
+    public static string? SafeRecordingUrl(string? raw)
+    {
+        var rec = raw?.Trim();
+        if (string.IsNullOrEmpty(rec) || rec.Length > 1000) return null;
+        return Uri.TryCreate(rec, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && !string.IsNullOrEmpty(u.Host) ? rec : null;
+    }
+
     // ---------- ommaviy webhook ----------
     private sealed record HookAuth(Guid Org, Guid Owner, IReadOnlyDictionary<string, string> Config);
 
     /// <summary>Ommaviy ATS so'rovi: maxfiy manzil (hook), ixtiyoriy IP ro'yxati va token, tarif. Xato bo'lsa — javob, aks holda korxona.</summary>
-    private static async Task<(HookAuth? Ok, IResult? Error)> Authorize(string hook, HttpContext h, NpgsqlDataSource ds, TelephonyStore store, CancellationToken ct)
+    /// <param name="requireToken">3CX lookup/journal: mijozlar ma'lumoti qaytariladi/yoziladi, shuning uchun token majburiy (sozlanmagan bo'lsa — 401).</param>
+    private static async Task<(HookAuth? Ok, IResult? Error)> Authorize(string hook, HttpContext h, NpgsqlDataSource ds, TelephonyStore store, CancellationToken ct, bool requireToken = false)
     {
         if (hook.Length is < 20 or > 64) return (null, Results.NotFound());
         Guid org, owner;
@@ -100,11 +108,13 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
             var allowed = ips.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Select(x => IPAddress.TryParse(x, out var a) ? a : null).Where(x => x is not null);
             if (remote is null || !allowed.Any(a => a!.Equals(remote))) return (null, Results.StatusCode(403));
         }
-        if (secrets.TryGetValue("webhookToken", out var token) && token.Length > 0)
+        var hasToken = secrets.TryGetValue("webhookToken", out var token) && token.Length > 0;
+        if (requireToken && !hasToken) return (null, Results.Json(new { title = "ATS tokeni sozlanmagan: 3CX shablonini qayta yuklab oling", status = 401, code = "token_required" }, statusCode: 401));
+        if (hasToken)
         {
             var given = h.Request.Headers["X-Crm-Token"].ToString();
             if (given.Length == 0) given = h.Request.Query["token"].ToString();
-            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(token))) return (null, Results.Unauthorized());
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(token!))) return (null, Results.Unauthorized());
         }
         if (await store.Plans.RequireFeature(org, "telephony", ct) is { } block) return (null, block.ToResult());
         return (new HookAuth(org, owner, config), null);
@@ -152,7 +162,7 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
     /// <summary>GET {hook}/3cx/lookup?number= — raqam bo'yicha mijoz/lid (5 tagacha). 3CX talabi: qidirilgan raqam qaytarilishi shart.</summary>
     public static async Task<IResult> ThreeCxLookup(string hook, string? number, HttpContext h, [Microsoft.AspNetCore.Mvc.FromServices] NpgsqlDataSource ds, [Microsoft.AspNetCore.Mvc.FromServices] TelephonyStore store, CancellationToken ct)
     {
-        var (auth, err) = await Authorize(hook, h, ds, store, ct);
+        var (auth, err) = await Authorize(hook, h, ds, store, ct, requireToken: true);
         if (auth is null) return err!;
         number = number?.Trim();
         if (string.IsNullOrEmpty(number) || number.Length > 40 || number.Count(char.IsDigit) < 5) return Results.Ok(new { contacts = Array.Empty<object>() });
@@ -191,7 +201,7 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
     /// <summary>POST {hook}/3cx/journal — 3CX "ReportCall": tugagan qo'ng'iroq umumiy hodisalarga aylantiriladi (qayta yuborilsa takrorlanmaydi).</summary>
     public static async Task<IResult> ThreeCxJournal(string hook, HttpContext h, [Microsoft.AspNetCore.Mvc.FromServices] NpgsqlDataSource ds, [Microsoft.AspNetCore.Mvc.FromServices] TelephonyStore store, CancellationToken ct)
     {
-        var (auth, err) = await Authorize(hook, h, ds, store, ct);
+        var (auth, err) = await Authorize(hook, h, ds, store, ct, requireToken: true);
         if (auth is null) return err!;
         var (v, bad) = await ReadFields(h, ct);
         if (v is null) return bad!;
@@ -221,8 +231,7 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
         start ??= dur is { } ds2 ? end.AddSeconds(-ds2) : end;
         var answered = type is "inbound" or "outbound";
         int? talk = answered ? (established is { } es ? (int)Math.Clamp((end - es).TotalSeconds, 0, 86400) : dur ?? 0) : 0;
-        var rec = S("recordingUrl");
-        if (rec is not null && (rec.Length > 1000 || !Uri.TryCreate(rec, UriKind.Absolute, out var ru) || ru.Scheme is not ("http" or "https"))) rec = null;
+        var rec = SafeRecordingUrl(S("recordingUrl"));
         var note = S("summary") is { } sm ? "Xulosa (3CX): " + (sm.Length > 2000 ? sm[..2000] + "…" : sm) : null;
         var callId = $"3cx:{start.Value.ToUnixTimeMilliseconds()}:{agent}:{number}";
         string? from = dir == "in" ? number : agent, to = dir == "in" ? agent : number;
@@ -240,6 +249,7 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
         if (await plans.RequireFeature(a.OrgId, "telephony", ct) is { } block) return block.ToResult();
         var conn = await Integrations.Load(a.OrgId, a.UserId, ProviderId, ct);
         string? hook;
+        string rawToken;
         {
             var (c, tx) = await Open(a.OrgId, a.UserId, ct);
             await using var _ = c; await using var __ = tx;
@@ -247,13 +257,19 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
             q.Parameters.AddWithValue("h", LeadSourceStore.TokenBase64(24)); q.Parameters.AddWithValue("p", ProviderId);
             hook = await q.ExecuteScalarAsync(ct) as string;
             if (hook is null || conn is null) return Problem(404, "Avval IP telefoniya ulanishini saqlang va yoqing");
+            // 3CX so'rovlari token talab qiladi: hali yo'q bo'lsa — yaratib saqlanadi (shablonga qo'shiladi)
+            if (!conn.Value.Secrets.TryGetValue("webhookToken", out var existing) || existing.Length == 0)
+            {
+                rawToken = LeadSourceStore.TokenBase64(24);
+                await Integrations.SetSecret(c, tx, a.OrgId, ProviderId, "webhookToken", rawToken, ct);
+            }
+            else rawToken = existing;
             await AuditLog.Append(c, tx, "integration.pbx_3cx_template", "integration", ProviderId, null, h.Connection.RemoteIpAddress?.ToString(), ct);
             await tx.CommitAsync(ct);
         }
         var baseUrl = (cfg["Telephony:WebhookBaseUrl"]?.TrimEnd('/') ?? cfg["Public:ApiBaseUrl"]?.TrimEnd('/') ?? $"{h.Request.Scheme}://{h.Request.Host}")
                       + $"{PublicLeadEndpoints.PublicPrefix}/pbx/{hook}/3cx";
-        var token = conn.Value.Secrets.TryGetValue("webhookToken", out var t) && t.Length > 0 ? Uri.EscapeDataString(t) : null;
-        var xml = ThreeCxTemplateXml(baseUrl, token);
+        var xml = ThreeCxTemplateXml(baseUrl, Uri.EscapeDataString(rawToken));
         return Results.File(Encoding.UTF8.GetBytes(xml), "application/xml", "crm-3cx-template.xml");
     }
 
@@ -356,7 +372,7 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
                 if (customer is null && lead is null && e.Direction == "in" && Flag(config, "autoLead") && client.Count(char.IsAsciiDigit) >= 5)
                 {
                     await using var ins = new NpgsqlCommand("""
-                        insert into leads(org_id, owner_user_id, name, phone, source, status) values (@o, @u, @n, @p, 'phone', 'New') returning id
+                        insert into leads(org_id, owner_user_id, name, phone, source, status, public_intake) values (@o, @u, @n, @p, 'phone', 'New', true) returning id
                         """, c, tx);
                     ins.Parameters.AddWithValue("o", org); ins.Parameters.AddWithValue("u", user ?? owner);
                     ins.Parameters.AddWithValue("n", "Qo'ng'iroq " + client); ins.Parameters.AddWithValue("p", client.Length > 30 ? client[..30] : client);
@@ -387,10 +403,10 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
             callOwner = user;
         }
 
-        if (e.RecordingUrl is not null)
+        if (SafeRecordingUrl(e.RecordingUrl) is { } recUrl)
         {
             await using var q = new NpgsqlCommand("update calls set recording_url = @r, updated_at = now() where id = @id", c, tx);
-            q.Parameters.AddWithValue("r", e.RecordingUrl); q.Parameters.AddWithValue("id", id);
+            q.Parameters.AddWithValue("r", recUrl); q.Parameters.AddWithValue("id", id);
             await q.ExecuteNonQueryAsync(ct);
         }
 
@@ -639,6 +655,27 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
         return Results.Ok(new { webhookUrl = $"{baseUrl}{PublicLeadEndpoints.PublicPrefix}/pbx/{hook}" });
     }
 
+    /// <summary>
+    /// Maxfiy manzil va tokenni almashtirish (sizib chiqqan bo'lsa): eski manzil/token darhol ishlamay qoladi.
+    /// Yangi qiymatlar bir marta ko'rsatiladi — ATS (va 3CX shabloni) qayta sozlanishi kerak.
+    /// </summary>
+    public async Task<IResult> Rotate(HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access();
+        if (await plans.RequireFeature(a.OrgId, "telephony", ct) is { } block) return block.ToResult();
+        var (c, tx) = await Open(a.OrgId, a.UserId, ct);
+        await using var _ = c; await using var __ = tx;
+        await using var q = new NpgsqlCommand("update integrations set hook_id = @h where provider = @p and enabled returning hook_id", c, tx);
+        q.Parameters.AddWithValue("h", LeadSourceStore.TokenBase64(24)); q.Parameters.AddWithValue("p", ProviderId);
+        if (await q.ExecuteScalarAsync(ct) is not string hook) return Problem(404, "Avval IP telefoniya ulanishini saqlang va yoqing");
+        var token = LeadSourceStore.TokenBase64(24);
+        await Integrations.SetSecret(c, tx, a.OrgId, ProviderId, "webhookToken", token, ct);
+        await AuditLog.Append(c, tx, "integration.pbx_rotated", "integration", ProviderId, null, h.Connection.RemoteIpAddress?.ToString(), ct);
+        await tx.CommitAsync(ct);
+        var baseUrl = cfg["Telephony:WebhookBaseUrl"]?.TrimEnd('/') ?? cfg["Public:ApiBaseUrl"]?.TrimEnd('/') ?? $"{h.Request.Scheme}://{h.Request.Host}";
+        return Results.Ok(new { webhookUrl = $"{baseUrl}{PublicLeadEndpoints.PublicPrefix}/pbx/{hook}", token });
+    }
+
     /// <summary>Click-to-call: ATS'ga "operator ichki raqamidan shu raqamga qo'ng'iroq qil" buyrug'i (originateUrl sozlangan bo'lsa).</summary>
     public async Task<IResult> Originate(OriginateRequest req, HttpContext h, CancellationToken ct)
     {
@@ -716,5 +753,6 @@ public static class TelephonyEndpoints
         api.MapPut("/telephony/extensions/{userId:guid}", (Guid userId, ExtensionRequest r, HttpContext h, TelephonyStore s, CancellationToken ct) => s.SetExtension(userId, r, h, ct))
             .RequirePermission("integrations.manage");
         api.MapPost("/integrations/pbx/connect", (HttpContext h, TelephonyStore s, CancellationToken ct) => s.Connect(h, ct)).RequirePermission("integrations.manage");
+        api.MapPost("/integrations/pbx/rotate", (HttpContext h, TelephonyStore s, CancellationToken ct) => s.Rotate(h, ct)).RequirePermission("integrations.manage");
     }
 }
