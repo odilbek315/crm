@@ -40,6 +40,8 @@ builder.Services.AddAccessModule();
 builder.Services.AddBusinessModule();
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddChatModule(builder.Configuration, builder.Environment);
+builder.Services.AddDocumentStorage(builder.Configuration, builder.Environment);
+builder.Services.AddDataRights(builder.Configuration);
 
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -79,8 +81,9 @@ if (!string.IsNullOrWhiteSpace(proxyNet)) app.UseForwardedHeaders();
 app.UseExceptionHandler(); // ichki ma'lumot sizmaydi: ProblemDetails
 app.Use(async (ctx, next) =>
 {
-    // Kestrel limitiga qo'shimcha: har muhitda (shu jumladan testda) amal qiladi
-    const long max = 1 * 1024 * 1024;
+    // Kestrel limitiga qo'shimcha: har muhitda (shu jumladan testda) amal qiladi. Fayl yuklash kabi endpointlar o'z
+    // chegarasini metadata (IRequestSizeLimitMetadata) orqali beradi; qolganlari uchun 1 MB.
+    var max = ctx.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata>()?.MaxRequestBodySize ?? 1 * 1024 * 1024;
     if (ctx.Request.ContentLength > max) { ctx.Response.StatusCode = 413; return; }
     var f = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
     if (f is { IsReadOnly: false }) f.MaxRequestBodySize = max;
@@ -137,6 +140,8 @@ api.MapAutomation();
 api.MapEInvoice();
 api.MapPayments();
 api.MapPlatform();
+api.MapDocumentFiles();
+api.MapDataRights();
 api.MapChat();
 
 app.Run();

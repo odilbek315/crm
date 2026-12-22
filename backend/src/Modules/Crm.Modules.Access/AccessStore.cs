@@ -27,7 +27,7 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         var (c, t) = await Open(org, user, ct);
         await using var _ = c; await using var __ = t;
         Guid roleId; string? key; bool isOwner; Guid? team;
-        await using (var q = Cmd("select m.role_id, r.key, m.is_owner, m.team_id from memberships m join roles r on r.id=m.role_id where m.org_id=@o and m.user_id=@u and m.status='active'", c, t))
+        await using (var q = Cmd("select m.role_id, r.key, m.is_owner, m.team_id from memberships m join roles r on r.id=m.role_id join organizations o on o.id=m.org_id and o.status='active' where m.org_id=@o and m.user_id=@u and m.status='active'", c, t))
         {
             q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("u", user);
             await using var r = await q.ExecuteReaderAsync(ct);

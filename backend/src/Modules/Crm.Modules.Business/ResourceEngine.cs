@@ -199,7 +199,7 @@ public sealed class ResourceEngine(NpgsqlDataSource ds, IPlanService plans)
         return json is null ? Problem(404, "Topilmadi") : Json(json);
     }
 
-    private static async Task<string?> FetchOne(ResourceDef d, NpgsqlConnection c, NpgsqlTransaction tx, Guid id, AccessGrant grant, CancellationToken ct)
+    internal static async Task<string?> FetchOne(ResourceDef d, NpgsqlConnection c, NpgsqlTransaction tx, Guid id, AccessGrant grant, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand($"select to_jsonb(r)::text from (select {SelectList(d)} from {d.Table} t {d.ExtraJoin} where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(grant, "t", d.ExtraOwn)}) r", c, tx);
         cmd.Parameters.AddWithValue("id", id);
