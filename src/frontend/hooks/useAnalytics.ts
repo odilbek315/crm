@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, listAll } from '../../lib/api';
+import { api } from '../../lib/api';
 
 export interface DashboardSummaryResponse {
   // null/undefined: foydalanuvchida bu bo'limni ko'rish huquqi yo'q
@@ -16,23 +16,28 @@ export interface DashboardSummaryResponse {
   activityFeed: any[];
   approvalQueue: any[];
   pendingTasks: any[];
+  /** Qaysi vidjet ma'lumoti yuklanmadi (403 emas, haqiqiy xato) — "bo'sh" o'rniga xato ko'rsatiladi. */
+  failed: { approvals: boolean; tasks: boolean; feed: boolean };
 }
 
-/** Ruxsat yo'q bo'limlar (403) bo'sh qoladi: dashboard foydalanuvchining huquqiga qarab to'ldiriladi. */
-async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
-  try { return await p; } catch { return fallback; }
+/** Ruxsat yo'q bo'limlar (403) bo'sh qoladi: dashboard foydalanuvchining huquqiga qarab to'ldiriladi.
+ *  Boshqa xatolar (tarmoq, 500) `failed` bo'lib qaytadi — vidjet "bo'sh" emas, xato ko'rsatadi. */
+async function part<T>(p: Promise<T>, fallback: T): Promise<{ data: T; failed: boolean }> {
+  try { return { data: await p, failed: false }; }
+  catch (e) { return { data: fallback, failed: (e as { response?: { status?: number } })?.response?.status !== 403 }; }
 }
 
 export function useDashboardSummary() {
   return useQuery<DashboardSummaryResponse>({
     queryKey: ['analytics', 'dashboard-summary'],
     queryFn: async () => {
-      const [sum, approvals, tasks, audit] = await Promise.all([
+      const [sum, ap, tk, au] = await Promise.all([
         api.get('/analytics/dashboard-summary').then((r) => r.data),
-        safe(listAll<any>('/approvals', { status: 'Pending', limit: 5 }), []),
-        safe(listAll<any>('/tasks', { limit: 20 }), []),
-        safe(api.get('/audit-logs', { params: { limit: 10 } }).then((r) => r.data as any[]), []),
+        part(api.get('/approvals', { params: { status: 'Pending', limit: 5 } }).then((r) => r.data.items as any[]), []),
+        part(api.get('/tasks', { params: { limit: 50 } }).then((r) => r.data.items as any[]), []),
+        part(api.get('/audit-logs', { params: { limit: 10 } }).then((r) => r.data as any[]), []),
       ]);
+      const [approvals, tasks, audit] = [ap.data, tk.data, au.data];
       const leads = sum.leads;
       return {
         totalCustomers: sum.customers?.count ?? null,
@@ -46,8 +51,9 @@ export function useDashboardSummary() {
         topEmployees: sum.topSellers ?? [],
         topCustomers: sum.topCustomers ?? [],
         activityFeed: audit.map((a) => ({ id: String(a.id), action: a.action, entityType: a.entityType, timestamp: a.at })),
-        approvalQueue: approvals.map((a) => ({ ...a, requester: { name: a.requesterName ?? '', email: a.requesterEmail ?? '', role: '' } })),
+        approvalQueue: approvals.map((a) => ({ ...a, requester: { name: a.requesterName ?? '', email: a.requesterEmail ?? '', role: a.requesterRole ?? '' } })),
         pendingTasks: tasks.filter((t) => t.status !== 'DONE').slice(0, 5),
+        failed: { approvals: ap.failed, tasks: tk.failed, feed: au.failed },
       };
     },
     refetchInterval: 30000,

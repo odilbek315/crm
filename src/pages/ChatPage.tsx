@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, CheckCheck, MessageSquarePlus, Pencil, Send, Trash2, Users, X, WifiOff } from 'lucide-react';
+import { Check, CheckCheck, ChevronLeft, Loader2, MessageSquarePlus, Pencil, Send, Trash2, Users, X, WifiOff } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMembers } from '../frontend/hooks/useOrgAdmin';
 import { useI18n } from '../lib/i18n';
-import { ChatConversation, ChatMessage, useChatSocket, useConversations, useMessages } from '../frontend/hooks/useChat';
+import { ChatConversation, ChatMessage, PAGE, convKey, msgKey, pageVisible, useChatSocket, useConversations, useMessages, useOlderMessages } from '../frontend/hooks/useChat';
+import { useConfirm, useDialog } from '../components/ui/dialog';
 
 const COLORS = ['bg-sky-500', 'bg-emerald-500', 'bg-violet-500', 'bg-amber-500', 'bg-rose-500', 'bg-teal-500', 'bg-indigo-500'];
 const colorFor = (s: string) => COLORS[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
@@ -37,9 +38,10 @@ function NewChatDialog({ orgId, myId, onClose, onCreated }: { orgId: string; myI
     onSuccess: (d) => { onCreated(d.id); onClose(); },
   });
   const others = members.filter((m) => m.userId !== myId && m.status === 'active');
+  const dialogRef = useDialog(onClose);
 
   return (
-    <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr('ch.newChat')}>
+    <div ref={dialogRef} tabIndex={-1} className="absolute inset-0 z-20 outline-none bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr('ch.newChat')}>
       <div className="w-full max-w-md rounded-2xl bg-[#11151c] border border-white/10 p-4 space-y-3 shadow-2xl">
         <div className="flex items-center justify-between">
           <h3 className="text-white font-semibold">{group ? tr('ch.newGroup') : tr('ch.newChat')}</h3>
@@ -87,7 +89,7 @@ function MessageBubble({ m, mine, senderName, showSender, read, onEdit, onDelete
           {mine && !m.deleted && (read ? <CheckCheck className="size-3.5 text-emerald-300" aria-label={tr('ch.read')} /> : <Check className="size-3.5" aria-label={tr('ch.sent')} />)}
         </p>
         {mine && !m.deleted && (
-          <span className="absolute -left-14 top-1 hidden group-hover:flex gap-1">
+          <span className="absolute -left-14 top-1 flex gap-1 [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:flex [@media(hover:hover)]:group-focus-within:flex">
             <button onClick={onEdit} aria-label={tr('ch.edit')} className="p-1 rounded bg-black/50 text-white/70 hover:text-white"><Pencil className="size-3.5" /></button>
             <button onClick={onDelete} aria-label={tr('ch.delete')} className="p-1 rounded bg-black/50 text-red-300 hover:text-red-200"><Trash2 className="size-3.5" /></button>
           </span>
@@ -109,6 +111,13 @@ export function ChatPage() {
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [error, setError] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const confirm = useConfirm();
+  const loadOlderFn = useOlderMessages(orgId);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  // Suhbat bo'yicha: shu id'dan eskiroq xabar yo'q (kesh qayta yuklansa, tugma yana chiqadi)
+  const [noOlderAt, setNoOlderAt] = useState<Record<string, number>>({});
+  const keepScroll = useRef<number | null>(null);
 
   const { data: conversations = [], isLoading } = useConversations(orgId);
   const { data: messages = [] } = useMessages(orgId, activeId);
@@ -116,42 +125,81 @@ export function ChatPage() {
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const nameOf = (id: string) => active?.members.find((m) => m.userId === id)?.name ?? '';
 
-  // Ochilganda oxirgi xabargacha o'qilgan deb belgilanadi
-  useEffect(() => {
+  // Ochilganda oxirgi xabargacha o'qilgan deb belgilanadi — faqat sahifa ko'rinib turganda (boshqa tabda emas)
+  const lastId = messages[messages.length - 1]?.id;
+  const markRead = useCallback(() => {
     const last = messages[messages.length - 1];
-    if (activeId && last && last.senderId !== myId) {
-      api.post(`/chat/conversations/${activeId}/read`, { messageId: last.id }).then(() => qc.invalidateQueries({ queryKey: ['chat', orgId, 'conversations'] })).catch(() => {});
-    }
-  }, [activeId, messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!activeId || !last || last.senderId === myId || !pageVisible()) return;
+    api.post(`/chat/conversations/${activeId}/read`, { messageId: last.id }).then(() => qc.invalidateQueries({ queryKey: convKey(orgId) })).catch(() => {});
+  }, [activeId, messages, myId, orgId, qc]);
+  useEffect(() => { markRead(); }, [activeId, lastId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = () => { if (pageVisible()) markRead(); };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, [markRead]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages.length, activeId]);
+  // Yangi xabar kelganda pastga; eski xabarlar yuklanganda joriy joy saqlanadi
+  useLayoutEffect(() => {
+    const el = logRef.current;
+    if (keepScroll.current !== null && el) { el.scrollTop = el.scrollHeight - keepScroll.current; keepScroll.current = null; return; }
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [lastId, activeId, messages.length]);
 
+  const oldestId = messages[0]?.id;
+  const mayHaveOlder = !!activeId && messages.length >= PAGE && oldestId !== undefined && noOlderAt[activeId] !== oldestId;
+  const loadOlder = async () => {
+    if (!activeId || oldestId === undefined || loadingOlder) return;
+    const conv = activeId;
+    setLoadingOlder(true); setError('');
+    keepScroll.current = logRef.current ? logRef.current.scrollHeight - logRef.current.scrollTop : null;
+    try {
+      const more = await loadOlderFn(conv, oldestId);
+      if (!more) setNoOlderAt((s) => ({ ...s, [conv]: (qc.getQueryData<ChatMessage[]>(msgKey(orgId, conv)) ?? [])[0]?.id ?? oldestId }));
+    } catch (e) { keepScroll.current = null; setError(apiErrorMessage(e)); }
+    finally { setLoadingOlder(false); }
+  };
+
+  // Suhbat va tahrirlanayotgan xabar mutatsiya o'zgaruvchilari orqali: yuborish paytida boshqa suhbatga o'tilsa ham xabar to'g'ri suhbatga tushadi
+  type SendVars = { conversationId: string; editing: ChatMessage | null; body: string };
   const send = useMutation({
-    mutationFn: async () => {
-      if (editing) return (await api.patch(`/chat/messages/${editing.id}`, { body: text })).data;
-      return (await api.post(`/chat/conversations/${activeId}/messages`, { body: text })).data;
+    mutationFn: async ({ conversationId, editing: ed, body }: SendVars) => {
+      if (ed) return (await api.patch(`/chat/messages/${ed.id}`, { body })).data as ChatMessage;
+      return (await api.post(`/chat/conversations/${conversationId}/messages`, { body })).data as ChatMessage;
     },
-    onSuccess: (m: ChatMessage) => {
-      qc.setQueryData<ChatMessage[]>(['chat', orgId, 'messages', activeId], (old = []) => editing ? old.map((x) => x.id === m.id ? { ...x, body: m.body, editedAt: m.editedAt } : x) : old.some((x) => x.id === m.id) ? old : [...old, m]);
-      setText(''); setEditing(null); setError('');
-      qc.invalidateQueries({ queryKey: ['chat', orgId, 'conversations'] });
+    onSuccess: (m, v) => {
+      qc.setQueryData<ChatMessage[]>(msgKey(orgId, v.conversationId), (old = []) => v.editing ? old.map((x) => x.id === m.id ? { ...x, body: m.body, editedAt: m.editedAt } : x) : old.some((x) => x.id === m.id) ? old : [...old, m]);
+      if (activeIdRef.current === v.conversationId) { setText((cur) => (cur === v.body ? '' : cur)); setEditing(null); setError(''); }
+      qc.invalidateQueries({ queryKey: convKey(orgId) });
     },
-    onError: (e) => setError(apiErrorMessage(e, tr('ch.sendFail'))),
+    onError: (e, v) => { if (activeIdRef.current === v.conversationId) setError(apiErrorMessage(e, tr('ch.sendFail'))); },
   });
-  const remove = useMutation({ mutationFn: async (id: number) => api.delete(`/chat/messages/${id}`), onError: (e) => setError(apiErrorMessage(e)) });
+  const activeIdRef = useRef(activeId);
+  useEffect(() => { activeIdRef.current = activeId; }, [activeId]);
+  const remove = useMutation({
+    mutationFn: async ({ id }: { id: number; conversationId: string }) => api.delete(`/chat/messages/${id}`),
+    onSuccess: (_r, v) => {
+      qc.setQueryData<ChatMessage[]>(msgKey(orgId, v.conversationId), (old) => old?.map((x) => (x.id === v.id ? { ...x, body: '', deleted: true } : x)));
+      qc.invalidateQueries({ queryKey: convKey(orgId) });
+    },
+    onError: (e) => setError(apiErrorMessage(e)),
+  });
+  const removeMessage = async (m: ChatMessage) => {
+    if (await confirm({ message: tr('ch.deleteConfirm'), danger: true, confirmLabel: tr('ch.delete') })) remove.mutate({ id: m.id, conversationId: m.conversationId });
+  };
 
   // Boshqa a'zolar o'qib bo'lgan eng katta xabar id'si ("o'qildi" belgisi uchun)
   const othersReadUpTo = useMemo(() => Math.max(0, ...(active?.members.filter((m) => m.userId !== myId).map((m) => m.lastRead) ?? [])), [active, myId]);
   const typingNow = activeId && typing[activeId] && typing[activeId].userId !== myId ? nameOf(typing[activeId].userId) : '';
 
-  const submit = () => { if (text.trim() && activeId && !send.isPending) send.mutate(); };
+  const submit = () => { if (text.trim() && activeId && !send.isPending) send.mutate({ conversationId: activeId, editing, body: text }); };
 
   return (
     <div className="relative h-[calc(100vh-9rem)] min-h-[480px] rounded-2xl border border-white/10 bg-black/70 backdrop-blur-xl overflow-hidden flex">
       {/* Suhbatlar ro'yxati */}
       <aside className={`${activeId ? 'hidden md:flex' : 'flex'} w-full md:w-80 shrink-0 flex-col border-r border-white/10`}>
         <div className="p-3 flex items-center justify-between border-b border-white/10">
-          <h1 className="text-white font-semibold">Chat</h1>
+          <h1 className="text-white font-semibold">{tr('nav.chat')}</h1>
           <div className="flex items-center gap-2">
             {!connected && <span title={tr('ch.connecting')} className="text-amber-300"><WifiOff className="size-4" /></span>}
             <button onClick={() => setShowNew(true)} aria-label={tr('ch.newChat')} className="p-1.5 rounded-lg text-sky-300 hover:bg-white/10"><MessageSquarePlus className="size-5" /></button>
@@ -190,21 +238,29 @@ export function ChatPage() {
         ) : (
           <>
             <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-3">
-              <button className="md:hidden text-white/70" onClick={() => setActiveId(null)} aria-label={tr('ch.back')}>←</button>
+              <button className="md:hidden text-white/70 p-1 -ml-1" onClick={() => setActiveId(null)} aria-label={tr('ch.back')}><ChevronLeft className="size-5" /></button>
               <Avatar name={titleOf(active, myId, tr)} size={36} />
               <div className="min-w-0">
                 <p className="text-white font-medium truncate">{titleOf(active, myId, tr)}</p>
                 <p className="text-xs text-white/50 h-4">{typingNow ? tr('ch.typing', { name: typingNow }) : active.kind === 'group' ? tr('ch.membersCount', { n: active.members.length }) : connected ? tr('ch.online') : tr('ch.connecting')}</p>
               </div>
             </header>
-            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5" role="log" aria-live="polite" aria-label={tr('ch.messages')}>
+            <div ref={logRef} className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5" role="log" aria-live="polite" aria-label={tr('ch.messages')}>
+              {mayHaveOlder && (
+                <div className="text-center py-1">
+                  <button type="button" onClick={loadOlder} disabled={loadingOlder} data-testid="chat-load-older"
+                    className="inline-flex items-center gap-2 text-xs text-sky-300 hover:text-sky-200 bg-white/5 rounded-full px-3 py-1 disabled:opacity-50">
+                    {loadingOlder && <Loader2 className="size-3.5 animate-spin" />}{tr('ch.loadOlder')}
+                  </button>
+                </div>
+              )}
               {messages.map((m, i) => {
                 const prev = messages[i - 1];
                 return (
                   <React.Fragment key={m.id}>
                     {(!prev || dayOf(prev.createdAt) !== dayOf(m.createdAt)) && <div className="text-center my-2"><span className="text-xs text-white/50 bg-white/5 rounded-full px-3 py-0.5">{dayOf(m.createdAt)}</span></div>}
                     <MessageBubble m={m} mine={m.senderId === myId} senderName={nameOf(m.senderId)} showSender={active.kind === 'group' && prev?.senderId !== m.senderId}
-                      read={m.id <= othersReadUpTo} onEdit={() => { setEditing(m); setText(m.body); }} onDelete={() => confirm(tr('ch.deleteConfirm')) && remove.mutate(m.id)} />
+                      read={m.id <= othersReadUpTo} onEdit={() => { setEditing(m); setText(m.body); }} onDelete={() => removeMessage(m)} />
                   </React.Fragment>
                 );
               })}

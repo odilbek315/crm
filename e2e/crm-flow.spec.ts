@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { selectByText, STATE, uniqueEmail } from './helpers';
+import { selectByText, pickRemote, STATE, uniqueEmail } from './helpers';
 
 test.use({ storageState: STATE });
 
@@ -80,7 +80,7 @@ test('ombor va moliya: mahsulot, faktura chiqarish va to\'lash', async ({ page }
   await page.goto('/finance');
   await page.getByRole('button', { name: 'Faktura chiqarish' }).click();
   const inv = page.getByRole('dialog', { name: 'Yangi hisob-faktura yaratish' });
-  await selectByText(inv.getByLabel('Mijoz'), customer);
+  await pickRemote(inv.getByLabel('Mijoz'), customer);
   await inv.getByLabel("To'lov muddati").fill('2030-01-31');
   await selectByText(inv.getByLabel('Mahsulotni tanlang... 1'), product);
   await inv.getByLabel('Soni 1').fill('2');
@@ -101,7 +101,7 @@ test('ombor va moliya: mahsulot, faktura chiqarish va to\'lash', async ({ page }
   // Qoldiqdan ko'p — faktura oynasida aniq xato, faktura yaratilmaydi
   await page.goto('/finance');
   await page.getByRole('button', { name: 'Faktura chiqarish' }).click();
-  await selectByText(inv.getByLabel('Mijoz'), customer);
+  await pickRemote(inv.getByLabel('Mijoz'), customer);
   await inv.getByLabel("To'lov muddati").fill('2030-01-31');
   await selectByText(inv.getByLabel('Mahsulotni tanlang... 1'), product);
   await inv.getByLabel('Soni 1').fill('50');
@@ -111,7 +111,7 @@ test('ombor va moliya: mahsulot, faktura chiqarish va to\'lash', async ({ page }
 
   const row = page.locator('div,tr').filter({ hasText: customer }).filter({ has: page.getByRole('button', { name: "To'landi" }) }).last();
   await expect(row).toBeVisible();
-  page.once('dialog', (d) => d.accept());
   await row.getByRole('button', { name: "To'landi" }).click();
+  await page.getByTestId('confirm-ok').click(); // tasdiq oynasi (window.confirm o'rniga)
   await expect(page.locator('div,tr').filter({ hasText: customer }).getByText("To'langan").first()).toBeVisible();
 });

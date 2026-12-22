@@ -6,6 +6,7 @@ import { Button } from './ui/button';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { Notice, btnGhost, btnPrimary, btnDanger, inputClass } from '../pages/settings/ui';
+import { useDialog } from './ui/dialog';
 
 interface Issue { code: string; message: string }
 interface EDoc { provider: string; status: 'draft' | 'sent' | 'signed' | 'rejected' | 'cancelled'; docNumber: string; docDate: string; contractNumber: string | null; contractDate: string | null; externalId: string | null; note: string | null }
@@ -21,6 +22,7 @@ const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 
 /** Faktura → e-faktura: tekshiruv ro'yxati, ko'rinish, qoralama yaratish, holat (provayder ulanmaguncha qo'lda), JSON eksport. */
 export function EInvoiceModal({ invoiceId, canWrite, onClose }: { invoiceId: string; canWrite: boolean; onClose: () => void }) {
   const { t } = useI18n();
+  const dialogRef = useDialog(onClose);
   const qc = useQueryClient();
   const key = ['einvoice', invoiceId];
   const { data, isLoading, error: loadError } = useQuery<EState>({ queryKey: key, queryFn: async () => (await api.get(`/einvoice/invoices/${invoiceId}`)).data });
@@ -47,7 +49,7 @@ export function EInvoiceModal({ invoiceId, canWrite, onClose }: { invoiceId: str
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={t('ef.title')}>
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-label={t('ef.title')}>
       <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
         <div className="p-5 border-b border-white/10 flex justify-between items-center">
           <h2 className="text-lg font-bold text-white">{t('ef.title')}</h2>

@@ -6,6 +6,7 @@ import { Button } from './ui/button';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { Notice, btnGhost, btnPrimary, selectClass } from '../pages/settings/ui';
+import { useDialog } from './ui/dialog';
 
 type Entity = 'customers' | 'leads';
 const FIELDS: Record<Entity, string[]> = {
@@ -20,6 +21,7 @@ interface ImportResult {
 /** Excel/CSV'dan import: fayl → avtomatik moslash va sinov natijasi → kerak bo'lsa ustunlarni o'zgartirish → import. */
 export function ImportModal({ entity, onClose }: { entity: Entity; onClose: () => void }) {
   const { t } = useI18n();
+  const dialogRef = useDialog(onClose);
   const qc = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [mapping, setMapping] = useState<Record<string, number> | null>(null);
@@ -49,7 +51,7 @@ export function ImportModal({ entity, onClose }: { entity: Entity; onClose: () =
   const done = result && !result.dryRun;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={t('imp.title')}>
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-label={t('imp.title')}>
       <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
         <div className="p-5 border-b border-white/10 flex justify-between items-center">
           <h2 className="text-lg font-bold text-white">{t('imp.title')} — {t(`imp.entity.${entity}`)}</h2>

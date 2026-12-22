@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import { api } from '../../api';
 
 export interface OrgMembership {
@@ -57,13 +58,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setActiveOrgId(data.activeOrgId);
       const role = orgs.find((o) => o.id === data.activeOrgId)?.role ?? '';
       setUser({ id: data.user.id, email: data.user.email, name: data.user.name, mfaEnabled: data.user.mfaEnabled, role });
-    } catch {
-      clear();
+    } catch (e) {
+      // Faqat sessiya haqiqatan yaroqsiz bo'lsa (401) chiqaramiz; tarmoq/server xatosida holat saqlanadi
+      if (axios.isAxiosError(e) && e.response?.status === 401) clear();
+      else throw e;
     }
   }, [clear]);
 
   useEffect(() => {
-    refreshMe().finally(() => setIsLoading(false));
+    refreshMe().catch(() => { /* tarmoq xatosi: foydalanuvchi holati o'zgarmaydi */ }).finally(() => setIsLoading(false));
     const onExpired = () => clear();
     window.addEventListener('auth:expired', onExpired);
     return () => window.removeEventListener('auth:expired', onExpired);

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { EInvoiceModal } from '../components/EInvoiceModal';
 import { useFeature } from '../frontend/hooks/useBilling';
 import { downloadCsv } from '../lib/csv';
-import { listAll, apiErrorMessage } from '../lib/api';
+import { listAll, apiErrorMessage, listTruncation, LIST_ALL_MAX } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer
@@ -20,9 +20,14 @@ import {
   useInvoices, 
   useProducts, 
   useCreateInvoice, 
-  usePayInvoice 
+  usePayInvoice,
+  useCancelInvoice,
 } from '../frontend/hooks/useFinance';
-import { useCustomers } from '../frontend/hooks/useCustomers';
+import { CustomerSelect } from '../components/RemoteSelect';
+import { InvoiceViewModal } from '../components/InvoiceViewModal';
+import { TruncatedNotice } from '../components/TruncatedNotice';
+import { useConfirm, useDialog, useToast } from '../components/ui/dialog';
+import { useNewParam } from '../lib/useNewParam';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
@@ -47,10 +52,15 @@ export function FinancePage() {
   const limit = 8;
 
   // Live queries
-  const { data: stats, isLoading: isStatsLoading } = useFinanceStats();
-  const { data: invoicesResponse, isLoading: isInvoicesLoading } = useInvoices(page, limit);
-  const { data: customersResponse } = useCustomers(1, 100);
+  const { data: stats, isLoading: isStatsLoading, error: statsError } = useFinanceStats();
+  const { data: invoicesResponse, isLoading: isInvoicesLoading, error: invoicesError } = useInvoices(page, limit);
   const { data: products } = useProducts();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [viewing, setViewing] = useState<string | null>(null);
+  const cancelInvoiceMutation = useCancelInvoice();
+  // Ko'rsatkich yuklanmasa — 0 emas, "—"
+  const statMoney = (v: number | undefined) => (statsError ? '—' : money(v));
 
   // Mutations
   const createInvoiceMutation = useCreateInvoice();
@@ -69,7 +79,6 @@ export function FinancePage() {
 
   const invoices = invoicesResponse?.data || [];
   const meta = invoicesResponse?.meta;
-  const customers = customersResponse?.data || [];
 
   // Form handling
   const handleAddItem = () => {
@@ -80,14 +89,10 @@ export function FinancePage() {
     setFormItems(formItems.filter((_, i) => i !== index));
   };
 
-  const handleItemChange = (index: number, field: 'productId' | 'quantity', value: any) => {
-    const updated = [...formItems];
-    if (field === 'productId') {
-      updated[index].productId = value;
-    } else {
-      updated[index].quantity = Math.max(1, Number(value));
-    }
-    setFormItems(updated);
+  // Holat o'zgarmas (immutable) yangilanadi: eski massiv/obyekt o'zgartirilmaydi
+  const handleItemChange = (index: number, field: 'productId' | 'quantity', value: string) => {
+    setFormItems((items) => items.map((it, i) => i !== index ? it
+      : field === 'productId' ? { ...it, productId: value } : { ...it, quantity: Math.max(1, Number(value) || 1) }));
   };
 
   // Real-time subtotal calculation for form preview
@@ -114,9 +119,10 @@ export function FinancePage() {
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerId || !dueDate || formItems.some(item => !item.productId)) {
-      alert(tr('fn.fillAll'));
+      setCreateError(tr('fn.fillAll'));
       return;
     }
+    setCreateError('');
 
     createInvoiceMutation.mutate({
       customerId,
@@ -135,13 +141,23 @@ export function FinancePage() {
     });
   };
 
-  const handlePayInvoice = (id: string) => {
-    if (confirm(tr('fn.payConfirm'))) {
-      payInvoiceMutation.mutate(id, {
-        onError: (err: unknown) => alert(tr('fn.payErr', { msg: apiErrorMessage(err, tr('fn.errGeneric')) })),
-      });
-    }
+  const handlePayInvoice = async (id: string) => {
+    if (!(await confirm({ message: tr('fn.payConfirm'), confirmLabel: tr('fn.markPaid') }))) return;
+    payInvoiceMutation.mutate(id, {
+      onError: (err: unknown) => toast.error(tr('fn.payErr', { msg: apiErrorMessage(err, tr('fn.errGeneric')) })),
+    });
   };
+  const handleCancelInvoice = async (id: string) => {
+    if (!(await confirm({ message: tr('iv.cancelConfirm'), danger: true, confirmLabel: tr('iv.cancel') }))) return;
+    cancelInvoiceMutation.mutate(id, {
+      onSuccess: () => toast.success(tr('iv.cancelled')),
+      onError: (err: unknown) => toast.error(apiErrorMessage(err)),
+    });
+  };
+  const openCreate = () => { setCreateError(''); setIsModalOpen(true); };
+  useNewParam(openCreate, can('invoices.write'));
+  const closeCreate = () => setIsModalOpen(false);
+  const createDialogRef = useDialog(closeCreate);
 
   // Loading indicator for stats
   if (isStatsLoading) {
@@ -163,7 +179,7 @@ export function FinancePage() {
         </div>
         <div className="flex gap-3">
           {can('invoices.write') && (<Button 
-            onClick={() => { setCreateError(''); setIsModalOpen(true); }}
+            onClick={openCreate}
             className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)] cursor-pointer"
           >
             <Plus className="size-4 mr-2" />
@@ -175,7 +191,8 @@ export function FinancePage() {
                 downloadCsv(`invoices-${new Date().toLocaleDateString('sv-SE')}.csv`,
                   ['customerName', 'amount', 'currency', 'vatMode', 'vatRate', 'vatAmount', 'status', 'dueDate', 'paidAt', 'createdAt'],
                   await listAll('/invoices'), (c) => tr(`csv.${c}`));
-              } catch (e) { alert(apiErrorMessage(e)); }
+                if (listTruncation.get('/invoices')) toast.info(tr('fn.exportTruncated', { n: LIST_ALL_MAX }));
+              } catch (e) { toast.error(apiErrorMessage(e)); }
             }}
             variant="outline" 
             className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer"
@@ -186,6 +203,7 @@ export function FinancePage() {
         </div>
       </div>
 
+      {statsError && <p role="alert" data-testid="finance-stats-error" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{tr('fn.statsErr')}</p>}
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
         <Card className="glass-card shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)] relative overflow-hidden">
@@ -195,12 +213,12 @@ export function FinancePage() {
           <CardContent className="p-6">
             <p className="text-sm font-medium text-indigo-300 tracking-wide">{tr('fn.revenue')}</p>
             <p className="text-4xl font-display font-bold mt-2 text-white glow-text">
-              {money(stats?.totalRevenue)}
+              {statMoney(stats?.totalRevenue)}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="flex items-center text-emerald-400 font-medium bg-emerald-500/10 px-1.5 py-0.5 rounded">
                 <ArrowUpRight className="size-3 mr-1 text-emerald-400" />
-                {stats?.paidRatio || 0}%
+                {statsError ? '—' : `${stats?.paidRatio || 0}%`}
               </span>
               {tr('fn.paidRatio')}
             </div>
@@ -211,13 +229,13 @@ export function FinancePage() {
           <CardContent className="p-6">
             <p className="text-sm font-medium text-white/50 tracking-wide">{tr('fn.outstanding')}</p>
             <p className="text-3xl font-display font-bold mt-2 text-rose-400">
-              {money(stats?.outstandingReceivables)}
+              {statMoney(stats?.outstandingReceivables)}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="text-rose-400 font-medium bg-rose-500/10 px-1.5 py-0.5 rounded">
-                {tr('fn.pending', { n: stats?.unpaidCount || 0 })}
+                {tr('fn.pending', { n: statsError ? '—' : stats?.unpaidCount || 0 })}
               </span>
-              {tr('fn.overdue', { n: stats?.overdueCount || 0 })}
+              {tr('fn.overdue', { n: statsError ? '—' : stats?.overdueCount || 0 })}
             </div>
           </CardContent>
         </Card>
@@ -226,7 +244,7 @@ export function FinancePage() {
           <CardContent className="p-6">
             <p className="text-sm font-medium text-white/50 tracking-wide">{tr('fn.inventory')}</p>
             <p className="text-3xl font-display font-bold mt-2 text-emerald-400">
-              {money(stats?.inventoryValuation)}
+              {statMoney(stats?.inventoryValuation)}
             </p>
             <div className="flex items-center gap-2 mt-4 text-sm text-white/50">
               <span className="text-emerald-400 font-medium bg-emerald-500/10 px-1.5 py-0.5 rounded">
@@ -280,11 +298,14 @@ export function FinancePage() {
               <div className="flex h-[200px] items-center justify-center">
                 <Loader2 className="size-6 animate-spin text-sky-400" />
               </div>
+            ) : invoicesError ? (
+              <div role="alert" className="flex h-[200px] items-center justify-center text-center text-red-300 text-sm px-4">{tr('fn.invoicesErr', { msg: apiErrorMessage(invoicesError) })}</div>
             ) : invoices.length > 0 ? (
               <div className="space-y-4">
                 {invoices.map(inv => (
-                  <div key={inv.id} className="flex items-center justify-between p-3 rounded-lg hover:bg-white/5 transition-colors border border-transparent hover:border-white/5">
-                    <div className="flex items-center gap-4">
+                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg hover:bg-white/5 transition-colors border border-transparent hover:border-white/5" data-testid="invoice-row">
+                    <button type="button" onClick={() => setViewing(inv.id)} aria-label={tr('iv.viewAria', { name: inv.customer?.name || tr('fn.unknownCustomer') })}
+                      className="flex items-center gap-4 text-left min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60">
                       <div className={`p-2 rounded-full ${inv.status === 'Paid' ? 'bg-emerald-500/10 text-emerald-400' : inv.status === 'Overdue' ? 'bg-rose-500/10 text-rose-400' : 'bg-amber-500/10 text-amber-400'}`}>
                         {inv.status === 'Paid' ? <TrendingUp className="size-4" /> : <TrendingDown className="size-4" />}
                       </div>
@@ -292,8 +313,8 @@ export function FinancePage() {
                         <p className="text-sm font-medium text-white">{inv.customer?.name || tr('fn.unknownCustomer')}</p>
                         <p className="text-xs text-white/50">{tr('fn.due', { d: new Date(inv.dueDate).toLocaleDateString() })}</p>
                       </div>
-                    </div>
-                    <div className="text-right flex items-center gap-4">
+                    </button>
+                    <div className="text-right flex flex-wrap items-center justify-end gap-2 sm:gap-4">
                       <div>
                         <p className="font-mono font-medium text-white">
                           {money(inv.amount, inv.currency)}
@@ -303,10 +324,11 @@ export function FinancePage() {
                         )}
                         <Badge className={`mt-1 text-[10px] leading-tight px-1.5 py-0 bg-transparent border ${
                           inv.status === 'Paid' ? 'border-emerald-500/30 text-emerald-300' : 
+                          inv.status === 'Cancelled' ? 'border-white/20 text-white/50 line-through' :
                           inv.status === 'Overdue' ? 'border-rose-500/30 text-rose-300' : 
                           'border-amber-500/30 text-amber-300'
                         }`}>
-                          {tv(tr, 'fn.st.', inv.status === 'Paid' || inv.status === 'Overdue' ? inv.status : 'Unpaid')}
+                          {tv(tr, 'fn.st.', inv.status === 'Paid' || inv.status === 'Overdue' || inv.status === 'Cancelled' ? inv.status : 'Unpaid')}
                         </Badge>
                       </div>
                       {has('einvoice') && (
@@ -314,7 +336,10 @@ export function FinancePage() {
                           {tr('ef.button')}
                         </Button>
                       )}
-                      {inv.status !== 'Paid' && can('invoices.write') && (
+                      <Button size="sm" variant="ghost" onClick={() => setViewing(inv.id)} data-testid="invoice-view-btn" className="border border-white/10 text-white/70 hover:bg-white/10 cursor-pointer">
+                        {tr('iv.view')}
+                      </Button>
+                      {inv.status !== 'Paid' && inv.status !== 'Cancelled' && can('invoices.write') && (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -365,35 +390,32 @@ export function FinancePage() {
         </Card>
       </div>
 
+      {viewing && (
+        <InvoiceViewModal invoiceId={viewing} onClose={() => setViewing(null)}
+          busy={payInvoiceMutation.isPending || cancelInvoiceMutation.isPending}
+          onPay={can('invoices.write') ? () => handlePayInvoice(viewing) : undefined}
+          onCancel={can('invoices.write') ? () => handleCancelInvoice(viewing) : undefined}
+          onEInvoice={has('einvoice') ? () => { setEinvoice(viewing); setViewing(null); } : undefined} />
+      )}
       {einvoice && <EInvoiceModal invoiceId={einvoice} canWrite={can('invoices.write')} onClose={() => setEinvoice(null)} />}
       {/* Invoice Creation Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={tr('fn.modal')}>
-          <Card className="w-full max-w-2xl bg-[#0a0a0a] border-white/10 shadow-2xl overflow-hidden">
+        <div ref={createDialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md outline-none" role="dialog" aria-modal="true" aria-label={tr('fn.modal')}>
+          <Card className="w-full max-w-2xl max-h-[92vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/[0.02]">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <ShoppingBag className="size-5 text-emerald-400" />
                 {tr('fn.modal')}
               </h2>
-              <Button variant="ghost" onClick={() => setIsModalOpen(false)} aria-label={tr('c.cancel')} className="text-white/60 hover:text-white">✕</Button>
+              <Button variant="ghost" onClick={closeCreate} aria-label={tr('sl.close')} className="text-white/60 hover:text-white">✕</Button>
             </div>
             
             <form onSubmit={handleCreateInvoice} className="p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="inv-customer" className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.customer')}</label>
-                  <select 
-                    id="inv-customer"
-                    required
-                    className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
-                    value={customerId}
-                    onChange={e => setCustomerId(e.target.value)}
-                  >
-                    <option value="" className="bg-[#0a0a0a]">{tr('fn.pickCustomer')}</option>
-                    {customers.map(c => (
-                      <option key={c.id} value={c.id} className="bg-[#0a0a0a]">{c.name} ({c.company || tr('c.noCompany')})</option>
-                    ))}
-                  </select>
+                  <CustomerSelect id="inv-customer" required value={customerId} onChange={(v) => setCustomerId(v)} placeholder={tr('fn.pickCustomer')}
+                    className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm placeholder:text-white/40" testId="invoice-customer" />
                 </div>
                 <div>
                   <label htmlFor="inv-due" className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.dueDate')}</label>
@@ -424,6 +446,7 @@ export function FinancePage() {
                 {preview.noRate && <p className="text-xs text-amber-300 mt-1">{tr('fx.noRatePreview')}</p>}
               </div>
 
+              <TruncatedNotice path="/products" />
               {/* Items Section */}
               <div className="space-y-3 pt-2">
                 <div className="flex justify-between items-center">
@@ -474,6 +497,7 @@ export function FinancePage() {
                           type="button" 
                           variant="ghost" 
                           onClick={() => handleRemoveItem(idx)}
+                          aria-label={tr('fn.removeItem', { n: idx + 1 })}
                           className="text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20"
                         >
                           <Trash2 className="size-4" />
@@ -504,7 +528,7 @@ export function FinancePage() {
 
               {createError && <p role="alert" className="text-sm text-red-400">{tr('fn.createErr', { msg: createError })}</p>}
               <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
-                <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">
+                <Button type="button" variant="ghost" onClick={closeCreate} className="text-white hover:bg-white/5">
                   {tr('c.cancel')}
                 </Button>
                 <Button 

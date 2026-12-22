@@ -11,6 +11,9 @@ import { useApprovals, useUpdateApprovalStatus } from '../frontend/hooks/useAppr
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
+import { apiErrorMessage } from '../lib/api';
+import { Modal, useConfirm, useToast } from '../components/ui/dialog';
+import { TruncatedNotice } from '../components/TruncatedNotice';
 
 export function ApprovalsPage() {
   const can = useCan();
@@ -21,9 +24,22 @@ export function ApprovalsPage() {
   const { t: tr } = useI18n();
   const { data: approvals = [], isLoading, error } = useApprovals();
   const updateStatusMutation = useUpdateApprovalStatus();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [viewing, setViewing] = useState<ApprovalData | null>(null);
 
-  const handleStatusUpdate = (id: string, status: 'Approved' | 'Rejected') => {
-    updateStatusMutation.mutate({ id, status });
+  const handleStatusUpdate = async (approval: ApprovalData, status: 'Approved' | 'Rejected') => {
+    if (!approval.id) return;
+    const ok = await confirm({
+      message: tr(status === 'Approved' ? 'ap2.approveConfirm' : 'ap2.rejectConfirm', { title: approval.title }),
+      confirmLabel: tr(status === 'Approved' ? 'ap2.approve' : 'ap2.reject'),
+      danger: status === 'Rejected',
+    });
+    if (!ok) return;
+    updateStatusMutation.mutate({ id: approval.id, status }, {
+      onSuccess: () => toast.success(tr(status === 'Approved' ? 'ap2.approvedOk' : 'ap2.rejectedOk')),
+      onError: (e) => toast.error(apiErrorMessage(e)),
+    });
   };
 
   return (
@@ -39,6 +55,7 @@ export function ApprovalsPage() {
           </Button>
         )}
       </div>
+      <TruncatedNotice path="/approvals" />
 
       {isLoading ? (
         <div className="flex h-80 items-center justify-center">
@@ -80,12 +97,12 @@ export function ApprovalsPage() {
                   </div>
 
                   <div className="flex items-center gap-3 p-3 rounded-lg bg-black/40 border border-white/5 mb-6">
-                    <div className="size-8 rounded-full bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xs font-medium border border-indigo-500/30">
-                      {requester?.name?.charAt(0) || 'U'}
+                    <div aria-hidden="true" className="size-8 rounded-full bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xs font-medium border border-indigo-500/30">
+                      {requester?.name?.charAt(0)?.toUpperCase() || '?'}
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="text-sm font-medium text-white truncate">{requester?.name || tr('ap2.user')}</span>
-                      <span className="text-[10px] text-white/40 uppercase tracking-wider truncate">{requester?.role || tr('ap2.employee')}</span>
+                      {requester?.role && <span className="text-[10px] text-white/40 uppercase tracking-wider truncate">{requester.role}</span>}
                     </div>
                   </div>
 
@@ -93,7 +110,7 @@ export function ApprovalsPage() {
                     <div className="flex gap-3">
                       <Button 
                         disabled={updateStatusMutation.isPending}
-                        onClick={() => approval.id && handleStatusUpdate(approval.id, 'Approved')}
+                        onClick={() => handleStatusUpdate(approval, 'Approved')}
                         className="flex-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle className="size-4 mr-2" />
@@ -102,7 +119,7 @@ export function ApprovalsPage() {
                       <Button 
                         variant="outline" 
                         disabled={updateStatusMutation.isPending}
-                        onClick={() => approval.id && handleStatusUpdate(approval.id, 'Rejected')}
+                        onClick={() => handleStatusUpdate(approval, 'Rejected')}
                         className="flex-1 bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20 hover:text-red-300 cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="size-4 mr-2" />
@@ -113,7 +130,8 @@ export function ApprovalsPage() {
                   {approval.status !== 'Pending' && (
                     <Button 
                       variant="outline" 
-                      onClick={() => alert(tr('ap2.viewInfo', { title: approval.title }))}
+                      data-testid="approval-view"
+                      onClick={() => setViewing(approval)}
                       className="w-full bg-transparent border-white/10 text-white/50 hover:text-white hover:bg-white/5 cursor-pointer"
                     >
                       {tr('ap2.view')}
@@ -129,6 +147,21 @@ export function ApprovalsPage() {
             </div>
           )}
         </div>
+      )}
+
+      {viewing && (
+        <Modal title={viewing.title} onClose={() => setViewing(null)}>
+          <dl className="p-5 grid grid-cols-[auto,1fr] gap-x-4 gap-y-3 text-sm" data-testid="approval-detail">
+            <dt className="text-white/50">{tr('c.status')}</dt><dd className="text-white">{tv(tr, 'as.', viewing.status)}</dd>
+            {viewing.type && <><dt className="text-white/50">{tr('ap2.f.type')}</dt><dd className="text-white">{viewing.type}</dd></>}
+            {viewing.amount != null && <><dt className="text-white/50">{tr('sl.amount')}</dt><dd className="text-white font-mono">{money(viewing.amount, viewing.currency)}</dd></>}
+            <dt className="text-white/50">{tr('ap2.requester')}</dt>
+            <dd className="text-white">{viewing.requester?.name || '—'}{viewing.requester?.role ? ` · ${viewing.requester.role}` : ''}{viewing.requester?.email && <span className="block text-xs text-white/50">{viewing.requester.email}</span>}</dd>
+            <dt className="text-white/50">{tr('ap2.created')}</dt><dd className="text-white">{viewing.createdAt ? new Date(viewing.createdAt).toLocaleString() : '—'}</dd>
+            {viewing.decidedAt && <><dt className="text-white/50">{tr('ap2.decided')}</dt><dd className="text-white">{new Date(viewing.decidedAt).toLocaleString()}{viewing.decidedByName ? ` · ${viewing.decidedByName}` : ''}</dd></>}
+          </dl>
+          <div className="px-5 pb-5 flex justify-end"><Button variant="ghost" onClick={() => setViewing(null)} className="text-white hover:bg-white/5">{tr('sl.close')}</Button></div>
+        </Modal>
       )}
 
       {creating && (

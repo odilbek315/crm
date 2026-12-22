@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
 import { Notice, Section, btnDanger, btnGhost, btnPrimary, inputClass } from './settings/ui';
 import { useCatalog, useConnections, useIntegrationActions, useIntegrationLog, type CatalogItem, type Connection } from '../frontend/hooks/useIntegrations';
+import { askConfirm } from '../components/ui/dialog';
 
 /** O'rnatilgan ulanishlar: sozlash, tekshirish, o'chirish va jurnal. Kalitlar brauzerga qaytmaydi. */
 export function IntegrationsPage() {
@@ -137,7 +138,7 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
           {conn?.enabled && item.id === 'telegram_bot' && <button type="button" className={btnGhost} disabled={tg.isPending}
             onClick={() => { setOk(null); tg.mutate(undefined, { onSuccess: (r) => setOk(t('in.tgConnected', { bot: r.username ? '@' + r.username : '' })) }); }}>{t('in.tgConnect')}</button>}
           {conn && <button type="button" className={`${btnDanger} ml-auto`} disabled={remove.isPending}
-            onClick={() => { if (confirm(t('in.removeConfirm', { name: item.name }))) remove.mutate(item.id); }}>{t('in.remove')}</button>}
+            onClick={() => { void askConfirm({ message: t('in.removeConfirm', { name: item.name }), danger: true }).then((ok) => { if (ok) remove.mutate(item.id); }); }}>{t('in.remove')}</button>}
         </div>
       </form>
       {item.id === 'pbx' && conn?.enabled && <PbxSetup />}

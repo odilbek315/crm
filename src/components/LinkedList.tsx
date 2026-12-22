@@ -3,7 +3,7 @@ import { useCan } from '../frontend/hooks/useCan';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent } from './ui/card';
 import { Button } from './ui/button';
-import { api } from '../lib/api';
+import { api, apiErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
@@ -31,9 +31,10 @@ export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: 
   const [title, setTitle] = useState('');
   const [error, setError] = useState('');
   const add = useMutation({
+    // Ikki marta bosish / Enter takrorlanishidan himoya: so'rov ketayotganda yangi so'rov yuborilmaydi
     mutationFn: async () => (await api.post(`/${route}`, { title: title.trim(), ...filter })).data,
     onSuccess: () => { setTitle(''); setError(''); qc.invalidateQueries({ queryKey: ['linked', route] }); },
-    onError: (e: any) => setError(e?.response?.data?.title ?? t('tl.saveFailed')),
+    onError: (e: unknown) => setError(apiErrorMessage(e, t('tl.saveFailed'))),
   });
 
   return (
@@ -43,7 +44,8 @@ export function LinkedList({ route, filter, quickAdd = true, empty, subtitle }: 
           <CardContent className="p-3 flex gap-2">
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300}
               placeholder={route === 'tasks' ? t('link.addTask') : t('link.addDoc')}
-              onKeyDown={(e) => e.key === 'Enter' && title.trim() && add.mutate()}
+              aria-label={route === 'tasks' ? t('link.addTask') : t('link.addDoc')}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && title.trim() && !add.isPending) add.mutate(); }}
               className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm text-white" />
             <Button onClick={() => add.mutate()} disabled={!title.trim() || add.isPending}>{t('tl.add')}</Button>
           </CardContent>

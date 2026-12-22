@@ -4,6 +4,7 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, RoleView, Scope, useOrgMutation, usePermissionCatalog, useRoles } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, selectClass, inputClass, btnPrimary, btnGhost, btnDanger } from './ui';
+import { askConfirm } from '../../components/ui/dialog';
 
 const SCOPES: Scope[] = ['own', 'team', 'org'];
 const rank = (s: Scope) => SCOPES.indexOf(s);
@@ -79,7 +80,7 @@ export function RolesTab({ access }: { access: MyAccess }) {
               {manage && !r.isSystem && (
                 <div className="flex gap-2">
                   <button className={btnGhost} onClick={() => setEditing(r)}>{tr('rl.edit')}</button>
-                  <button className={btnDanger} disabled={r.members > 0} title={r.members > 0 ? tr('rl.hasMembers') : ''} onClick={() => confirm(tr('rl.deleteConfirm', { name: r.name })) && del.mutate(r.id)}>{tr('c.delete')}</button>
+                  <button className={btnDanger} disabled={r.members > 0} title={r.members > 0 ? tr('rl.hasMembers') : ''} onClick={() => void askConfirm({ message: tr('rl.deleteConfirm', { name: r.name }), danger: true }).then((ok) => ok && del.mutate(r.id))}>{tr('c.delete')}</button>
                 </div>
               )}
             </li>

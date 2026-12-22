@@ -8,6 +8,7 @@ import { useI18n } from '../lib/i18n';
 import {
   ActivityKind, TimelineEntity, TimelineItem, useActivityMutations, useActivityVersions, useTimeline,
 } from '../frontend/hooks/useTimeline';
+import { askConfirm } from './ui/dialog';
 
 const KIND_LABELS: Record<string, { label: string; icon: typeof Phone }> = {
   note: { label: 'tl.kind.note', icon: StickyNote }, call: { label: 'tl.kind.call', icon: Phone },
@@ -164,7 +165,7 @@ export function Timeline({ entity, id, allowActivities = true, canWrite = true }
           {data.map((it, i) => (
             <Row key={`${it.type}-${it.at}-${i}`} item={it} canEditId={user?.id ?? null}
               onEdit={(x) => { setEditing(x); setTitle(x.title ?? ''); setBody(x.body ?? ''); }}
-              onDelete={(x) => x.activityId && window.confirm(t('tl.confirmDelete')) && m.remove.mutate(x.activityId)} />
+              onDelete={(x) => x.activityId && void askConfirm({ message: t('tl.confirmDelete'), danger: true }).then((ok) => ok && m.remove.mutate(x.activityId!))} />
           ))}
         </CardContent>
       </Card>

@@ -17,6 +17,7 @@ import { OwnerSelect } from '../components/OwnerSelect';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { sourceName, sourceOptions, useLeadSources } from '../frontend/hooks/useLeadSources';
+import { askConfirm, toastError } from '../components/ui/dialog';
 
 export function LeadDetailPage() {
   const can = useCan();
@@ -36,7 +37,7 @@ export function LeadDetailPage() {
   const remove = useMutation({
     mutationFn: async () => api.delete(`/leads/${id}`),
     onSuccess: () => { refresh(); navigate('/leads'); },
-    onError: (e) => alert(apiErrorMessage(e)),
+    onError: (e) => toastError(apiErrorMessage(e)),
   });
   const convert = useMutation({
     mutationFn: async (v: FormValues) => (await api.post(`/leads/${id}/convert`, toBody(v, ['value']))).data as { customerId: string; dealId: string | null },
@@ -75,10 +76,9 @@ export function LeadDetailPage() {
   return (
     <div className="space-y-6 flex flex-col h-full">
       <div className="flex items-center gap-4 shrink-0 mb-2">
-        <Link to="/leads">
-          <Button variant="ghost" size="icon" className="text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5">
-             <ChevronLeft className="size-5" />
-          </Button>
+        <Link to="/leads" aria-label={tr('c.backTo', { name: tr('nav.leads') })}
+          className="inline-flex size-10 items-center justify-center text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60">
+          <ChevronLeft className="size-5" aria-hidden="true" />
         </Link>
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{lead.company || tr('c.noCompany')}</h1>
@@ -89,7 +89,7 @@ export function LeadDetailPage() {
         <OwnerSelect resource="leads" id={id!} ownerUserId={lead.ownerUserId} />
         <div className="flex gap-3">
           {can('leads.write') && <Button variant="outline" onClick={() => setDialog('edit')} className="bg-transparent border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
-          {can('leads.delete') && <Button variant="outline" onClick={() => confirm(tr('c.deleteConfirm', { name: lead.name })) && remove.mutate()} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
+          {can('leads.delete') && <Button variant="outline" onClick={() => void askConfirm({ message: tr('c.deleteConfirm', { name: lead.name }), danger: true }).then((ok) => ok && remove.mutate())} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
           {can('leads.write') && can('customers.write') && lead.status !== 'Converted' && (<Button onClick={() => setDialog('convert')} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
             <Trophy className="size-4 mr-2" />
             {tr('lp.convert')}

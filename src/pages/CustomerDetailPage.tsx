@@ -48,10 +48,9 @@ export function CustomerDetailPage() {
   return (
     <div className="space-y-6 flex flex-col h-full">
       <div className="flex items-center gap-4 shrink-0 mb-2">
-        <Link to="/customers">
-          <Button variant="ghost" size="icon" className="text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5">
-             <ChevronLeft className="size-5" />
-          </Button>
+        <Link to="/customers" aria-label={tr('c.backTo', { name: tr('nav.customers') })}
+          className="inline-flex size-10 items-center justify-center text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60">
+          <ChevronLeft className="size-5" aria-hidden="true" />
         </Link>
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{customer.name}</h1>
@@ -134,7 +133,7 @@ export function CustomerDetailPage() {
         {activeTab === 'tasks' && <LinkedList route="tasks" filter={{ customerId: id }} empty={tr('cd.noTasks')} />}
         {activeTab === 'docs' && <LinkedList route="documents" filter={{ customerId: id }} empty={tr('cd.noDocs')} />}
         {activeTab === 'invoices' && <LinkedList route="invoices" filter={{ customerId: id }} quickAdd={false} empty={tr('cd.noInvoices')}
-          subtitle={(r) => tr('cd.invSub', { a: Number(r.amount).toLocaleString(), s: r.status === 'Paid' ? tr('cd.paid') : tr('cd.unpaid'), d: r.dueDate })} />}
+          subtitle={(r) => tr('cd.invSub', { a: money(Number(r.amount), r.currency), s: r.status === 'Paid' ? tr('cd.paid') : r.status === 'Cancelled' ? tr('fn.st.Cancelled') : tr('cd.unpaid'), d: new Date(r.dueDate).toLocaleDateString() })} />}
 
         {activeTab === 'deals' && (
           <Card className="glass-card border-white/10">
@@ -143,7 +142,7 @@ export function CustomerDetailPage() {
               {deals.map((d: any) => (
                 <Link key={d.id} to={`/deals/${d.id}`} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 hover:bg-white/5 text-sm">
                   <span className="text-white">{d.title}</span>
-                  <span className="text-white/50">{d.stage} · {Number(d.value ?? 0).toLocaleString()}</span>
+                  <span className="text-white/50">{d.stageName ?? d.stage} · {money(Number(d.value ?? 0), d.currency)}</span>
                 </Link>
               ))}
             </CardContent>

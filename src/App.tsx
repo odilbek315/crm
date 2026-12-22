@@ -9,6 +9,7 @@ import { ThemeProvider } from './lib/theme';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { comingSoon } from './lib/comingSoon';
 import { NotFound } from './components/PageNotice';
+import { ConfirmProvider, ToastProvider } from './components/ui/dialog';
 
 // Har saqlashdan keyin "kursi yo'q valyuta" ogohlantirishi yangilanadi
 const queryClient: QueryClient = new QueryClient({
@@ -72,6 +73,8 @@ export default function App() {
         <AuthProvider>
           <ThemeProvider>
           <I18nProvider>
+            <ToastProvider>
+            <ConfirmProvider>
             <TenantProvider>
             <Suspense fallback={<GlobalLoader />}>
             <Routes>
@@ -124,6 +127,8 @@ export default function App() {
             </Routes>
           </Suspense>
             </TenantProvider>
+            </ConfirmProvider>
+            </ToastProvider>
           </I18nProvider>
           </ThemeProvider>
       </AuthProvider>

@@ -7,7 +7,8 @@ import { Button } from '../components/ui/button';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
-import { api, apiErrorMessage, listAll } from '../lib/api';
+import { api, apiErrorMessage, listAll, listTruncation } from '../lib/api';
+import { toastInfo } from '../components/ui/dialog';
 import { downloadCsv } from '../lib/csv';
 import { inputClass, selectClass, btnPrimary } from './settings/ui';
 import { useMoney } from '../lib/money';
@@ -48,7 +49,7 @@ export function ReportsPage() {
     mutationFn: async (x: (typeof EXPORTS)[number]) => {
       const rows = await listAll<Record<string, unknown>>(`/${x.route}`);
       downloadCsv(`${x.route}-${new Date().toLocaleDateString('sv-SE')}.csv`, [...x.columns], rows, (c) => tr(`csv.${c}`));
-      if (rows.length >= 1000) alert(tr('rp.truncated'));
+      if (listTruncation.get(`/${x.route}`)) toastInfo(tr('rp.truncated'));
     },
   });
 

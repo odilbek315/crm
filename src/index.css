@@ -44,7 +44,7 @@
     background-color: var(--background);
     color: var(--foreground);
     @apply font-sans antialiased;
-    background-image: url('./assets/images/futuristic_landscape_bg_1780418325862.png');
+    background-image: url('./assets/images/futuristic_landscape_bg_1780418325862.webp');
     background-size: cover;
     background-position: center;
     background-attachment: fixed;
@@ -104,3 +104,12 @@
   transform-style: preserve-3d;
 }
 
+
+/* Chop etish / PDF: faqat `.print-only` (masalan, hisob-faktura nusxasi) oq fonda chiqadi, ilovaning qolgani yashiriladi. */
+.print-only { display: none; }
+@media print {
+  @page { margin: 15mm; }
+  html, body { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
+  body:has(.print-only) > *:not(.print-only) { display: none !important; }
+  .print-only { display: block; color: #000; background: #fff; font-size: 12px; }
+}

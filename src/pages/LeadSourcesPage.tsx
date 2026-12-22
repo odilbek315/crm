@@ -11,6 +11,7 @@ import {
   useSourceReport, useSpend, useWebForms, type SourceKind, type WebForm,
 } from '../frontend/hooks/useLeadSources';
 import { Notice, Section, btnDanger, btnGhost, btnPrimary, inputClass, selectClass } from './settings/ui';
+import { askConfirm } from '../components/ui/dialog';
 
 type Tab = 'report' | 'channels' | 'spend' | 'forms';
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -301,7 +302,7 @@ function Forms() {
                 <input type="checkbox" checked={f.isActive} onChange={(e) => save.mutate({ id: f.id, isActive: e.target.checked })} />{t('lsrc.active')}
               </label>
               <button className={btnGhost} onClick={() => setOpen(open === f.id ? null : f.id)}>{t('lsrc.embed')}</button>
-              <button className={btnDanger} aria-label={t('lsrc.remove')} onClick={() => { if (confirm(t('lsrc.confirmDelete'))) del.mutate(f.id); }}><Trash2 className="size-4" /></button>
+              <button className={btnDanger} aria-label={t('lsrc.remove')} onClick={() => { void askConfirm({ message: t('lsrc.confirmDelete'), danger: true }).then((ok) => { if (ok) del.mutate(f.id); }); }}><Trash2 className="size-4" /></button>
             </div>
             {f.allowedOrigins.length > 0 && <p className="text-xs text-white/50">{t('lsrc.origins')}: {f.allowedOrigins.join(', ')}</p>}
             {open === f.id && (

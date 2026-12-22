@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { STATE, selectByText, uniqueEmail } from './helpers';
+import { STATE, selectByText, pickRemote, uniqueEmail } from './helpers';
 
 test.use({ storageState: STATE });
 
@@ -65,7 +65,7 @@ test("Xizmat turi: qoldiqsiz yaratiladi, ro'yxatda belgisi bor, fakturada qoldiq
   await page.goto('/finance');
   await page.getByRole('button', { name: 'Faktura chiqarish' }).click();
   const inv = page.getByRole('dialog', { name: 'Yangi hisob-faktura yaratish' });
-  await selectByText(inv.getByLabel('Mijoz'), customer);
+  await pickRemote(inv.getByLabel('Mijoz'), customer);
   await inv.getByLabel("To'lov muddati").fill('2030-01-31');
   await selectByText(inv.getByLabel('Mahsulotni tanlang... 1'), service);
   await inv.getByRole('button', { name: 'Faktura chiqarish' }).click();

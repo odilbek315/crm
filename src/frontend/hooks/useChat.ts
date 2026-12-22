@@ -16,8 +16,11 @@ type ServerEvent =
   | { type: 'conversation.updated'; data: { conversationId: string } }
   | { type: 'pong' };
 
-const convKey = (orgId: string | null) => ['chat', orgId, 'conversations'];
-const msgKey = (orgId: string | null, id: string | null) => ['chat', orgId, 'messages', id];
+export const convKey = (orgId: string | null) => ['chat', orgId, 'conversations'];
+export const msgKey = (orgId: string | null, id: string | null) => ['chat', orgId, 'messages', id];
+export const PAGE = 50;
+/** Sahifa ko'rinmayotganda (boshqa tab, ekran o'chiq) xabar "o'qildi" deb belgilanmaydi. */
+export const pageVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
 
 export function useConversations(orgId: string | null) {
   return useQuery<ChatConversation[]>({ queryKey: convKey(orgId), queryFn: async () => (await api.get('/chat/conversations')).data, enabled: !!orgId, staleTime: 15_000 });
@@ -26,9 +29,23 @@ export function useConversations(orgId: string | null) {
 export function useMessages(orgId: string | null, conversationId: string | null) {
   return useQuery<ChatMessage[]>({
     queryKey: msgKey(orgId, conversationId),
-    queryFn: async () => (await api.get(`/chat/conversations/${conversationId}/messages`, { params: { limit: 50 } })).data,
+    queryFn: async () => (await api.get(`/chat/conversations/${conversationId}/messages`, { params: { limit: PAGE } })).data,
     enabled: !!orgId && !!conversationId,
   });
+}
+
+/** Eskiroq xabarlar: `before` kursori (eng eski yuklangan xabar id'si) bilan, keshning boshiga qo'shiladi.
+ *  Qaytadi: yana eskiroq xabar bormi. */
+export function useOlderMessages(orgId: string | null) {
+  const qc = useQueryClient();
+  return useCallback(async (conversationId: string, beforeId: number): Promise<boolean> => {
+    const older: ChatMessage[] = (await api.get(`/chat/conversations/${conversationId}/messages`, { params: { limit: PAGE, before: beforeId } })).data;
+    qc.setQueryData<ChatMessage[]>(msgKey(orgId, conversationId), (old = []) => {
+      const have = new Set(old.map((m) => m.id));
+      return [...older.filter((m) => !have.has(m.id)), ...old];
+    });
+    return older.length >= PAGE;
+  }, [qc, orgId]);
 }
 
 /** Chat hodisalari umumiy real vaqt ulanishidan (src/lib/realtime.ts) olinadi. */
@@ -43,7 +60,7 @@ export function useChatSocket(orgId: string | null, activeConversation: string |
       const m = e.data;
       qc.setQueryData<ChatMessage[]>(msgKey(orgId, m.conversationId), (old) => (old && !old.some((x) => x.id === m.id) ? [...old, m] : old));
       qc.invalidateQueries({ queryKey: convKey(orgId) });
-      if (activeRef.current === m.conversationId && m.senderId !== myId) {
+      if (activeRef.current === m.conversationId && m.senderId !== myId && pageVisible()) {
         api.post(`/chat/conversations/${m.conversationId}/read`, { messageId: m.id }).catch(() => {});
       }
     } else if (e.type === 'message.edited') {

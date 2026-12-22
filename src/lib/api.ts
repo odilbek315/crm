@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { latinToCyrillicUz } from './translit';
 
 /**
  * API klienti. Tokenlar JavaScript'ga ko'rinmaydi: access/refresh HttpOnly cookie'larda.
@@ -75,22 +76,52 @@ api.interceptors.response.use(
   },
 );
 
-/** Ro'yxat javobi: {items, nextCursor, meta?}. Eski sahifa kodi uchun massivga aylantiradi (kursor bo'yicha, ko'pi bilan 1000 ta). */
+/** `listAll` chegarasi: shundan ko'p yozuv bo'lsa ro'yxat qisqartiriladi va sahifada ogohlantirish chiqadi. */
+export const LIST_ALL_MAX = 1000;
+type TruncListener = () => void;
+const truncated = new Map<string, boolean>();
+const truncListeners = new Set<TruncListener>();
+/** Qaysi ro'yxat (yo'l bo'yicha) oxirgi yuklashda chegaraga yetib qisqartirilgani — `TruncatedNotice` uchun. */
+export const listTruncation = {
+  get: (path: string) => truncated.get(path) ?? false,
+  subscribe: (fn: TruncListener) => { truncListeners.add(fn); return () => { truncListeners.delete(fn); }; },
+};
+
+/** Ro'yxat javobi: {items, nextCursor, meta?}. Eski sahifa kodi uchun massivga aylantiradi (kursor bo'yicha, ko'pi bilan LIST_ALL_MAX ta). */
 export async function listAll<T = any>(path: string, params: Record<string, unknown> = {}): Promise<T[]> {
   const out: T[] = [];
   let cursor: string | null = null;
-  for (let i = 0; i < 5; i++) {
-    const res: any = await api.get(path, { params: { limit: 200, ...params, ...(cursor ? { cursor } : {}) } });
+  const pageSize = 200;
+  while (out.length < LIST_ALL_MAX) {
+    const res: any = await api.get(path, { params: { limit: pageSize, ...params, ...(cursor ? { cursor } : {}) } });
     out.push(...res.data.items);
     cursor = res.data.nextCursor;
     if (!cursor) break;
   }
+  const cut = !!cursor;
+  if (truncated.get(path) !== cut) { truncated.set(path, cut); truncListeners.forEach((fn) => fn()); }
   return out;
 }
 
-export function apiErrorMessage(err: unknown, fallback = 'Xatolik yuz berdi'): string {
-  const data = (err as AxiosError<any>)?.response?.data;
-  return data?.title ?? fallback;
+/** Server xabari (title) yoki tarmoq/noma'lum xato uchun joriy tildagi umumiy matn. */
+export function apiErrorMessage(err: unknown, fallback?: string): string {
+  const e = err as AxiosError<any>;
+  const title = e?.response?.data?.title;
+  if (typeof title === 'string' && title) return title;
+  if (fallback) return fallback;
+  return e?.response ? errorText('server') : e?.request ? errorText('network') : errorText('generic');
+}
+
+// i18n kontekstidan tashqarida (api qatlami): joriy til localStorage'dan
+const ERR: Record<string, [string, string, string]> = {
+  generic: ['Xatolik yuz berdi', 'Произошла ошибка', 'Something went wrong'],
+  network: ["Server bilan aloqa yo'q. Internetni tekshiring.", 'Нет связи с сервером. Проверьте интернет.', 'Cannot reach the server. Check your connection.'],
+  server: ['Serverda xatolik yuz berdi', 'Ошибка на сервере', 'Server error'],
+};
+function errorText(kind: keyof typeof ERR): string {
+  const lang = typeof localStorage !== 'undefined' ? localStorage.getItem('crm-language') : null;
+  const [uz, ru, en] = ERR[kind];
+  return lang === 'ru' ? ru : lang === 'en' ? en : lang === 'uz-Cyrl' ? latinToCyrillicUz(uz) : uz;
 }
 
 /**

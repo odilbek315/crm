@@ -55,3 +55,10 @@ export async function selectByText(select: import('@playwright/test').Locator, t
   if (!value) throw new Error(`Variant topilmadi: ${text}`);
   await select.selectOption(value);
 }
+
+/** Serverda qidiriladigan tanlash maydoni (RemoteSelect): matn yoziladi, ro'yxatdan mos variant tanlanadi. */
+export async function pickRemote(input: import('@playwright/test').Locator, text: string) {
+  await input.click();
+  await input.fill(text);
+  await input.page().getByRole('option', { name: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
+}

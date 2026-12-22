@@ -20,8 +20,10 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useDashboardSummary } from '../frontend/hooks/useAnalytics';
 import { useI18n } from '../lib/i18n';
-import { actionLabel } from '../lib/i18n-util';
-import { ForecastPanels } from '../components/ForecastPanels';
+import { actionLabel, tv } from '../lib/i18n-util';
+
+// recharts og'ir: grafiklar panel ochilgach alohida bo'lak sifatida yuklanadi
+const ForecastPanels = React.lazy(() => import('../components/ForecastPanels').then((m) => ({ default: m.ForecastPanels })));
 import { useMoney } from '../lib/money';
 
 type Trend = { type: 'chart'; color: string; points: string } | { type: 'progress'; value: number } | { type: 'bar'; heights: number[] };
@@ -39,8 +41,6 @@ const barHeights = (v: number[]) => {
 const cards = [
   {
     id: 'customers',
-    title: 'Mijozlar',
-    description: 'Mijozlar bazasi va aloqalarni boshqarish',
     icon: Users,
     color: 'from-[#110f22] to-[#07060f]',
     borderColor: 'border-purple-500/20',
@@ -51,8 +51,6 @@ const cards = [
   },
   {
     id: 'sales',
-    title: 'Savdo',
-    description: 'Savdo jarayoni va bitimlarni kuzatish',
     icon: TrendingUp,
     color: 'from-[#0d162f] to-[#050914]',
     borderColor: 'border-blue-500/20',
@@ -63,8 +61,6 @@ const cards = [
   },
   {
     id: 'leads',
-    title: 'Leadlar',
-    description: 'Yangi leadlar va ularning holatini boshqarish',
     icon: Target,
     color: 'from-[#221017] to-[#0f070a]',
     borderColor: 'border-red-500/30',
@@ -75,8 +71,6 @@ const cards = [
   },
   {
     id: 'tasks',
-    title: 'Vazifalar',
-    description: 'Vazifalar va eslatmalar boshqaruvi',
     icon: CheckSquare,
     color: 'from-[#0c1b2f] to-[#060c14]',
     borderColor: 'border-sky-500/20',
@@ -87,8 +81,6 @@ const cards = [
   },
   {
     id: 'analytics',
-    title: 'Tahlillar',
-    description: 'Hisobotlar va biznes tahlillar',
     icon: PieChart,
     color: 'from-[#101335] to-[#070817]',
     borderColor: 'border-indigo-500/20',
@@ -99,6 +91,8 @@ const cards = [
   }
 ];
 
+const cardRoute: Record<string, string> = { customers: '/customers', sales: '/sales', leads: '/leads', tasks: '/tasks', analytics: '/analytics' };
+
 export function DashboardPage() {
   const { money } = useMoney();
   const { t: tr } = useI18n();
@@ -106,7 +100,7 @@ export function DashboardPage() {
   const [activeIndex, setActiveIndex] = useState(2); // Center on 'leads'
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
 
-  const { data: summary, isLoading } = useDashboardSummary();
+  const { data: summary, isLoading, error: summaryError, refetch } = useDashboardSummary();
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -161,6 +155,8 @@ export function DashboardPage() {
   };
 
   const config = getSpacingConfig();
+  // Tor ekranda 3D karusel o'rniga oddiy kartalar to'ri (bir-birining ustiga chiqmaydi)
+  const compact = windowWidth < 900;
 
   if (isLoading) {
     return (
@@ -210,12 +206,44 @@ export function DashboardPage() {
     return { ...card, stats: { value, valueColor, highlight }, subValue, trend };
   });
 
+  const cardKey = (e: React.KeyboardEvent, index: number) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (index === activeIndex || compact) navigate(cardRoute[dynamicCards[index].id]); else setActiveIndex(index); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); nextCard(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); prevCard(); }
+  };
+  const widgetError = <p role="alert" className="text-xs text-red-300">{tr('db.widgetErr')}</p>;
+
   return (
     <div className="h-full w-full flex flex-col relative overflow-y-auto custom-scrollbar">
-      
+      {summaryError && (
+        <div role="alert" data-testid="dashboard-error" className="mx-0 sm:mx-6 mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          <span className="flex-1 min-w-0">{tr('db.loadErr')}</span>
+          <Button variant="ghost" onClick={() => refetch()} className="h-8 text-red-100 hover:bg-red-500/20">{tr('db.retry')}</Button>
+        </div>
+      )}
+
       {/* Upper Section: 3D Carousel with Opaque Cards */}
-      <div className="flex w-full shrink-0 min-h-[700px] relative">
-        {/* Main 3D Carousel Area - Shifted left to balance with the AI card and match mockup */}
+      <div className={cn("flex w-full shrink-0 relative", compact ? "flex-col gap-4" : windowWidth < 1024 ? "flex-col min-h-[640px]" : "min-h-[700px]")}>
+        {compact ? (
+          <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3" data-testid="dashboard-cards">
+            {dynamicCards.map((card, index) => (
+              <div key={card.id} role="button" tabIndex={0} onClick={() => navigate(cardRoute[card.id])} onKeyDown={(e) => cardKey(e, index)}
+                className={cn("rounded-2xl on-dark bg-gradient-to-b border p-4 flex flex-col gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40", card.color, card.borderColor)}>
+                <div className="flex items-center gap-3">
+                  <div className={cn("p-2 rounded-xl bg-white/[0.03] border border-white/10", card.iconColor)}><card.icon className="size-6 stroke-[1.5]" /></div>
+                  <h3 className="text-lg font-display font-bold text-white">{tr(`db.${card.id}.t`)}</h3>
+                </div>
+                <p className="text-[10px] text-white/40 uppercase tracking-wider">{tr(`db.${card.id}.s`)}</p>
+                <div className="flex items-end justify-between">
+                  <span className={cn("text-2xl font-light tracking-tight text-white", card.stats.valueColor)}>{card.stats.value}</span>
+                  {card.stats.highlight && <span title={tr('db.last7')} className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">{card.stats.highlight}</span>}
+                </div>
+                {card.subValue !== undefined && <p className="text-xs text-white/50">{tr(`db.${card.id}.s2`)}: <span className="text-white">{card.subValue}</span></p>}
+              </div>
+            ))}
+          </div>
+        ) : (
+        // Main 3D Carousel Area - Shifted left to balance with the AI card and match mockup
         <div className="flex-1 flex flex-col justify-center items-center relative perspective-[2000px] pr-0 lg:pr-[360px] mb-12 lg:mb-0">
           
           {/* Carousel Cards Container */}
@@ -285,6 +313,7 @@ export function DashboardPage() {
                     marginTop: `-${config.cardH / 2}px`
                   }}
                   onClick={() => setActiveIndex(index)}
+                  role="button" tabIndex={isCenter ? 0 : -1} aria-label={tr(`db.${card.id}.t`)} onKeyDown={(e) => cardKey(e, index)}
                 >
                   {/* Card Content left-aligned to match requested screenshot */}
                   <div className="p-5 lg:p-7 flex flex-col h-full">
@@ -356,14 +385,7 @@ export function DashboardPage() {
 
                       {isCenter && (
                         <Button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (card.id === 'customers') navigate('/customers');
-                            else if (card.id === 'sales') navigate('/sales');
-                            else if (card.id === 'leads') navigate('/leads');
-                            else if (card.id === 'tasks') navigate('/tasks');
-                            else if (card.id === 'analytics') navigate('/analytics');
-                          }}
+                          onClick={(e) => { e.stopPropagation(); navigate(cardRoute[card.id]); }}
                           className={cn("w-full mt-3 h-9 lg:h-10 rounded-xl transition-all group border flex justify-center items-center gap-2 text-xs lg:text-sm font-semibold cursor-pointer", card.buttonStyle)}
                         >
                           {tr('db.view')}
@@ -383,6 +405,7 @@ export function DashboardPage() {
               <button
                 key={i}
                 onClick={() => setActiveIndex(i)}
+                aria-label={tr(`db.${dynamicCards[i].id}.t`)} aria-current={i === activeIndex}
                 className={cn(
                   "size-2 rounded-full transition-all duration-300 cursor-pointer",
                   i === activeIndex ? "bg-white w-4" : "bg-white/25 hover:bg-white/40"
@@ -398,10 +421,10 @@ export function DashboardPage() {
                <span>{tr('db.rotate')}</span>
              </div>
              <div className="flex gap-1.5 items-center">
-               <Button variant="ghost" size="icon" onClick={prevCard} className="size-5 hover:bg-white/10 text-white/60 hover:text-white p-0 rounded-md">
+               <Button variant="ghost" size="icon" onClick={prevCard} aria-label={tr('db.prev')} className="size-5 hover:bg-white/10 text-white/60 hover:text-white p-0 rounded-md">
                  <ChevronLeft className="size-3.5" />
                </Button>
-               <Button variant="ghost" size="icon" onClick={nextCard} className="size-5 hover:bg-white/10 text-white/60 hover:text-white p-0 rounded-md">
+               <Button variant="ghost" size="icon" onClick={nextCard} aria-label={tr('db.next')} className="size-5 hover:bg-white/10 text-white/60 hover:text-white p-0 rounded-md">
                  <ChevronRight className="size-3.5" />
                </Button>
              </div>
@@ -415,12 +438,14 @@ export function DashboardPage() {
           </div>
 
         </div>
+        )}
 
         {/* Floating AI Assistant Widget (Placed Bottom-Right of the Carousel Space) */}
-        <div className="absolute bottom-8 right-4 lg:right-8 w-72 bg-black/60 border border-white/10 rounded-2xl p-5 backdrop-blur-xl shadow-[0_4px_25px_rgba(0,0,0,0.5)] z-20 flex flex-col gap-3">
+        <div className={windowWidth < 1024 ? "relative w-full max-w-xl mx-auto mt-2" : "absolute bottom-8 right-4 lg:right-8 w-72 z-20"} data-testid="dashboard-tip"><div className="w-full bg-black/60 border border-white/10 rounded-2xl p-5 backdrop-blur-xl shadow-[0_4px_25px_rgba(0,0,0,0.5)] z-20 flex flex-col gap-3">
           <div className="flex items-center gap-2 text-white/80 border-b border-white/5 pb-2">
             <Sparkles className="size-4 text-purple-400" />
             <h2 className="font-semibold text-xs font-mono uppercase tracking-wider">{tr('db.ai')}</h2>
+            <span className="ml-auto text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-white/15 text-white/50" title={tr('db.aiExampleHint')}>{tr('db.aiExample')}</span>
           </div>
           <p className="text-xs text-white/95 leading-relaxed">
             {summary?.newLeadsCount ? (
@@ -435,13 +460,15 @@ export function DashboardPage() {
             {tr('db.details')}
             <ArrowRight className="size-3" />
           </Button>
-        </div>
+        </div></div>
 
       </div>
       
       {/* V2 Enterprise Dashboard Additions */}
-      <div className="w-full space-y-6 pb-12 mt-6 px-6 lg:px-12">
-         <ForecastPanels />
+      <div className="w-full space-y-6 pb-12 mt-6 px-0 sm:px-6 lg:px-12">
+         <React.Suspense fallback={<div className="glass-card h-64 flex items-center justify-center"><Loader2 className="size-6 animate-spin text-white/40" /></div>}>
+           <ForecastPanels />
+         </React.Suspense>
 
          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
             <div className="glass-card p-6 flex flex-col lg:col-span-1">
@@ -458,7 +485,7 @@ export function DashboardPage() {
                        </div>
                     </div>
                   ))}
-                  {(!summary?.topEmployees || summary.topEmployees.length === 0) && (
+                  {summaryError ? widgetError : (!summary?.topEmployees || summary.topEmployees.length === 0) && (
                     <p className="text-xs text-white/40 italic">{tr('db.noEmp')}</p>
                   )}
                </div>
@@ -478,7 +505,7 @@ export function DashboardPage() {
                        </div>
                     </div>
                   ))}
-                  {(!summary?.topCustomers || summary.topCustomers.length === 0) && (
+                  {summaryError ? widgetError : (!summary?.topCustomers || summary.topCustomers.length === 0) && (
                     <p className="text-xs text-white/40 italic">{tr('db.noCust')}</p>
                   )}
                </div>
@@ -498,7 +525,7 @@ export function DashboardPage() {
                        </div>
                     </div>
                   ))}
-                  {(!summary?.activityFeed || summary.activityFeed.length === 0) && (
+                  {summary?.failed.feed ? widgetError : (!summary?.activityFeed || summary.activityFeed.length === 0) && (
                     <p className="text-xs text-white/40 italic">{tr('db.noFeed')}</p>
                   )}
                </div>
@@ -516,7 +543,7 @@ export function DashboardPage() {
                        <p className="text-xs text-white/50">{money(app.amount, app.currency)}</p>
                     </div>
                   ))}
-                  {(!summary?.approvalQueue || summary.approvalQueue.length === 0) && (
+                  {summary?.failed.approvals ? widgetError : (!summary?.approvalQueue || summary.approvalQueue.length === 0) && (
                     <p className="text-xs text-white/40 italic">{tr('db.noApprovals')}</p>
                   )}
                </div>
@@ -531,13 +558,13 @@ export function DashboardPage() {
                        <div className="min-w-0 flex-1">
                          <p className="text-sm text-white leading-tight truncate">{task.title}</p>
                          <p className="text-xs text-white/40 mt-1 flex gap-2">
-                            <span className="text-red-400">{task.priority}</span>
+                            <span className="text-red-400">{tv(tr, 'tk.pr.', task.priority)}</span>
                             {task.dueDate && <span>{new Date(task.dueDate).toLocaleDateString()}</span>}
                          </p>
                        </div>
                     </div>
                   ))}
-                  {(!summary?.pendingTasks || summary.pendingTasks.length === 0) && (
+                  {summary?.failed.tasks ? widgetError : (!summary?.pendingTasks || summary.pendingTasks.length === 0) && (
                     <p className="text-xs text-white/40 italic">{tr('db.noTasks')}</p>
                   )}
                </div>
