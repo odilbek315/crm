@@ -30,6 +30,15 @@ x-api-env: &api-env
   Payments__Click__MerchantId: ${CLICK_MERCHANT_ID:-}
   Payments__Click__SecretKey: ${CLICK_SECRET_KEY:-}
   Payments__Click__AllowedIps: ${CLICK_ALLOWED_IPS:-}
+  Payments__AllowAnyIp: ${PAYMENTS_ALLOW_ANY_IP:-false}   # true — IP ro'yxatisiz callbacklarni qabul qilish (tavsiya etilmaydi)
+  # Ro'yxatdan o'tish: open | invite | closed; CAPTCHA (Cloudflare Turnstile) — ikkala kalit berilsa yoqiladi
+  Auth__Registration: ${REGISTRATION_MODE:-open}
+  Captcha__TurnstileSiteKey: ${TURNSTILE_SITE_KEY:-}
+  Captcha__TurnstileSecret: ${TURNSTILE_SECRET:-}
+  Captcha__WebForms: ${TURNSTILE_WEB_FORMS:-false}
+  # Avtomatika SMS'i kunlik chegaralari (korxona sozlamasida o'zgartirish mumkin)
+  Sms__DailyLimitPerOrg: ${SMS_DAILY_LIMIT_PER_ORG:-500}
+  Sms__DailyLimitPerNumber: ${SMS_DAILY_LIMIT_PER_NUMBER:-3}
 
 services:
   postgres:
