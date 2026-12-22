@@ -5,7 +5,6 @@ coverage/
 .DS_Store
 *.log
 .env*
-!.env.example
 *.db
 *.db-journal
 .vite/
@@ -17,3 +16,6 @@ deploy/backups/
 e2e/.auth/
 test-results/
 playwright-report/
+deploy/backups-prod/
+deploy/backup-offsite.env
+deploy/.prod-release*

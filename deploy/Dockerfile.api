@@ -1,10 +1,10 @@
-# API. Kontekst: repo ildizi.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# API. Kontekst: repo ildizi. Versiyalar qotirilgan (global.json bilan mos SDK); yangilash — ataylab, UAT orqali.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 COPY backend/ .
 RUN dotnet publish src/Crm.Api/Crm.Api.csproj -c Release -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15
 WORKDIR /app
 COPY --from=build /app .
 COPY backend/db/migrations ./db/migrations

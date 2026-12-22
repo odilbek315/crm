@@ -3,6 +3,22 @@
 	https_port 8443
 	default_sni {$SITE_ADDRESS}
 	admin off
+	servers {
+		# Oldida boshqa teskari proksi (nginx/Traefik) bo'lsa — uning IP/CIDR'i (compose.prod.yml: CADDY_TRUSTED_PROXIES).
+		# Faqat shu manzildan kelgan X-Forwarded-For ga ishoniladi; standart — hech kimga (soxtalashtirib bo'lmaydi).
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+# API'ga: haqiqiy mijoz IP'si bitta qiymat bo'lib uzatiladi (API so'rov chegaralari IP bo'yicha).
+# Yangilash vaqtida API qisqa muddat yo'q bo'lsa so'rov 15s gacha kutadi (darhol 502 emas).
+(api) {
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-For {client_ip}
+		lb_try_duration 15s
+		lb_try_interval 250ms
+	}
 }
 
 {$SITE_ADDRESS}{$EXTRA_SITE} {
@@ -20,10 +36,10 @@
 	}
 
 	handle /api/* {
-		reverse_proxy api:8080
+		import api
 	}
 	handle /health/* {
-		reverse_proxy api:8080
+		import api
 	}
 	handle {
 		root * /srv
@@ -33,4 +49,10 @@
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+# Konteyner ichidagi healthcheck (compose: web.healthcheck). Port tashqariga ochilmaydi.
+http://127.0.0.1:8079 {
+	bind 127.0.0.1
+	respond "ok" 200
 }

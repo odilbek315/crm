@@ -1,0 +1,161 @@
+# PRODUCTION. UAT'dan alohida: project crm-prod, alohida volume'lar, alohida tarmoq, mailpit yo'q.
+# Sirlar deploy/.env.prod da (namuna: env.prod.example); majburiylari bo'lmasa compose darhol to'xtaydi (${VAR:?}).
+# Image'lar git SHA bilan teglanadi (CRM_IMAGE_TAG) — orqaga qaytish = oldingi teg. Tartib: deploy/README.md "Production".
+#   docker compose -f compose.prod.yml --env-file .env.prod ...    (yoki ./deploy-prod.sh <teg>)
+name: crm-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+x-api-env: &api-env
+  ASPNETCORE_ENVIRONMENT: Production
+  ConnectionStrings__App: "Host=postgres;Port=5432;Username=crm_app;Password=${APP_DB_PASSWORD:?};Database=crm;GSS Encryption Mode=Disable"
+  ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:?}"
+  Auth__AppRolePassword: ${APP_DB_PASSWORD:?}
+  Auth__SigningKey: ${SIGNING_KEY:?}
+  Auth__DataKey: ${DATA_KEY:?DATA_KEY kerak (yo'qolsa MFA va chat o'qilmaydi)}
+  Auth__AllowedOrigins__0: ${PUBLIC_URL:?}
+  Auth__AllowedOrigins__1: ${EXTRA_ORIGIN:-}
+  Auth__AppBaseUrl: ${PUBLIC_URL:?}
+  Email__Host: ${SMTP_HOST:?haqiqiy SMTP kerak}
+  Email__Port: ${SMTP_PORT:?}
+  Email__UseTls: ${SMTP_TLS:-true}
+  Email__User: ${SMTP_USER:-}
+  Email__Password: ${SMTP_PASSWORD:-}
+  Email__From: ${SMTP_FROM:?}
+  Ai__GeminiApiKey: ${GEMINI_API_KEY:-}
+  Reports__TimeZone: ${TIME_ZONE:-Asia/Tashkent}
+  Proxy__TrustedNetwork: ${CRM_EDGE_SUBNET:-172.31.78.0/24}
+  Migrations__Dir: /app/db/migrations
+  Platform__AdminEmails: ${PLATFORM_ADMIN_EMAILS:-}
+  Payments__Payme__MerchantId: ${PAYME_MERCHANT_ID:-}
+  Payments__Payme__Key: ${PAYME_KEY:-}
+  Payments__Payme__CheckoutBase: ${PAYME_CHECKOUT_BASE:-https://checkout.paycom.uz}
+  Payments__Payme__AllowedIps: ${PAYME_ALLOWED_IPS:-}
+  Payments__Click__ServiceId: ${CLICK_SERVICE_ID:-}
+  Payments__Click__MerchantId: ${CLICK_MERCHANT_ID:-}
+  Payments__Click__SecretKey: ${CLICK_SECRET_KEY:-}
+  Payments__Click__AllowedIps: ${CLICK_ALLOWED_IPS:-}
+  # ixtiyoriy xato kuzatuvi (Sentry/GlitchTip DSN); bo'sh — o'chiq
+  Sentry__Dsn: ${SENTRY_DSN:-}
+  Sentry__Release: ${CRM_IMAGE_TAG:?}
+
+services:
+  postgres:
+    image: postgres:16.16
+    restart: unless-stopped
+    logging: *logging
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}", POSTGRES_DB: crm }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crm"]
+      interval: 5s
+      retries: 20
+    networks: [internal]
+
+  redis:
+    image: redis:7.4.12
+    restart: unless-stopped
+    logging: *logging
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD:?}", REDISCLI_AUTH: "${REDIS_PASSWORD:?}" }
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      retries: 20
+    networks: [internal]
+
+  # Bir martalik, faqat qo'lda/deploy-prod.sh dan: `run --rm migrate`. API unga bog'lanmagan — yangi image avval
+  # migratsiya qilinadi, keyin API almashtiriladi (eski API kengaytirilgan sxema bilan ishlay oladi: expand/contract).
+  migrate:
+    image: ${CRM_IMAGE_PREFIX:-}crm-api:${CRM_IMAGE_TAG:?}
+    profiles: [migrate]
+    logging: *logging
+    command: ["migrate"]
+    environment:
+      <<: *api-env
+      ConnectionStrings__Migrator: "Host=postgres;Port=5432;Username=postgres;Password=${POSTGRES_PASSWORD:?};Database=crm;GSS Encryption Mode=Disable"
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [internal]
+
+  api:
+    build: { context: .., dockerfile: deploy/Dockerfile.api }
+    image: ${CRM_IMAGE_PREFIX:-}crm-api:${CRM_IMAGE_TAG:?}
+    restart: unless-stopped
+    logging: *logging
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q 200"]
+      interval: 10s
+      start_period: 20s
+      retries: 12
+    networks: [internal, edge]
+
+  web:
+    build: { context: .., dockerfile: deploy/Dockerfile.web }
+    image: ${CRM_IMAGE_PREFIX:-}crm-web:${CRM_IMAGE_TAG:?}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # O'z TLS'i bilan: SITE_ADDRESS=crm.example.uz, TLS_MODE=<email>. Mavjud proksi ortida: SITE_ADDRESS=http://crm.example.uz
+      SITE_ADDRESS: "${SITE_ADDRESS:?}"
+      EXTRA_SITE: "${EXTRA_HOST:+, ${EXTRA_HOST}}"
+      TLS_MODE: "${TLS_MODE:-internal}"
+      CADDY_TRUSTED_PROXIES: "${CADDY_TRUSTED_PROXIES:-127.0.0.1/32}"   # proksi ortida: edge tarmog'i gateway'i, masalan 172.31.78.1/32
+    ports:
+      # Standart: faqat serverning o'zida (oldidagi nginx/Caddy shu portlarga yo'naltiradi). To'g'ridan-to'g'ri: CRM_BIND=0.0.0.0
+      - "${CRM_BIND:-127.0.0.1}:${CRM_HTTP_PORT:?}:8080"
+      - "${CRM_BIND:-127.0.0.1}:${CRM_HTTPS_PORT:?}:8443"
+    volumes: [caddy_data:/data, caddy_config:/config]
+    depends_on: { api: { condition: service_healthy } }
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8079/"]
+      interval: 15s
+      retries: 5
+    networks: [edge]
+
+  backup:
+    build: { context: .., dockerfile: deploy/Dockerfile.backup }
+    image: ${CRM_IMAGE_PREFIX:-}crm-backup:${CRM_IMAGE_TAG:?}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGPASSWORD: "${POSTGRES_PASSWORD:?}"
+      TZ: "${TIME_ZONE:-Asia/Tashkent}"
+      BACKUP_HOUR: "${BACKUP_HOUR:-02:00}"
+      BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS:-14}"
+      BACKUP_ALERT_URL: "${BACKUP_ALERT_URL:-}"
+      BACKUP_AGE_RECIPIENT: "${BACKUP_AGE_RECIPIENT:-}"
+      RCLONE_REMOTE: "${RCLONE_REMOTE:-}"
+    env_file: [{ path: ./backup-offsite.env, required: false }]
+    user: "${BACKUP_UID:?}:${BACKUP_GID:?}"
+    volumes: ["${CRM_BACKUP_DIR:-./backups-prod}:/backups:z"]
+    healthcheck:
+      test: ["CMD", "bash", "/usr/local/bin/backup-loop.sh", "health"]
+      interval: 5m
+      timeout: 10s
+      start_period: 1h
+      retries: 1
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [internal, backup_egress]
+
+networks:
+  internal: { internal: true }
+  edge:
+    # UAT (172.31.77.0/24) va serverdagi boshqa Docker tarmoqlari bilan to'qnashmasin: `docker network inspect` bilan tekshiring
+    ipam: { config: [{ subnet: "${CRM_EDGE_SUBNET:-172.31.78.0/24}" }] }
+  backup_egress: {}
+
+volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {} }
