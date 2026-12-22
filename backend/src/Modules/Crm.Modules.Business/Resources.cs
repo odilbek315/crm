@@ -9,7 +9,7 @@ public static class Resources
         PlanLimit = "customers",
         Prefix = "customers",
         Entity = "customer",
-        Search = ["name", "email", "company"],
+        Search = ["name", "email", "company", "phone"],
         Fields =
         [
             new("name", "name", FieldType.Text, Required: true, MaxLength: 200),
@@ -171,8 +171,9 @@ public static class Resources
         Entity = "approval",
         WritePermission = "approvals.write",
         Search = ["title"],
-        ExtraJoin = "left join users ru on ru.id = t.owner_user_id",
-        ExtraSelect = "ru.name as \"requesterName\", ru.email as \"requesterEmail\"",
+        // So'rovchining shu korxonadagi roli (a'zolik org_id bilan cheklanadi: RLS boshqa korxonadagi o'z a'zoligini ham ko'rsatadi)
+        ExtraJoin = "left join users ru on ru.id = t.owner_user_id left join memberships rm on rm.user_id = t.owner_user_id and rm.org_id = t.org_id left join roles rr on rr.id = rm.role_id",
+        ExtraSelect = "ru.name as \"requesterName\", ru.email as \"requesterEmail\", rr.name as \"requesterRole\", rr.key as \"requesterRoleKey\"",
         AllowDelete = false,
         Fields =
         [

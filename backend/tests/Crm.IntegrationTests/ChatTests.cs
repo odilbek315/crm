@@ -228,6 +228,25 @@ public class ChatTests(DbApiFactory f) : IClassFixture<DbApiFactory>
 
     // ---------- xabar qoidalari ----------
     [Fact]
+    public async Task Older_messages_are_paged_with_before_cursor()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var (a, _) = await AddMember(owner, SystemRoles.Sales);
+        var (b, bId) = await AddMember(owner, SystemRoles.Sales);
+        var conv = await Direct(a, bId);
+        for (var i = 1; i <= 7; i++) Assert.Equal(HttpStatusCode.Created, (await a.Post($"/api/v1/chat/conversations/{conv}/messages", new { body = $"m{i}" })).StatusCode);
+
+        static string[] Bodies(JsonElement e) => e.EnumerateArray().Select(x => x.GetProperty("body").GetString()!).ToArray();
+        var latest = await J(await b.Get($"/api/v1/chat/conversations/{conv}/messages?limit=3"));
+        Assert.Equal(new[] { "m5", "m6", "m7" }, Bodies(latest)); // eng yangilari, vaqt tartibida
+        var oldest = latest[0].GetProperty("id").GetInt64();
+        var older = await J(await b.Get($"/api/v1/chat/conversations/{conv}/messages?limit=3&before={oldest}"));
+        Assert.Equal(new[] { "m2", "m3", "m4" }, Bodies(older));
+        var rest = await J(await b.Get($"/api/v1/chat/conversations/{conv}/messages?limit=3&before={older[0].GetProperty("id").GetInt64()}"));
+        Assert.Equal(new[] { "m1" }, Bodies(rest)); // limitdan kam: boshqa eski xabar yo'q
+    }
+
+    [Fact]
     public async Task Message_validation_edit_delete_and_rate_limit()
     {
         var (owner, _, _) = await IdentityTests.Onboard(f);

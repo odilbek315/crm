@@ -61,6 +61,21 @@ public class StockTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Cancelling_an_issued_invoice_returns_stock_once()
+    {
+        var (o, customer) = await Org(f);
+        var p = await Product(o, 10);
+        var inv = await Id(await Invoice(o, customer, p, 4));
+        Assert.Equal(6m, await Stock(o, p));
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Post($"/api/v1/invoices/{inv}/cancel", new { })).StatusCode);
+        Assert.Equal(10m, await Stock(o, p));
+        Assert.Equal("invoice_cancel", (await Moves(o, p))[0].GetProperty("reason").GetString());
+        // Keyin o'chirilsa qoldiq ikkinchi marta qaytmaydi
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Delete($"/api/v1/invoices/{inv}")).StatusCode);
+        Assert.Equal(10m, await Stock(o, p));
+    }
+
+    [Fact]
     public async Task Service_products_skip_stock_checks_and_movements()
     {
         var (o, customer) = await Org(f);

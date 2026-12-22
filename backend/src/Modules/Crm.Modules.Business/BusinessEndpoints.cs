@@ -80,6 +80,7 @@ public static class BusinessEndpoints
         api.MapGet("/products/{id:guid}/stock-movements", (Guid id, HttpContext h, StockStore s, CancellationToken ct) => s.Movements(id, h, ct)).RequirePermission("products.read");
         api.MapPost("/stock/sync", (StockSyncRequest r, HttpContext h, StockStore s, CancellationToken ct) => s.Sync(r, h, ct)).RequirePermission("products.write").RequireFeature("external_stock");
         api.MapPost("/invoices/{id:guid}/pay", (Guid id, HttpContext h, BusinessStore s, CancellationToken ct) => s.PayInvoice(id, h, ct)).RequirePermission("invoices.write");
+        api.MapPost("/invoices/{id:guid}/cancel", (Guid id, HttpContext h, BusinessStore s, CancellationToken ct) => s.CancelInvoice(id, h, ct)).RequirePermission("invoices.write");
 
         // Tasdiqlash: qaror (so'rovchi o'zinikini tasdiqlay olmaydi)
         api.MapPost("/approvals/{id:guid}/decision", (Guid id, DecisionRequest req, HttpContext h, BusinessStore s, CancellationToken ct) => s.Decide(id, req, h, ct)).RequirePermission("approvals.decide");
