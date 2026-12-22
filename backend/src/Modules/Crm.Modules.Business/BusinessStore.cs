@@ -201,6 +201,12 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
                 e.Parameters.AddWithValue("id", id);
                 if ((bool)(await e.ExecuteScalarAsync(ct))!) return Problem(409, "Avval e-fakturani bekor qiling", "einvoice_active");
             }
+            // Qoralama e-faktura faktura bilan birga bekor bo'ladi (faktura qatori yuqorida qulflangan: invoices → invoice_einvoices)
+            await using (var d = new NpgsqlCommand("update invoice_einvoices set status='cancelled', updated_at=now() where invoice_id=@id and status='draft'", c, tx))
+            {
+                d.Parameters.AddWithValue("id", id);
+                await d.ExecuteNonQueryAsync(ct);
+            }
             if (stockApplied)
             {
                 await using var m = new NpgsqlCommand("select invoice_stock_move(@id, 1, true); update invoices set stock_applied_at = null where id = @id", c, tx);
