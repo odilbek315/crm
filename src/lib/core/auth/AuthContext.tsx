@@ -27,7 +27,7 @@ interface AuthContextType {
   /** MFA yoqilgan bo'lsa `code` kerak; kod yetishmasa xato `mfa_required` kodi bilan qaytadi */
   login: (email: string, password: string, code?: string) => Promise<void>;
   /** Ro'yxatdan o'tish: server har doim bir xil javob beradi; emailni tasdiqlash kerak */
-  register: (name: string, email: string, password: string, organizationName: string) => Promise<void>;
+  register: (name: string, email: string, password: string, organizationName: string, captchaToken?: string | null) => Promise<void>;
   logout: () => Promise<void>;
   switchOrg: (orgId: string) => Promise<void>;
   refreshMe: () => Promise<void>;
@@ -74,8 +74,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshMe();
   };
 
-  const register = async (name: string, email: string, password: string, organizationName: string) => {
-    await api.post('/auth/register', { name, email, password, organizationName });
+  const register = async (name: string, email: string, password: string, organizationName: string, captchaToken?: string | null) => {
+    await api.post('/auth/register', { name, email, password, organizationName, ...(captchaToken ? { captchaToken } : {}) });
   };
 
   const logout = async () => {

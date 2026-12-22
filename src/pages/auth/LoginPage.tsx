@@ -5,9 +5,11 @@ import { useAuth } from '../../lib/core/auth/AuthContext';
 import { ArrowRight, Mail, Lock, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { AuthField, AuthMessage, authButtonClass } from './AuthField';
+import { useAuthConfig } from '../../frontend/hooks/useAuthConfig';
 
 export default function LoginPage() {
   const { t } = useI18n();
+  const { data: authCfg } = useAuthConfig();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -73,10 +75,12 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="mt-8 text-center text-xs text-white/50">
-        {t('au.noAccount')}{' '}
-        <Link to="/auth/register" className="font-semibold text-white hover:text-sky-400 transition-colors">{t('au.signUp')}</Link>
-      </div>
+      {(authCfg?.registration ?? 'open') === 'open' && (
+        <div className="mt-8 text-center text-xs text-white/50">
+          {t('au.noAccount')}{' '}
+          <Link to="/auth/register" className="font-semibold text-white hover:text-sky-400 transition-colors">{t('au.signUp')}</Link>
+        </div>
+      )}
     </>
   );
 }

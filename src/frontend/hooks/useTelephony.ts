@@ -82,6 +82,15 @@ export function useConnectPbx() {
   });
 }
 
+/** Maxfiy manzil va tokenni almashtirish: eskisi darhol ishlamaydi, ATS/3CX qayta sozlanadi. */
+export function useRotatePbx() {
+  const qc = useQueryClient(); const org = useOrg();
+  return useMutation({
+    mutationFn: async () => (await api.post('/integrations/pbx/rotate')).data as { webhookUrl: string; token: string },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['org', org, 'telephony-status'] }),
+  });
+}
+
 export const fmtSec = (s: number | null | undefined) => (s == null ? '—' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
 /** 3CX CRM shabloni (XML, korxonaning maxfiy manzili bilan) — yuklab olinadi va 3CX'ga import qilinadi. */
