@@ -24,8 +24,8 @@
 }
 
 {$SITE_ADDRESS}{$EXTRA_SITE} {
-	# TLS_MODE: "internal" (o'z sertifikati: IP/lokal) yoki email (Let's Encrypt, domen kerak)
-	tls {$TLS_MODE}
+	# TLS: web-entrypoint.sh qo'yadi — "tls internal" (IP/lokal), "tls <email>" (Let's Encrypt) yoki bo'sh (http:// — proksi ortida)
+	{$CADDY_TLS}
 	encode zstd gzip
 
 	header {
