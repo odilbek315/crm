@@ -1,6 +1,7 @@
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useI18n } from '../lib/i18n';
 import { Button } from './ui/button';
+import { PendingOrgDeletions } from './PendingOrgDeletions';
 
 /** Joriy korxonaga a'zolik yo'q (chiqarilgan): bo'sh panel o'rniga tushuntirish va boshqa korxonaga o'tish. */
 export function NoMembership() {
@@ -11,6 +12,7 @@ export function NoMembership() {
     <div role="alert" className="max-w-md mx-auto mt-16 glass-card rounded-2xl p-6 text-center space-y-4">
       <h2 className="text-lg font-bold text-white">{t('nm.title')}</h2>
       <p className="text-sm text-white/60">{t('nm.text')}</p>
+      <PendingOrgDeletions />
       <div className="flex flex-col gap-2">
         {others.map((o) => <Button key={o.id} variant="outline" onClick={() => switchOrg(o.id)} className="bg-transparent border-white/10 text-white">{o.name}</Button>)}
         <Button variant="ghost" onClick={() => logout()} className="text-white/70">{t('nm.logout')}</Button>

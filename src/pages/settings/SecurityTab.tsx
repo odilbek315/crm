@@ -5,6 +5,8 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { useSessions } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, inputClass, btnPrimary, btnGhost, btnDanger } from './ui';
+import { useDeleteAccount } from '../../frontend/hooks/useDataRights';
+import { PendingOrgDeletions } from '../../components/PendingOrgDeletions';
 
 function MfaSection() {
   const { t: tr } = useI18n();
@@ -86,6 +88,40 @@ function SessionsSection() {
   );
 }
 
+/** O'z hisobini o'chirish (qayta tasdiqlash bilan). Faol korxona egasi avval ownerlikni topshirishi kerak — server tekshiradi. */
+function DeleteAccountSection() {
+  const { t: tr } = useI18n();
+  const { user, logout } = useAuth();
+  const del = useDeleteAccount();
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [understand, setUnderstand] = useState(false);
+  const err = del.error as { response?: { data?: { code?: string; organizations?: string[] } } } | null;
+  const ownerOf = err?.response?.data?.code === 'owner_of_org' ? err.response.data.organizations ?? [] : null;
+  return (
+    <Section title={tr('dr.acc.title')} hint={tr('dr.acc.hint')}>
+      {ownerOf ? <Notice error={{ response: { data: { title: tr('dr.acc.owner', { orgs: ownerOf.join(', ') }) } } }} /> : <Notice error={del.error} />}
+      <form className="space-y-3" data-testid="account-delete-form" onSubmit={(e) => {
+        e.preventDefault();
+        del.mutate({ password, code: code || undefined }, { onSuccess: () => { logout().catch(() => undefined); } });
+      }}>
+        <div className="flex flex-wrap gap-2">
+          <input type="password" required autoComplete="current-password" placeholder={tr('dr.password')} aria-label={tr('dr.password')}
+            className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+          {user?.mfaEnabled && (
+            <input inputMode="numeric" autoComplete="one-time-code" placeholder={tr('dr.code')} aria-label={tr('dr.code')}
+              className={`${inputClass} w-44`} value={code} onChange={(e) => setCode(e.target.value)} />
+          )}
+        </div>
+        <label className="flex items-center gap-2 text-sm text-white/70">
+          <input type="checkbox" checked={understand} onChange={(e) => setUnderstand(e.target.checked)} />{tr('dr.acc.understand')}
+        </label>
+        <button type="submit" className={btnDanger} disabled={del.isPending || !password || !understand}>{tr('dr.acc.button')}</button>
+      </form>
+    </Section>
+  );
+}
+
 export function SecurityTab() {
-  return <div className="space-y-6"><MfaSection /><SessionsSection /></div>;
+  return <div className="space-y-6"><PendingOrgDeletions /><MfaSection /><SessionsSection /><DeleteAccountSection /></div>;
 }

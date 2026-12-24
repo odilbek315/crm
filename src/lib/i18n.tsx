@@ -4,6 +4,7 @@ import { latinToCyrillicUz } from './translit';
 import { extraEn, extraRu, extraUz, uzCyrlOverrides } from './i18n-extra';
 import { setAppLocale } from './locale';
 import { pagesEn, pagesRu, pagesUz } from './i18n-pages';
+import { dataEn, dataRu, dataUz } from './i18n-data';
 
 export type Language = 'uz' | 'uz-Cyrl' | 'ru' | 'en';
 
@@ -434,11 +435,11 @@ const baseDictionaries: Record<'uz' | 'ru' | 'en', Dictionary> = {
 };
 
 const withExtra = (base: Dictionary, extra: Dictionary): Dictionary => ({ ...base, ...extra });
-const uzFull = withExtra(withExtra(baseDictionaries.uz, extraUz), pagesUz);
+const uzFull = withExtra(withExtra(withExtra(baseDictionaries.uz, extraUz), pagesUz), dataUz);
 // Kirill varianti lotin lug'atdan avtomatik; qo'lda tuzatishlar ustun
 const uzCyrl: Dictionary = { ...Object.fromEntries(Object.entries(uzFull).map(([k, v]) => [k, latinToCyrillicUz(v)])), ...uzCyrlOverrides };
 const dictionaries: Record<Language, Dictionary> = {
-  uz: uzFull, 'uz-Cyrl': uzCyrl, ru: withExtra(withExtra(baseDictionaries.ru, extraRu), pagesRu), en: withExtra(withExtra(baseDictionaries.en, extraEn), pagesEn),
+  uz: uzFull, 'uz-Cyrl': uzCyrl, ru: withExtra(withExtra(withExtra(baseDictionaries.ru, extraRu), pagesRu), dataRu), en: withExtra(withExtra(withExtra(baseDictionaries.en, extraEn), pagesEn), dataEn),
 };
 
 interface I18nContextType {

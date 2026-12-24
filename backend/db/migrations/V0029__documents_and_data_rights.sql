@@ -28,11 +28,11 @@ $$;
 
 -- ---------- korxona holati: active → deleting (kutish) → purged (tozalangan, faqat platforma hisob-kitobi uchun qoldiq) ----------
 alter table organizations
-  add column status text not null default 'active' check (status in ('active','deleting','purged')),
+  add column status text not null default 'active' check (status in ('active','deleting','purging','purged')),
   add column deletion_requested_at timestamptz,
   add column deletion_requested_by uuid references users(id),
   add column purge_after timestamptz,
-  add constraint organizations_deleting_has_date check (status <> 'deleting' or purge_after is not null);
+  add constraint organizations_deleting_has_date check (status not in ('deleting','purging') or purge_after is not null);
 create index organizations_purge_due on organizations(purge_after) where status = 'deleting';
 
 -- ---------- foydalanuvchi: o'chirilgan (anonimlashtirilgan) holat ----------
@@ -165,10 +165,24 @@ language sql stable security definer set search_path = pg_catalog, public as $$
 $$;
 
 -- ---------- korxonani o'chirish ----------
+-- 'purging' — tozalash boshlangan (fayllar o'chirilmoqda), lekin tugamagan: qayta urinish uchun ham qaytariladi
 create function org_deletion_due(p_limit int) returns setof uuid
 language sql stable security definer set search_path = pg_catalog, public as $$
-  select id from organizations where status = 'deleting' and purge_after <= now() order by purge_after limit p_limit
+  select id from organizations where (status = 'deleting' and purge_after <= now()) or status = 'purging'
+   order by purge_after limit p_limit
 $$;
+
+-- Tozalashni atomar egallash: muddati o'tgan 'deleting' → 'purging' (qator qulfi ostida). Shundan keyin bekor qilib
+-- bo'lmaydi; fayllar faqat egallash muvaffaqiyatli bo'lgandan keyin o'chiriladi. Allaqachon 'purging' — davom ettirish.
+create function org_purge_claim(p_org uuid) returns boolean
+language plpgsql security definer set search_path = pg_catalog, public as $$
+declare v_status text;
+begin
+  select status into v_status from organizations where id = p_org for update;
+  if v_status = 'purging' then return true; end if;
+  update organizations set status = 'purging' where id = p_org and status = 'deleting' and purge_after <= now();
+  return found;
+end $$;
 
 -- Korxonaning barcha ma'lumotini o'chiradi (audit ham). Faqat muddati yetgan "deleting" korxona uchun ishlaydi:
 -- ixtiyoriy id bilan chaqirilsa ham hech narsa qilmaydi. Platforma hisob-kitobi (obuna hisoblari, to'lovlar, platforma
@@ -177,7 +191,7 @@ create function org_purge(p_org uuid) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public set session_replication_role = replica as $$
 declare r record; v_n bigint; v_counts jsonb := '{}'::jsonb;
 begin
-  perform 1 from organizations where id = p_org and status = 'deleting' and purge_after <= now() for update;
+  perform 1 from organizations where id = p_org and status = 'purging' for update;
   if not found then return null; end if;
   delete from role_permissions where role_id in (select id from roles where org_id = p_org);
   update sessions set org_id = null where org_id = p_org;
@@ -202,30 +216,44 @@ language sql stable security definer set search_path = pg_catalog, public as $$
   select o.id, o.name, o.status, o.deletion_requested_at, o.purge_after, u.email::text,
          case when o.status = 'purged' then o.deleted_at end
     from organizations o left join users u on u.id = o.deletion_requested_by
-   where o.status in ('deleting', 'purged')
-   order by (o.status = 'deleting') desc, coalesce(o.purge_after, o.deleted_at) desc
+   where o.status in ('deleting', 'purging', 'purged')
+   order by (o.status <> 'purged') desc, coalesce(o.purge_after, o.deleted_at) desc
    limit p_limit
 $$;
 
 -- ---------- foydalanuvchining o'z hisobini o'chirishi ----------
 -- Audit yozuvlari qoladi: foydalanuvchi emaili ma'lumot ichida almashtiriladi, uning amallaridagi IP o'chiriladi va
 -- shu nuqtadan zanjir qayta hisoblanadi (ichki funksiya, ilova roli to'g'ridan-to'g'ri chaqira olmaydi).
-create function audit_anonymize_user(p_user uuid, p_email text, p_replacement text) returns void
+-- jsonb ichidagi faqat butun satr qiymatlari (katta-kichik harf farqisiz) almashtiriladi; qism-satrlar va kalitlar tegilmaydi
+create function jsonb_replace_string_value(j jsonb, p_match text, p_repl text) returns jsonb
+language sql immutable set search_path = pg_catalog, public as $$
+  select case jsonb_typeof(j)
+    when 'string' then case when lower(j #>> '{}') = lower(p_match) then to_jsonb(p_repl) else j end
+    when 'object' then coalesce((select jsonb_object_agg(e.key, jsonb_replace_string_value(e.value, p_match, p_repl)) from jsonb_each(j) e), '{}'::jsonb)
+    when 'array' then coalesce((select jsonb_agg(jsonb_replace_string_value(e.value, p_match, p_repl) order by e.ord)
+                                  from jsonb_array_elements(j) with ordinality e(value, ord)), '[]'::jsonb)
+    else j end
+$$;
+
+-- Faqat foydalanuvchi a'zo bo'lgan (p_orgs) korxonalar jurnalida: uning amallaridagi IP o'chiriladi, emailga teng satr
+-- qiymatlari almashtiriladi, o'zgargan birinchi qatordan zanjir qayta hisoblanadi va "audit.anonymized" yozuvi qo'shiladi.
+create function audit_anonymize_user(p_user uuid, p_email text, p_replacement text, p_orgs uuid[]) returns void
 language plpgsql security definer set search_path = pg_catalog, public set session_replication_role = replica as $$
-declare v_org uuid; v_min bigint; v_prev bytea; r record;
-  v_mail boolean := coalesce(p_email, '') <> '' and strpos(p_email, '"') = 0 and strpos(p_email, '\') = 0;
+declare v_org uuid; v_min bigint; v_n bigint; v_prev bytea; r record;
+  v_mail boolean := coalesce(p_email, '') <> '';
 begin
-  for v_org in select distinct a.org_id from audit_log a
-                where a.actor_user_id = p_user or (v_mail and strpos(lower(a.data::text), lower(p_email)) > 0) loop
+  for v_org in select distinct o from unnest(coalesce(p_orgs, '{}'::uuid[])) o where o is not null loop
     perform pg_advisory_xact_lock(hashtextextended(v_org::text, 7));
-    select min(a.id) into v_min from audit_log a
-     where a.org_id = v_org and (a.actor_user_id = p_user or (v_mail and strpos(lower(a.data::text), lower(p_email)) > 0));
-    update audit_log a set
-      data = case when v_mail and strpos(lower(a.data::text), lower(p_email)) > 0
-                  then replace(replace(a.data::text, p_email, p_replacement), lower(p_email), p_replacement)::jsonb else a.data end,
-      ip = case when a.actor_user_id = p_user then null else a.ip end
-     where a.org_id = v_org and a.id >= v_min
-       and (a.actor_user_id = p_user or (v_mail and strpos(lower(a.data::text), lower(p_email)) > 0));
+    with u as (
+      update audit_log a set
+        data = case when v_mail then jsonb_replace_string_value(a.data, p_email, p_replacement) else a.data end,
+        ip = case when a.actor_user_id = p_user then null else a.ip end
+       where a.org_id = v_org
+         and ((a.actor_user_id = p_user and a.ip is not null)
+           or (v_mail and jsonb_replace_string_value(a.data, p_email, p_replacement) is distinct from a.data))
+      returning a.id)
+    select count(*), min(id) into v_n, v_min from u;
+    if v_n = 0 then continue; end if;
     select a.hash into v_prev from audit_log a where a.org_id = v_org and a.id < v_min order by a.id desc limit 1;
     if not found then select prev_hash into v_prev from audit_anchors where org_id = v_org; end if;
     for r in select * from audit_log a where a.org_id = v_org and a.id >= v_min order by a.id loop
@@ -233,14 +261,17 @@ begin
              hash = digest(coalesce(v_prev, ''::bytea) || audit_payload(r.id, r.org_id, r.actor_user_id, r.action, r.entity_type, r.entity_id, r.data, r.ip, r.at), 'sha256')
        where id = r.id returning hash into v_prev;
     end loop;
+    perform set_config('app.org_id', v_org::text, true);
+    perform audit_append('audit.anonymized', 'user', p_user::text, jsonb_build_object('rows', v_n, 'rehashedFromId', v_min), null);
   end loop;
+  perform set_config('app.org_id', '', true);
 end $$;
 
 -- Faqat o'z hisobi (app.user_id) va faol korxonada Owner bo'lmasa. A'zoliklar, bildirishnomalar, ulanishlar o'chiriladi,
 -- sessiyalar va API kalitlar bekor qilinadi, foydalanuvchi qatori anonimlashtiriladi (boshqa jadvallardagi havolalar buzilmaydi).
 create function user_delete_account(p_user uuid) returns void
 language plpgsql security definer set search_path = pg_catalog, public as $$
-declare v_email text; v_org uuid; v_anon text := 'deleted-' || replace(p_user::text, '-', '') || '@deleted.invalid';
+declare v_email text; v_org uuid; v_orgs uuid[]; v_anon text := 'deleted-' || replace(p_user::text, '-', '') || '@deleted.invalid';
 begin
   if p_user is null or p_user is distinct from app_user_id() then
     raise exception 'user_delete_account: faqat o''z hisobi' using errcode = '42501';
@@ -251,6 +282,10 @@ begin
               where m.user_id = p_user and m.is_owner and o.status = 'active') then
     raise exception 'user_delete_account: korxona egasi' using errcode = '55000';
   end if;
+  -- a'zo bo'lgan (hozir yoki avval — jurnalda amali bor) korxonalar; boshqa korxonalar jurnali tegilmaydi
+  select array_agg(distinct x) into v_orgs from (
+    select m.org_id as x from memberships m where m.user_id = p_user
+    union select a.org_id from audit_log a where a.actor_user_id = p_user) q;
   for v_org in select m.org_id from memberships m where m.user_id = p_user loop
     perform set_config('app.org_id', v_org::text, true);
     perform set_config('app.user_id', p_user::text, true);
@@ -271,13 +306,14 @@ begin
   update users set email = v_anon, name = 'O''chirilgan foydalanuvchi', password_hash = '!deleted', status = 'deleted',
          email_verified_at = null, totp_secret_enc = null, totp_enabled = false, failed_logins = 0, locked_until = null
    where id = p_user;
-  perform audit_anonymize_user(p_user, v_email, v_anon);
+  perform audit_anonymize_user(p_user, v_email, v_anon, v_orgs);
 end $$;
 
 -- ---------- huquqlar ----------
 revoke all on function claim_data_export(), due_expired_exports(int), audit_retention_purge(uuid), audit_retention_orgs(),
-  org_deletion_due(int), org_purge(uuid), platform_org_deletions(int), audit_anonymize_user(uuid, text, text), user_delete_account(uuid) from public;
+  org_deletion_due(int), org_purge_claim(uuid), org_purge(uuid), platform_org_deletions(int), audit_anonymize_user(uuid, text, text, uuid[]),
+  jsonb_replace_string_value(jsonb, text, text), user_delete_account(uuid) from public;
 grant execute on function claim_data_export(), due_expired_exports(int), audit_retention_purge(uuid), audit_retention_orgs(),
-  org_deletion_due(int), org_purge(uuid), platform_org_deletions(int), user_delete_account(uuid) to crm_app;
+  org_deletion_due(int), org_purge_claim(uuid), org_purge(uuid), platform_org_deletions(int), user_delete_account(uuid) to crm_app;
 -- audit_append/audit_verify qayta yaratildi: huquqlar saqlanadi, lekin aniq qilib takrorlaymiz
 grant execute on function audit_append(text,text,text,jsonb,text), audit_verify() to crm_app;

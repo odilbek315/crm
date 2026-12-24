@@ -91,6 +91,68 @@ public class DataRightsTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal("expired", (await ApiClient.Json(await a.Get("/api/v1/data-exports"))).GetProperty("items")[0].GetProperty("status").GetString());
     }
 
+    [Fact]
+    public async Task Export_by_member_of_two_orgs_contains_only_the_exported_org()
+    {
+        var (u, uEmail, orgA) = await IdentityTests.Onboard(f, org: "Ikki-A");
+        var (b, _, orgB) = await IdentityTests.Onboard(f, org: "Ikki-B");
+        await u.Post("/api/v1/customers", new { name = "Faqat-A-mijoz", email = "only-a@two.uz" });
+        await b.Post("/api/v1/customers", new { name = "Faqat-B-mijoz", email = "only-b@two.uz" });
+        await Upload.Ok(b, "faqat-b.pdf", Upload.Pdf);
+        Assert.Equal(HttpStatusCode.Accepted, (await b.Post("/api/v1/orgs/current/invites", new { email = uEmail, roleId = SystemRoles.Admin })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await u.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(uEmail) })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await u.Post("/api/v1/auth/switch-org", new { orgId = orgA })).StatusCode);
+
+        var id = (await ApiClient.Json(await u.Post("/api/v1/data-exports"))).GetProperty("id").GetGuid();
+        Assert.Equal(1, await f.Services.GetRequiredService<DataExportWorker>().RunOnce());
+        var dl = await u.Get($"/api/v1/data-exports/{id}/download");
+        Assert.Equal(HttpStatusCode.OK, dl.StatusCode);
+        using var zip = new ZipArchive(new MemoryStream(await dl.Content.ReadAsByteArrayAsync()));
+        var dump = new System.Text.StringBuilder();
+        foreach (var e in zip.Entries.Where(e => e.FullName.EndsWith(".json")))
+        {
+            using var r = new StreamReader(e.Open());
+            dump.Append(await r.ReadToEndAsync());
+        }
+        var text = dump.ToString();
+        Assert.Contains("Faqat-A-mijoz", text);
+        Assert.DoesNotContain("Faqat-B-mijoz", text);
+        Assert.DoesNotContain(orgB.ToString(), text);
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.Contains("faqat-b.pdf"));
+        // B dan qilingan eksportda A ma'lumoti yo'q
+        Assert.Equal(HttpStatusCode.OK, (await u.Post("/api/v1/auth/switch-org", new { orgId = orgB })).StatusCode);
+        Assert.Equal(0, (await ApiClient.Json(await u.Get("/api/v1/data-exports"))).GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Purge_is_claimed_atomically_and_cancel_is_rejected_after_due()
+    {
+        var (o, _, org) = await IdentityTests.Onboard(f, org: "Poyga-test");
+        await Upload.Ok(o, "poyga.pdf", Upload.Pdf);
+        var dir = Path.Combine(f.StorageRoot, "orgs", org.ToString("N"));
+        Assert.True(Directory.Exists(dir));
+        var name = await OrgName(o);
+        Assert.Equal(HttpStatusCode.OK, (await o.Post("/api/v1/org/deletion", new { password = IdentityTests.Pw, confirmName = name })).StatusCode);
+        await f.Sql($"update organizations set purge_after = now() - interval '1 minute' where id='{org}'");
+        // muddat o'tgach bekor qilib bo'lmaydi va ro'yxatda ko'rinmaydi
+        Assert.Equal(HttpStatusCode.NotFound, (await o.Post($"/api/v1/account/org-deletions/{org}/cancel", new { password = IdentityTests.Pw })).StatusCode);
+        Assert.Equal(0, (await ApiClient.Json(await o.Get("/api/v1/account/org-deletions"))).GetArrayLength());
+
+        // egallanmagan korxona tozalanmaydi; faol (bekor qilingan) korxonani egallab bo'lmaydi
+        Assert.IsType<DBNull>(await f.Scalar($"select org_purge('{org}')::text"));
+        await f.Sql($"update organizations set status='active', deleted_at=null, purge_after=null where id='{org}'");
+        Assert.False((bool)(await f.Scalar($"select org_purge_claim('{org}')"))!);
+        await f.Services.GetRequiredService<DataRightsWorker>().RunOnce();
+        Assert.True(Directory.Exists(dir)); // fayllar tegilmadi
+        Assert.Equal("active", await f.Scalar($"select status from organizations where id='{org}'"));
+
+        // 'purging' holatida qolib ketgan tozalash keyingi safar davom ettiriladi
+        await f.Sql($"update organizations set status='purging', deleted_at=now(), purge_after=now() - interval '1 minute' where id='{org}'");
+        Assert.True((await f.Services.GetRequiredService<DataRightsWorker>().RunOnce()).OrgsPurged >= 1);
+        Assert.False(Directory.Exists(dir));
+        Assert.Equal("purged", await f.Scalar($"select status from organizations where id='{org}'"));
+    }
+
     // ---------- korxonani o'chirish ----------
     [Fact]
     public async Task Org_deletion_requires_owner_reauth_and_name_then_can_be_canceled()
@@ -206,8 +268,6 @@ public class DataRightsTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         await o.Post("/api/v1/customers", new { name = "Keyin", email = "later@r.uz" });
         Assert.True((await ApiClient.Json(await o.Get("/api/v1/audit-logs/verify"))).GetProperty("intact").GetBoolean());
         Assert.Contains("audit.retention_applied", await (await o.Get("/api/v1/audit-logs?limit=100")).Content.ReadAsStringAsync());
-        // ilova roli audit_log'ni to'g'ridan-to'g'ri o'chira olmaydi
-        Assert.Equal(0L, res.OrgsPurged);
     }
 
     // ---------- hisobni o'chirish ----------
@@ -215,8 +275,17 @@ public class DataRightsTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     public async Task Member_can_delete_own_account_owner_cannot()
     {
         var (o, ownerEmail, org) = await IdentityTests.Onboard(f, org: "Hisob-test");
+        var (_, _, foreignOrg) = await IdentityTests.Onboard(f, org: "Begona-jurnal");
         var (m, memberEmail, memberId) = await AddMember(o, SystemRoles.Sales);
         await m.Post("/api/v1/customers", new { name = "A'zo mijozi", email = "mc@acc.uz" });
+        async Task Note(Guid inOrg, string json) => await f.Sql(
+            $"begin; select set_config('app.org_id', '{inOrg}', true); select audit_append('test.note', 'x', '1', '{json}'::jsonb, null); commit;");
+        // a'zo bo'lgan korxona: aynan teng qiymat (katta-kichik harf farqisiz) almashadi, qism-satr tegilmaydi
+        await Note(org, $"{{\"who\": \"{memberEmail.ToUpperInvariant()}\", \"list\": [\"{memberEmail}\"]}}");
+        await Note(org, $"{{\"note\": \"x-{memberEmail}\"}}");
+        // a'zo bo'lmagan korxona jurnali umuman tegilmaydi
+        await Note(foreignOrg, $"{{\"email\": \"{memberEmail}\"}}");
+        var foreignBefore = (string)(await f.Scalar($"select string_agg(encode(hash, 'hex'), ',' order by id) from audit_log where org_id='{foreignOrg}'"))!;
 
         var owner = await o.Post("/api/v1/auth/delete-account", new { password = IdentityTests.Pw });
         Assert.Equal(HttpStatusCode.Conflict, owner.StatusCode);
@@ -233,7 +302,12 @@ public class DataRightsTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(0L, (long)(await f.Scalar($"select count(*) from users where id='{memberId}' and (email::text = '{memberEmail}' or name = 'A''zo Ism')"))!);
         // audit qatorlari qoladi, lekin shaxsiy ma'lumotsiz; zanjir butun
         Assert.True((long)(await f.Scalar($"select count(*) from audit_log where org_id='{org}' and actor_user_id='{memberId}'"))! > 0);
-        Assert.Equal(0L, (long)(await f.Scalar($"select count(*) from audit_log where org_id='{org}' and strpos(lower(data::text), lower('{memberEmail}')) > 0"))!);
+        Assert.Equal(0L, (long)(await f.Scalar($"select count(*) from audit_log where org_id='{org}' and jsonb_replace_string_value(data, '{memberEmail}', 'X') is distinct from data"))!);
+        Assert.Equal(1L, (long)(await f.Scalar($"select count(*) from audit_log where org_id='{org}' and data->>'note' = 'x-{memberEmail}'"))!); // qism-satr tegilmadi
+        Assert.Equal(1L, (long)(await f.Scalar($"select count(*) from audit_log where org_id='{org}' and data->>'who' like 'deleted-%@deleted.invalid' and data->'list'->>0 like 'deleted-%'"))!);
+        Assert.Equal(foreignBefore, (string)(await f.Scalar($"select string_agg(encode(hash, 'hex'), ',' order by id) from audit_log where org_id='{foreignOrg}'"))!);
+        Assert.Equal(1L, (long)(await f.Scalar($"select count(*) from audit_log where org_id='{foreignOrg}' and data->>'email' = '{memberEmail}'"))!);
+        Assert.Contains("audit.anonymized", await (await o.Get("/api/v1/audit-logs?limit=100")).Content.ReadAsStringAsync());
         Assert.True((await ApiClient.Json(await o.Get("/api/v1/audit-logs/verify"))).GetProperty("intact").GetBoolean());
         Assert.Contains("member.account_deleted", await (await o.Get("/api/v1/audit-logs?limit=100")).Content.ReadAsStringAsync());
         _ = ownerEmail;

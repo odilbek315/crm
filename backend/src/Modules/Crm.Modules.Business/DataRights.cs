@@ -223,7 +223,7 @@ public sealed class DataRightsStore(NpgsqlDataSource ds, IReauthVerifier reauth,
             select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'requestedAt', o.deletion_requested_at, 'purgeAfter', o.purge_after)
                      order by o.purge_after), '[]'::jsonb)::text
               from memberships m join organizations o on o.id = m.org_id
-             where m.user_id = @u and m.is_owner and o.status = 'deleting'
+             where m.user_id = @u and m.is_owner and o.status = 'deleting' and o.purge_after > now()
             """, c, tx);
         q.Parameters.AddWithValue("u", uid);
         return Json((string)(await q.ExecuteScalarAsync(ct))!);
@@ -235,7 +235,7 @@ public sealed class DataRightsStore(NpgsqlDataSource ds, IReauthVerifier reauth,
         var (c0, t0) = await Open(orgId, uid, ct);
         await using (c0) await using (t0)
         {
-            await using var q = new NpgsqlCommand("select exists(select 1 from memberships m join organizations o on o.id=m.org_id where m.org_id=@o and m.user_id=@u and m.is_owner and o.status='deleting')", c0, t0);
+            await using var q = new NpgsqlCommand("select exists(select 1 from memberships m join organizations o on o.id=m.org_id where m.org_id=@o and m.user_id=@u and m.is_owner and o.status='deleting' and o.purge_after > now())", c0, t0);
             q.Parameters.AddWithValue("o", orgId); q.Parameters.AddWithValue("u", uid);
             if (!(bool)(await q.ExecuteScalarAsync(ct))!) return Problem(404, "O'chirilayotgan korxona topilmadi");
         }
@@ -244,7 +244,7 @@ public sealed class DataRightsStore(NpgsqlDataSource ds, IReauthVerifier reauth,
         await using var _ = c; await using var __ = tx;
         await using (var upd = new NpgsqlCommand("""
             update organizations set status='active', deleted_at=null, deletion_requested_at=null, deletion_requested_by=null, purge_after=null
-             where id=@o and status='deleting'
+             where id=@o and status='deleting' and purge_after > now()
             """, c, tx))
         {
             upd.Parameters.AddWithValue("o", orgId);
@@ -395,22 +395,23 @@ public sealed class DataExportWorker(IServiceProvider sp, DataExportOptions opt,
                                 }
                             }
                             var drop = cols.Where(x => !x.Keep).Select(x => x.Name).ToArray();
-                            counts[t] = await WriteJson(zip, $"data/{t}.json", c, tx, $"select (to_jsonb(t) - @drop::text[])::text from public.{Ident(t)} t", ct, ("drop", drop));
+                            // RLS'ga qo'shimcha aniq shart: faqat eksport qilinayotgan korxona qatorlari
+                            counts[t] = await WriteJson(zip, $"data/{t}.json", c, tx, $"select (to_jsonb(t) - @drop::text[])::text from public.{Ident(t)} t where t.org_id = @org", ct, ("drop", drop), ("org", org));
                             if (opt.IncludeCsv)
-                                await WriteCsv(zip, $"csv/{t}.csv", c, tx, cols.Where(x => x.Keep).Select(x => x.Name).ToList(), $"public.{Ident(t)}", ct);
+                                await WriteCsv(zip, $"csv/{t}.csv", c, tx, cols.Where(x => x.Keep).Select(x => x.Name).ToList(), $"public.{Ident(t)}", org, ct);
                         }
                         counts["organization"] = await WriteJson(zip, "data/organization.json", c, tx,
-                            "select jsonb_build_object('id', id, 'name', name, 'createdAt', created_at, 'settings', settings)::text from organizations where id = app_org_id()", ct);
+                            "select jsonb_build_object('id', id, 'name', name, 'createdAt', created_at, 'settings', settings)::text from organizations where id = @org", ct, ("org", org));
                         counts["members"] = await WriteJson(zip, "data/members.json", c, tx, """
                             select jsonb_build_object('userId', u.id, 'name', u.name, 'email', u.email, 'isOwner', m.is_owner, 'roleId', m.role_id,
                                    'teamId', m.team_id, 'status', m.status, 'joinedAt', m.created_at)::text
-                              from memberships m join users u on u.id = m.user_id where m.org_id = app_org_id() order by m.created_at
-                            """, ct);
+                              from memberships m join users u on u.id = m.user_id where m.org_id = @org order by m.created_at
+                            """, ct, ("org", org));
                         counts["role_permissions"] = await WriteJson(zip, "data/role_permissions.json", c, tx,
-                            "select to_jsonb(rp)::text from role_permissions rp join roles r on r.id = rp.role_id where r.org_id = app_org_id()", ct);
+                            "select to_jsonb(rp)::text from role_permissions rp join roles r on r.id = rp.role_id where r.org_id = @org", ct, ("org", org));
 
                         var docs = new List<(Guid Id, string Name, string Key)>();
-                        await using (var q = new NpgsqlCommand("select id, coalesce(file_name, 'file'), storage_key from documents where storage_key is not null and deleted_at is null order by created_at", c, tx))
+                        await using (var q = new NpgsqlCommand("select id, coalesce(file_name, 'file'), storage_key from documents where org_id = @org and storage_key is not null and deleted_at is null order by created_at", c, tx) { Parameters = { new("org", org) } })
                         await using (var r = await q.ExecuteReaderAsync(ct))
                             while (await r.ReadAsync(ct)) docs.Add((r.GetGuid(0), r.GetString(1), r.GetString(2)));
                         foreach (var (docId, name, key) in docs)
@@ -461,10 +462,11 @@ public sealed class DataExportWorker(IServiceProvider sp, DataExportOptions opt,
         return n2;
     }
 
-    private static async Task WriteCsv(ZipArchive zip, string entry, NpgsqlConnection c, NpgsqlTransaction tx, List<string> cols, string table, CancellationToken ct)
+    private static async Task WriteCsv(ZipArchive zip, string entry, NpgsqlConnection c, NpgsqlTransaction tx, List<string> cols, string table, Guid org, CancellationToken ct)
     {
         if (cols.Count == 0) return;
-        await using var q = new NpgsqlCommand($"select {string.Join(", ", cols.Select(x => $"t.{Ident(x)}::text"))} from {table} t", c, tx) { CommandTimeout = 900 };
+        await using var q = new NpgsqlCommand($"select {string.Join(", ", cols.Select(x => $"t.{Ident(x)}::text"))} from {table} t where t.org_id = @org", c, tx) { CommandTimeout = 900 };
+        q.Parameters.AddWithValue("org", org);
         await using var dst = zip.CreateEntry(entry, CompressionLevel.Optimal).Open();
         await using var w = new StreamWriter(dst, new UTF8Encoding(true)); // BOM: Excel UTF-8 ni to'g'ri ochadi
         await w.WriteLineAsync(string.Join(",", cols.Select(Csv)));
@@ -514,9 +516,16 @@ public sealed class DataRightsWorker(IServiceProvider sp, DataRightsOptions opt,
         {
             try
             {
-                // Avval fayllar (xato bo'lsa baza tegilmaydi va keyingi safar qayta uriniladi), keyin baza
-                await storage.DeletePrefixAsync(StorageKeys.OrgPrefix(org), ct);
+                // 1) Atomar egallash ('deleting' → 'purging', muddati o'tgan bo'lsa): shundan keyin bekor qilib bo'lmaydi.
+                //    Egallanmasa (bekor qilingan / muddat surilgan) — fayllarga tegilmaydi.
                 await using var c = await ds.OpenConnectionAsync(ct);
+                await using (var claim = new NpgsqlCommand("select org_purge_claim(@o)", c))
+                {
+                    claim.Parameters.AddWithValue("o", org);
+                    if (!(bool)(await claim.ExecuteScalarAsync(ct))!) continue;
+                }
+                // 2) Fayllar (xato bo'lsa holat 'purging' qoladi va keyingi safar davom ettiriladi), 3) baza
+                await storage.DeletePrefixAsync(StorageKeys.OrgPrefix(org), ct);
                 await using var q = new NpgsqlCommand("select org_purge(@o)::text", c) { CommandTimeout = 900 };
                 q.Parameters.AddWithValue("o", org);
                 if (await q.ExecuteScalarAsync(ct) is string counts) { purged++; log.LogInformation("Korxona tozalandi: {OrgId} {Counts}", org, counts); }
