@@ -62,15 +62,16 @@ export function ActivityPage() {
           ) : (
             <div className="divide-y divide-white/5">
               {filteredLogs.map(log => {
-                const detailsText = log.changes ? (typeof log.changes === 'object' ? JSON.stringify(log.changes) : String(log.changes)) : '';
+                const raw = log.changes ? (typeof log.changes === 'object' ? JSON.stringify(log.changes) : String(log.changes)) : '';
+                const detailsText = raw === '{}' || raw === '[]' || raw === 'null' ? '' : raw;
                 return (
-                  <div key={log.id} className="p-6 hover:bg-white/[0.02] transition-colors flex gap-4">
+                  <div key={log.id} className="p-4 sm:p-6 hover:bg-white/[0.02] transition-colors flex gap-3 sm:gap-4">
                     <div className={`mt-1 size-10 shrink-0 rounded-full flex items-center justify-center border ${getColor(log.action)}`}>
                       {getIcon(log.action)}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-4 mb-1">
-                        <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 mb-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2 min-w-0">
                           <span className="font-medium text-white">{log.userId}</span>
                           <span className="text-white/50 text-sm">{actionLabel(tr, log.action)}</span>
                         </div>
@@ -79,12 +80,12 @@ export function ActivityPage() {
                           {new Date(log.timestamp).toLocaleString()}
                         </span>
                       </div>
-                      <p className="text-sm text-white/70 mb-2 leading-relaxed font-mono text-xs truncate max-w-xl">{detailsText}</p>
+                      {detailsText && <p className="text-white/70 mb-2 leading-relaxed font-mono text-xs truncate max-w-xl">{detailsText}</p>}
                       <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-[10px] uppercase tracking-wider bg-white/5 border-white/10 text-white/60">
                           {tv(tr, 'act.e.', log.entityType)}
                         </Badge>
-                        <span className="text-xs font-mono text-white/30 truncate max-w-[200px]">ID: {log.entityId}</span>
+                        <span className="text-xs font-mono text-white/30 truncate min-w-0 max-w-[200px]">ID: {log.entityId}</span>
                       </div>
                     </div>
                   </div>

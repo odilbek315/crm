@@ -77,7 +77,7 @@ function SessionsSection() {
         {sessions.map((s) => (
           <li key={s.id} className="py-2 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm text-white truncate">{s.device || tr('sec.unknownDevice')} {s.current && <span className="ml-2 text-xs text-emerald-300">{tr('sec.thisDevice')}</span>}</p>
+              <p className="flex items-baseline gap-2 min-w-0 text-sm text-white"><span className="truncate" title={s.device || undefined}>{s.device || tr('sec.unknownDevice')}</span>{s.current && <span className="shrink-0 text-xs text-emerald-300">{tr('sec.thisDevice')}</span>}</p>
               <p className="text-xs text-white/50">{s.ip ?? '—'} · {new Date(s.lastActive).toLocaleString()}</p>
             </div>
             {!s.current && <button className={btnDanger} onClick={() => void askConfirm({ message: tr('sec.revokeConfirm', { name: s.device || tr('sec.unknownDevice') }), danger: true, confirmLabel: tr('sec.revoke') }).then((ok) => ok && revoke.mutate(s.id))}>{tr('sec.revoke')}</button>}
