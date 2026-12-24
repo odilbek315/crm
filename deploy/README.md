@@ -1,6 +1,6 @@
 # CRM — UAT / prod o'rnatish
 
-Talab: Linux server, Docker + Compose, 4 GB+ RAM. 80 va 443 portlar ochiq.
+Talab: Linux server, Docker + Compose 2.24+, 4 GB+ RAM. UAT: 80 va 443 portlar ochiq (prod: pastda, mavjud proksi ortida ham bo'ladi).
 
 ## O'rnatish
 ```bash
@@ -61,15 +61,133 @@ Qo'shimcha (kerak bo'lsa `compose.uat.yml` ning `x-api-env` bo'limiga `Bo'lim__K
 | `ApiKeys__FailedPerMinutePerIp` | 20 | Noto'g'ri API kalit urinishlari (IP bo'yicha) — 429 |
 | `Ai__PlatformHourlyLimitPerUser` / `Ai__PlatformHourlyLimitPerOrg` | 30 / 200 | Platforma (umumiy) AI kaliti soatlik kvotasi; o'z kalitini ulagan korxonaga ta'sir qilmaydi |
 
-## Yangilash
-`git pull` → `docker compose -f compose.uat.yml up -d --build` (migratsiyalar avtomatik, faqat oldinga). Avval zaxira borligini tekshiring.
+## Yangilash (UAT)
+`git pull` → `docker compose -f compose.uat.yml up -d --build` (migratsiyalar avtomatik, faqat oldinga). Avval zaxira borligini tekshiring
+(`docker compose -f compose.uat.yml exec backup bash /usr/local/bin/backup-loop.sh health && echo bor`).
+
+### Mavjud UAT'ni 2026-12-23 versiyasiga o'tkazish (bir marta)
+Yangi compose Redis parolini **talab qiladi** — `.env` ga qo'shilmasa `docker compose` darhol xato beradi (hech narsa to'xtatilmaydi).
+`.env` ga qo'shing:
+
+| O'zgaruvchi | Majburiy | Ma'nosi |
+|---|---|---|
+| `REDIS_PASSWORD` | **ha** | Redis paroli (faqat harf/raqam; `head -c 64 /dev/urandom \| base64 \| tr -dc A-Za-z0-9 \| head -c 32`) |
+| `BACKUP_HOUR` | yo'q (02:00) | kunlik zaxira vaqti, `TIME_ZONE` bo'yicha (`2`, `02:00`, `03:30`) |
+| `BACKUP_ALERT_URL` | yo'q | healthchecks.io uslubidagi ping: muvaffaqiyatda URL, xatoda `URL/fail` |
+| `BACKUP_AGE_RECIPIENT` | yo'q | age ochiq kaliti (`age1...`); berilsa zaxiralar `.dump.age` bo'lib shifrlanadi |
+| `RCLONE_REMOTE` | yo'q | boshqa joyga nusxa, masalan `s3uz:crm-backups`; ulanish `deploy/backup-offsite.env` da |
+| `SENTRY_DSN` | yo'q | xato kuzatuvi (Sentry/GlitchTip); bo'sh — o'chiq |
+
+So'ng: `docker compose -f compose.uat.yml --profile mailpit up -d --build`. Nima o'zgaradi:
+- image'lar qotirilgan versiyaga o'tadi (`postgres:16` → `postgres:16.16` — bir xil Debian asosi, ma'lumot o'zgarmaydi);
+- Redis parol bilan va diskka (`redisdata` volume) — API ulanish satri avtomatik yangilanadi;
+- `backup` endi alohida image (`crm-uat-backup`, `Dockerfile.backup`), ishga tushishi bilan PostgreSQL'ni kutadi va 2026-11-28 dan
+  beri zaxira yo'qligi uchun **darhol** bitta zaxira oladi; keyin har kuni `BACKUP_HOUR` da;
+- barcha konteyner loglari aylanadi (5 × 10 MB); `web`, `redis`, `backup` da healthcheck bor.
+- Tekshirish: `./smoke.sh https://192.168.0.118` (oxirgi qatorda "zaxira: oxirgisi 26 soatdan yangi").
+
+## Production (`compose.prod.yml`)
+UAT'dan alohida: project `crm-prod`, alohida volume va tarmoq (`CRM_EDGE_SUBNET`, standart `172.31.78.0/24`), mailpit yo'q,
+haqiqiy SMTP majburiy, `ASPNETCORE_ENVIRONMENT=Production`, majburiy sirlar bo'lmasa compose ishga tushmaydi.
+Boshqa dasturlar bor serverda: portlar standart holda faqat `127.0.0.1` da (`CRM_BIND`, `CRM_HTTP_PORT`, `CRM_HTTPS_PORT`),
+oldidagi nginx/Caddy shu portga yo'naltiradi; serverdagi boshqa konteynerlarga tegilmaydi (faqat `crm-prod` project).
+
+```bash
+cd deploy
+cp env.prod.example .env.prod && chmod 600 .env.prod   # to'ldiring (sirlar, SMTP, portlar)
+./deploy-prod.sh "$(git rev-parse --short=12 HEAD)" --build
+```
+Mavjud proksi ortida (TLS'ni u tugatadi): `SITE_ADDRESS=http://crm.example.uz`, `CADDY_TRUSTED_PROXIES=<edge gateway>/32`
+(odatda `172.31.78.1/32`), proksi `http://127.0.0.1:$CRM_HTTP_PORT` ga `Host` va `X-Forwarded-For` bilan yuboradi. Shunda API
+so'rov chegaralari haqiqiy mijoz IP'si bo'yicha ishlaydi (soxta `X-Forwarded-For` faqat ishonchli proksidan qabul qilinadi).
+**Muhim:** oldidagi proksi `X-Forwarded-For` ni mijozdan kelgan qiymatga *qo'shmasdan*, **ustidan yozishi** kerak
+(nginx: `$remote_addr`, `$proxy_add_x_forwarded_for` EMAS; Caddy: `header_up X-Forwarded-For {remote_host}`). Caddy
+`trusted_proxies_strict` bilan sarlavhani o'ngdan chapga o'qiydi, lekin proksi zanjirida faqat bitta ishonchli bo'g'in bor.
+nginx namunasi:
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:18080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_http_version 1.1;                       # chat WebSocket
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_next_upstream error timeout;             # web almashinuvidagi ~1 s uzilishni yashiradi
+}
+```
+
+### Deploy va orqaga qaytish (runbook)
+`./deploy-prod.sh <teg> [--build]` quyidagilarni bajaradi (har biri xatoda to'xtaydi):
+1. **Image** — git SHA bilan teglanadi (`crm-api:<sha>`, `crm-web:<sha>`, `crm-backup:<sha>`); `--build` shu checkout'dan quradi,
+   aks holda image oldindan bo'lishi kerak (CI/registry: `CRM_IMAGE_PREFIX`).
+2. **Zaxira** — `backup once` (deploydan oldingi nusxa, odatdagi `BACKUP_HOUR` jadvalidan tashqari).
+3. **Migratsiya** — bir martalik konteyner `run --rm migrate` (yangi image bilan). Eski API ishlashda davom etadi.
+4. **Yangi API** — eskisi yonida ko'tariladi (`--scale api=2`), `/health/ready` sog'lom bo'lgach eskisi to'xtatiladi.
+   Yangisi sog'lom bo'lmasa — u o'chiriladi, eskisi qoladi. Sinovda bu bosqichda 0 ta so'rov yo'qoldi.
+5. **web + backup** almashtiriladi (web ~1 s qayta yaratiladi; oldidagi proksi retry bilan yashiradi).
+6. **Smoke** — `smoke.sh` (frontend, sog'liq, TLS, sarlavhalar, CSRF, root emas, Redis paroli, zaxira holati).
+Joriy teg `deploy/.prod-release`, oldingisi `.prod-release.prev` da.
+
+**Orqaga qaytish:** `./deploy-prod.sh "$(cat .prod-release.prev)"` — oldingi image'lar bilan xuddi shu tartib. Migratsiyalar
+orqaga qaytarilmaydi: eski kod yangi sxema bilan ishlashi **shart** (quyidagi qoida). Ma'lumot buzilgan bo'lsa —
+`restore.sh` (deploydan oldingi zaxira `backups-prod/` da).
+
+### Migratsiya qoidalari (expand/contract)
+- Faqat oldinga; qo'llangan migratsiya fayli **o'zgartirilmaydi** (yangi `V00NN__*.sql` qo'shiladi).
+- Har skript o'z tranzaksiyasida (`Migrator.cs`: `WithTransactionPerScript`): xato bo'lsa skript to'liq bekor qilinadi va keyingi
+  deployda qayta uriniladi. Shuning uchun tranzaksiya ichida ishlamaydigan buyruqlar (`CREATE INDEX CONCURRENTLY`, `VACUUM`,
+  `ALTER SYSTEM`, `CREATE DATABASE`) migratsiyada **ishlatilmaydi**; katta jadvalga indeks kerak bo'lsa — alohida qo'lda.
+  (2026-12-23 holatida V0001–V0027 hammasi tranzaksiyada xavfsiz; `MigratorTests` buni tekshiradi.)
+- **Expand/contract:** ustun/jadvalni o'chirish yoki nomini o'zgartirish unga tayanadigan kod o'zgarishi bilan **bitta relizda
+  bo'lmaydi**. Tartib: (1) reliz N — yangi ustun qo'shiladi (nullable yoki default bilan), kod ikkalasini ham tushunadi/yozadi;
+  (2) reliz N+1 — kod eski ustunni ishlatmaydi; (3) reliz N+2 — eski ustun o'chiriladi. Shunda har reliz oldingi teg bilan
+  orqaga qaytarilishi mumkin va deploy paytida eski + yangi API bir vaqtda ishlay oladi.
+- `NOT NULL` qo'shish, tur o'zgartirish — avval ma'lumot to'ldiriladi, keyingi relizda cheklov qo'yiladi.
 
 ## Zaxira va tiklash
-- Kunlik zaxira `deploy/backups/` ga (14 kun). **Shu server diski buzilsa yo'qoladi** — nusxasini boshqa joyga ko'chiring.
+- Kunlik zaxira `deploy/backups/` ga (prod: `CRM_BACKUP_DIR`, standart `backups-prod/`), `BACKUP_HOUR` da (standart 02:00
+  Toshkent), `BACKUP_KEEP_DAYS` (14) kun saqlanadi. PostgreSQL tayyor bo'lmasa kutadi; xatoda **1 soatdan keyin** qayta uriniladi.
+  Konteyner qayta ishga tushganda so'nggi 20 soatda zaxira bo'lsa yangisi olinmaydi, bo'lmasa darhol olinadi.
+- Holat: `backups/.status/last_success`. Oxirgi muvaffaqiyat 26 soatdan eski bo'lsa `backup` konteyneri **unhealthy** va
+  `smoke.sh` XATO beradi. `BACKUP_ALERT_URL` berilsa har natijada ping (healthchecks.io'da "period 1 day, grace 2 hours" qo'ying —
+  ping kelmay qolsa ham xabar beradi). URL foydalanuvchi hisob ochgach qo'shiladi.
+- **Shifrlash (ixtiyoriy):** `age-keygen -o crm-backup.key` (shaxsiy kompyuterda, serverda EMAS) → chiqqan `age1...` ochiq kalitni
+  `BACKUP_AGE_RECIPIENT` ga. Yopiq kalitni parol menejerida/seyfda saqlang: usiz shifrlangan zaxiralar ochilmaydi.
+- **Boshqa joyga nusxa (ixtiyoriy):** `RCLONE_REMOTE=s3uz:crm-backups` va `deploy/backup-offsite.env` (git'da yo'q, `chmod 600`):
+  `RCLONE_CONFIG_S3UZ_TYPE=s3`, `RCLONE_CONFIG_S3UZ_PROVIDER=Other`, `RCLONE_CONFIG_S3UZ_ENDPOINT=...`,
+  `RCLONE_CONFIG_S3UZ_ACCESS_KEY_ID=...`, `RCLONE_CONFIG_S3UZ_SECRET_ACCESS_KEY=...`. Nusxa xatosi zaxirani buzmaydi, lekin ping `fail`.
+  Shifrlashni ham yoqing (bulutga ochiq dump chiqmasin). Bucket'da versiyalash/o'chirishdan himoya (object lock) tavsiya etiladi.
 - `.env` (ayniqsa `DATA_KEY`) ni alohida saqlang: usiz MFA va chat xabarlari tiklanmaydi.
-- Tiklash: `./restore.sh backups/crm-....dump --yes` (avval joriy holatdan nusxa oladi).
+- **Tiklash:** `./restore.sh backups/crm-....dump --yes` (avval joriy holatdan nusxa oladi). Shifrlangan:
+  `BACKUP_AGE_IDENTITY=~/crm-backup.key ./restore.sh backups/crm-....dump.age --yes`. Prod: `CRM_COMPOSE=compose.prod.yml CRM_ENV_FILE=.env.prod`.
+- **Oylik tiklash mashqi** (har oy 1-sanasi, natijani yozib qo'ying): `./restore-drill.sh` — eng so'nggi zaxirani tarmoqsiz
+  vaqtinchalik konteynerga tiklaydi, jadvallar bo'yicha qatorlar sonini, migratsiyalar sonini va audit zanjirini tekshiradi,
+  keyin o'chiradi. Ishlayotgan tizimga tegmaydi. "MASHQ OK" chiqmasa — zaxira yaroqsiz, darhol tekshiring.
+- Zaxira tizimining o'z sinovi: `./test-backup.sh` (CI'da ham).
+- Hali yo'q: WAL arxivi / PITR (kunlik dump = 24 soatgacha yo'qotish) — sotuvdan oldin qaror.
+
+## Monitoring
+- **Uptime:** tashqi xizmat (UptimeRobot, healthchecks.io, Uptime Kuma) `https://<domen>/health/ready` ni 1–5 daqiqada tekshirsin:
+  200 + `{"status":"ready"}` = baza va Redis ishlayapti; 503 = ulardan biri yo'q. `/health/live` — faqat jarayon tirikligi.
+  Hisob foydalanuvchi tomonidan ochiladi.
+- **Xato kuzatuvi (ixtiyoriy):** `.env` / `.env.prod` da `SENTRY_DSN` — Sentry yoki
+  o'zimizda GlitchTip. Bo'sh bo'lsa o'chiq. IP, cookie, sarlavhalar, query va so'rov tanasi yuborilmaydi; mijoz xatolari (400/413) yuborilmaydi.
+- **Loglar:** `docker compose ... logs api` (JSON). Har konteyner 5 × 10 MB bilan cheklangan. Markaziy log yig'ish — keyinga.
+- Konteyner holati: `docker compose ... ps` (hammasi `healthy` bo'lishi kerak).
+
+## Image versiyalari
+Hammasi qotirilgan (`postgres:16.16`, `redis:7.4.12`, `caddy:2.11.9-alpine`, `node:24.22.3-alpine`, `dotnet/sdk:10.0.404`,
+`dotnet/aspnet:10.0.15`, `mailpit:v1.33.1`). Yangilash — ataylab: tegni o'zgartirib UAT'da sinash. PostgreSQL Debian
+image'ida qoladi (alpine'ga o'tish matn tartibini — collation — o'zgartirib indekslarni buzishi mumkin); major versiya
+(17) = alohida dump/restore rejasi.
 
 ## Xavfsizlik va yuklama
-- Migratsiyalar `postgres` superuser bilan ishlaydi (RLS'li jadvallarga yozadigan funksiyalar shunga tayanadi). Boshqariladigan (managed) bazada superuser bo'lmasa, alohida tekshirish shart.
+- **Migratsiyalar `postgres` superuser bilan ishlaydi** (`ConnectionStrings__Migrator`). Sabab: V0001 rol yaratadi va `crm_app`
+  parolini o'rnatadi (CREATEROLE), jadvallarda `FORCE ROW LEVEL SECURITY` bor va `SECURITY DEFINER` funksiyalar (login,
+  takliflar, email navbati, audit) barcha korxonalar qatorini ko'rishi kerak — buni migrator egasi superuser bo'lgani
+  ta'minlaydi (faqat ayrim jadvallarda `owner_all ... to current_user` siyosati bor). Ilova esa `crm_app` (NOSUPERUSER,
+  NOBYPASSRLS) bilan ishlaydi. Superuser'siz (managed baza) ishlatish — **keyingi ish**: `crm_owner` roli (LOGIN CREATEROLE
+  BYPASSRLS), barcha obyektlar egaligini unga o'tkazish va har definer funksiyani shu rol bilan sinash. Hozircha
+  boshqariladigan bazaga ko'chirishdan oldin bu bajarilishi shart.
 - ZAP: `docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t https://host -I`
 - Yuklama: `k6/load.js` boshidagi izohga qarang.

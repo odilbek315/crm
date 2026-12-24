@@ -1,0 +1,38 @@
+# Deploy fayllari: skriptlar (shellcheck), compose sintaksisi, image'lar quriladi (push YO'Q).
+name: deploy
+on:
+  pull_request:
+    paths: ['deploy/**', 'backend/**', 'src/**', 'package-lock.json', '.github/workflows/deploy.yml']
+  push:
+    branches: [main, 'feat/**']
+    paths: ['deploy/**', 'backend/**', 'src/**', 'package-lock.json', '.github/workflows/deploy.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck -x deploy/*.sh
+      - name: compose config (soxta qiymatlar bilan)
+        run: |
+          set -euo pipefail
+          env=$(mktemp)
+          for v in SITE_ADDRESS PUBLIC_URL TLS_MODE POSTGRES_PASSWORD APP_DB_PASSWORD REDIS_PASSWORD SIGNING_KEY DATA_KEY \
+                   SMTP_HOST SMTP_TLS SMTP_FROM TIME_ZONE; do echo "$v=x1" >> "$env"; done
+          printf '%s\n' HTTP_PORT=18080 HTTPS_PORT=18443 MAILPIT_PORT=18025 SMTP_PORT=25 BACKUP_UID=1000 BACKUP_GID=1000 \
+                   CRM_HTTP_PORT=28080 CRM_HTTPS_PORT=28443 >> "$env"
+          docker compose -f deploy/compose.uat.yml --env-file "$env" config -q
+          CRM_IMAGE_TAG=ci docker compose -f deploy/compose.prod.yml --env-file "$env" config -q
+      - name: images (push yo'q)
+        run: |
+          docker build -f deploy/Dockerfile.api -t crm-api:${{ github.sha }} .
+          docker build -f deploy/Dockerfile.web -t crm-web:${{ github.sha }} .
+          docker build -f deploy/Dockerfile.backup -t crm-backup:${{ github.sha }} .
+      - name: backup sinovi
+        run: deploy/test-backup.sh

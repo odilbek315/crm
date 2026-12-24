@@ -1,6 +1,6 @@
 # CRM backend (.NET 10) — implementatsiya rejasi
 
-## Holat (2026-11-16 tun)
+## Holat (2026-12-23)
 | Bosqich | Holat |
 |---|---|
 | 1 Poydevor | ✅ tayyor |
@@ -10,8 +10,8 @@
 | 5 Frontend ulash | ✅ tayyor, eski server olib tashlangan; bitta commit `6799706` |
 | Settings UI (xavfsizlik, a'zolar, rollar, jamoalar, korxona) | ✅ commitdan keyin, lokal |
 | 6 Chat | ✅ backend + interfeys (Telegram uslubi); fayl biriktirish va E2E ochiq |
-| 7 Integratsiya API / platforma / obuna | ⏸ ERP savdo qismi tugagach (foydalanuvchi qarori 2026-11-16); platforma admin va tarif alohida |
-| 8 Xavfsizlik testi, yuklama, ishga tushirish | ⏳ |
+| 7 Integratsiya API / platforma / obuna | ✅ CRM tomoni tayyor (API kalit, kontragent + sotuv hujjatlari, webhook, platforma admini, tarif/to'lov); ERP tomoni ulanishi keyinga (ERP savdo qismi tugagach) |
+| 8 Xavfsizlik testi, yuklama, ishga tushirish | ⏳ UAT ishlayapti; zaxira/tiklash mashqi, prod compose, CI tayyor; k6/ZAP o'tkazilmagan, tashqi pen-test yo'q |
 
 Eslatma: Access moduli poydevor moduli sifatida boshqa modullar (Business, Chat) tomonidan `RequirePermission` uchun ishlatiladi; Identity va Access o'zaro bog'lanmaydi (arxitektura testi bilan majburlanadi).
 
@@ -20,7 +20,7 @@ Manba: `docs/ARCHITECTURE.md`. Reja `ecc:planner` yordamida tuzilgan va tahrirla
 ## 0. Ish qoidalari
 - Hamma ish lokal `feat/dotnet-backend` shoxida. UAT o'tib, foydalanuvchi tasdiqlamaguncha `main` ga push/merge YO'Q.
 - Oraliq commit yo'q. **Bitta commit** backend almashinuvi tugaganda (1–4-bosqich + 5-bosqichning almashtiruvchi minimumi: frontend yangi API'da, eski server olib tashlangan). Keyin lokal davom etiladi.
-- Toolchain: `~/.local/bench-tools/dotnet/dotnet` (PATHda yo'q; `backend/scripts/dotnet.sh` orqali). Docker: PostgreSQL 16, Redis 7, MinIO, Mailpit.
+- Toolchain: `~/.local/bench-tools/dotnet/dotnet` (PATHda yo'q; `backend/scripts/dotnet.sh` orqali). Docker: PostgreSQL 16, Redis 7, Mailpit (MinIO qo'shilmagan — fayl saqlash hali yo'q).
 - Eski server (`server.ts`, `src/server`, `prisma`) almashinuv commitigacha parallel qoladi.
 
 ## 1. Repo tuzilishi (`backend/`)
@@ -53,67 +53,67 @@ Umumiy: `id uuid v7`, `created_at/updated_at`, tenant jadvalda `org_id`, `delete
 - CI (`scripts/ci.sh`, GitHub Actions fayli lokal): build `-warnaserror`, format, test, contract, vulnerable packages, gitleaks, CodeQL, Trivy, migratsiya + RLS qamrov testi.
 
 ## Bosqich 1 — Poydevor
-- [ ] `global.json`, solution, loyihalar, markaziy paketlar, nullable + warnings-as-errors
-- [ ] `docker-compose.dev.yml` (postgres:16 :5440, redis, minio, mailpit)
-- [ ] DbUp migrator; V0001 kengaytmalar (citext, ltree, pgcrypto); V0002 rollar/GRANT, `app_org_id()`, `tenant_ping` sinov jadvali
-- [ ] `NpgsqlDataSource`, `ITenantContext`, `OrgScopedConnection`
-- [ ] Middleware: ProblemDetails, noma'lum JSON maydon → 400, body limit, timeout, xavfsizlik sarlavhalari, CORS allowlist, `/health/live|ready`
-- [ ] Serilog (sirlar maskalanadi), OpenTelemetry; sirlar faqat env, kalitsiz ishga tushmaydi
-- [ ] OpenAPI skeleti + Spectral; test loyihalari + birinchi RLS testlari; CI skripti
+- [x] `global.json`, solution (`Crm.slnx`), loyihalar, nullable + warnings-as-errors (`ci.sh`: `build -warnaserror`); markaziy paketlar (Directory.Packages.props) qilinmagan
+- [x] `docker-compose.dev.yml` (postgres:16 :5440, redis :6390, mailpit); MinIO yo'q
+- [x] DbUp migrator (har skript o'z tranzaksiyasida); V0001 kengaytmalar (citext, ltree, pgcrypto); V0002 rollar/GRANT, `app_org_id()`, `tenant_ping` sinov jadvali
+- [x] `NpgsqlDataSource`, `ITenantContext`, `OrgScopedConnection`
+- [x] Middleware: ProblemDetails, noma'lum JSON maydon → 400, body limit, timeout, xavfsizlik sarlavhalari, CORS allowlist, `/health/live|ready`
+- [x] Serilog (JSON, tana/sarlavha/token loglanmaydi); sirlar faqat env, kalitsiz ishga tushmaydi. OpenTelemetry **qilinmagan**; xato kuzatuvi ixtiyoriy (Sentry/GlitchTip, `Sentry__Dsn`)
+- [x] OpenAPI (`contracts/openapi.v1.json`), test loyihalari, RLS testlari, CI skripti + GitHub Actions; Spectral **qilinmagan**
 - **Qabul:** `ci.sh` toza klonda yashil; `app.org_id`siz 0 qator; org A org B'ni ko'rmaydi/yozolmaydi; `crm_app` RLS'ni o'chira olmaydi; noma'lum maydon 400; 1 MB+ body 413.
 
 ## Bosqich 2 — Identifikatsiya
-- [ ] users, organizations, memberships, sessions, email_tokens, invites migratsiyalari
-- [ ] Ro'yxatdan o'tish (CAPTCHA interfeysi, tezlik cheklovi, email tasdiqlash), yaratuvchi = Owner
-- [ ] Argon2id, vaqtdan mustaqil javob
-- [ ] Login: access 5–10 daq (ruxsat tokenda YO'Q) + aylanuvchi refresh (HttpOnly cookie + CSRF), qayta ishlatilsa butun family bekor
-- [ ] Korxona almashtirish (`switch-org`, a'zolik tekshiriladi), `me/organizations`
-- [ ] Parol tiklash, sessiyalar ro'yxati/bekor qilish, Redis qora ro'yxat, bloklash
-- [ ] TOTP + tiklash kodlari; org siyosati `mfa_required` faqat shu orgga kirishda
-- [ ] Taklif (bir martalik token, muddat, rol/jamoa oldindan)
+- [x] users, organizations, memberships, sessions, email_tokens, invites migratsiyalari
+- [x] Ro'yxatdan o'tish (tezlik cheklovi, email tasdiqlash), yaratuvchi = Owner; CAPTCHA va ro'yxatdan o'tishni yopish sozlamasi **yo'q**
+- [x] Argon2id, vaqtdan mustaqil javob
+- [x] Login: access 5–10 daq (ruxsat tokenda YO'Q) + aylanuvchi refresh (HttpOnly cookie + CSRF), qayta ishlatilsa butun family bekor
+- [x] Korxona almashtirish (`switch-org`, a'zolik tekshiriladi), `me/organizations`
+- [x] Parol tiklash, sessiyalar ro'yxati/bekor qilish, bloklash (bekor qilish bazada; Redis qora ro'yxat ishlatilmagan)
+- [x] TOTP + tiklash kodlari; org siyosati `mfa_required` faqat shu orgga kirishda
+- [x] Taklif (bir martalik token, muddat, rol/jamoa oldindan)
 - **Qabul:** to'liq oqim testi; enumeration, brute-force, refresh reuse, boshqa orgga switch 403, alg=none 401, CSRF'siz 403; Owner yagonaligi DB'da.
 
 ## Bosqich 3 — Ruxsat va audit
-- [ ] Permission katalogi + 6 tizim roli; maxsus rollar (tarif ilgagi)
-- [ ] Teams daraxti (ltree), `team_scope_includes_children`
-- [ ] `IPermissionChecker` (Redis kesh + pub/sub bekor qilish → o'zgarish darhol)
-- [ ] `ScopeFilter` + `RequirePermission`
-- [ ] Qoidalar: Admin Ownerga tegolmaydi; o'zidan yuqori bera olmaydi; Ownerlikni faqat Owner topshiradi
-- [ ] Audit (hash zanjiri, UPDATE/DELETE taqiq)
+- [x] Permission katalogi + 6 tizim roli; maxsus rollar (tarif ilgagi)
+- [x] Teams daraxti (ltree), `team_scope_includes_children`
+- [x] Ruxsat tekshiruvi (`AccessService`): xotira keshi + qisqa TTL, o'zgarishda bekor qilinadi. Redis pub/sub bilan ko'p nusxali bekor qilish **keyinga**
+- [x] `ScopeFilter` + `RequirePermission`
+- [x] Qoidalar: Admin Ownerga tegolmaydi; o'zidan yuqori bera olmaydi; Ownerlikni faqat Owner topshiradi
+- [x] Audit (hash zanjiri, UPDATE/DELETE taqiq)
 - **Qabul:** ruxsat matritsasi jadval testi; privilege escalation 403; rol olingach keyingi so'rov darhol 403; audit buzilishi aniqlanadi.
 
 ## Bosqich 4 — Asosiy domen
-- [ ] customers, leads, deals(+history), tasks, products, invoices(+items, pay), employees, documents (S3), approvals — `/api/v1`, contract-first
-- [ ] Keyset pagination, qidiruv, `row_version` (409)
-- [ ] Analytics dashboard-summary (SQL agregat); workflow qoidalari, AI copilot, process-mining keyinga
-- [ ] "Mening vazifalarim (barcha korxonalar)": har a'zolik alohida tranzaksiya, xotirada birlashtirish, org sozlamasi bilan o'chiriladi
-- [ ] Har yozish: audit + outbox
+- [x] customers, leads, deals(+history), tasks, products, invoices(+items, pay), employees, documents, approvals — `/api/v1`; hujjat **fayl yuklash (S3/MinIO) yo'q**
+- [x] Keyset pagination (cursor), qidiruv, `row_version` (409)
+- [x] Analytics dashboard-summary (SQL agregat); workflow qoidalari, AI copilot, process-mining keyinga
+- [x] "Mening vazifalarim (barcha korxonalar)": har a'zolik alohida tranzaksiya, xotirada birlashtirish, org sozlamasi bilan o'chiriladi
+- [x] Har yozish: audit (outbox jadvali **yo'q**; webhooklar to'g'ridan-to'g'ri navbat bilan)
 - **Qabul:** har endpointga avtomatik IDOR va ko'lam testi; cross-org aralashmaydi; pul testlari.
 
 ## Bosqich 5 — Frontend
-- [ ] OpenAPI → TS klient (`gen-client.sh`); `src/lib/api.ts` almashtiriladi (cookie+CSRF, 401→refresh); `localStorage`da token yo'q
-- [ ] Login/Register/Forgot/Verify/TOTP/Taklif sahifalari; korxona almashtirgich; 17 API sahifasi; Settings (a'zolar, rollar, jamoalar, sessiyalar)
-- [ ] 19 demo sahifa marshrutdan chiqariladi (fayllar qoladi)
-- [ ] Eski `server.ts`, `src/server`, `prisma`, express/prisma/bcrypt/jwt paketlari olib tashlanadi
-- [ ] **BITTA COMMIT** — "feat: .NET backend almashinuvi"
+- [x] `src/lib/api.ts` almashtirildi (cookie+CSRF, 401→refresh); `localStorage`da token yo'q. OpenAPI'dan TS klient generatsiyasi (`gen-client.sh`) **qilinmagan** — klient qo'lda
+- [x] Login/Register/Forgot/Verify/TOTP/Taklif sahifalari; korxona almashtirgich; 17 API sahifasi; Settings (a'zolar, rollar, jamoalar, sessiyalar)
+- [x] 19 demo sahifa marshrutdan chiqariladi (fayllar qoladi)
+- [x] Eski `server.ts`, `src/server`, `prisma`, express/prisma/bcrypt/jwt paketlari olib tashlanadi
+- [x] **BITTA COMMIT** — "feat: .NET backend almashinuvi" (`6799706`)
 - **Qabul:** `tsc --noEmit` yashil; Playwright E2E (register → CRUD → org almashtirish → logout); eski server repoda yo'q.
 
 ## Bosqich 6 — Chat
-- [ ] SignalR + Redis backplane (taklif); server tomonda shifrlash (E2E ochiq qaror)
-- [ ] 1:1 + guruh, o'qildi/yozmoqda, fayl; WS: Origin allowlist, auth ticket, hajm/tezlik cheklovi, org almashganda qayta auth
-- [ ] Telegram uslubidagi UI
+- [x] Oddiy WebSocket (`/api/v1/chat/ws`) + Redis pub/sub (SignalR ishlatilmadi); server tomonda shifrlash (`DATA_KEY`). E2E shifrlash ochiq qaror
+- [x] 1:1 + guruh, o'qildi/yozmoqda; WS: Origin allowlist, auth ticket, hajm/tezlik cheklovi, org almashganda qayta auth. **Fayl biriktirish yo'q**
+- [x] Telegram uslubidagi UI
 - **Qabul:** begona suhbatga kirish yo'q; flood throttle; 5k ulanishda p95 < 150 ms.
 
 ## Bosqich 7 — Integratsiya, platforma, obuna
-- [ ] `/integration/v1`: API kalit (hash, scope, aylantirish), kontragent + sotuv hujjatlari, idempotency, HMAC webhook
-- [ ] `/platform/v1`: platforma admini (majburiy MFA, `crm_platform`), landing ro'yxatdan o'tish
-- [ ] `IBillingProvider`, tarif limitlari
+- [x] Integratsiya API: API kalit (hash, scope, aylantirish), kontragent + sotuv hujjatlari, HMAC webhook. ERP tomoni ulanmagan (keyinga)
+- [x] Platforma admini (majburiy MFA, `PLATFORM_ADMIN_EMAILS`); alohida `crm_platform` DB roli **yo'q**
+- [x] Tariflar, obuna to'lovi (Payme/Click), tarif tushganda cheklovlar
 - **Qabul:** scope'siz kalit 403; kalit faqat o'z orgini ko'radi; webhook imzosi tekshiriladi.
 
 ## Bosqich 8 — Xavfsizlik, yuklama, ishga tushirish
-- [ ] ASVS L2, ZAP, tashqi pen-test; k6 (o'qish p95 < 50 ms, yozish < 100 ms)
-- [ ] Docker image (non-root), zaxira nusxa + tiklash mashqi, monitoring
-- [ ] UAT muhiti → foydalanuvchi UAT → tasdiqdan keyingina push/merge
+- [ ] ASVS L2, ZAP, tashqi pen-test; k6 (o'qish p95 < 50 ms, yozish < 100 ms) — skript bor (`deploy/k6`), o'tkazilmagan
+- [x] Docker image (non-root, versiyalar qotirilgan), kunlik zaxira (shifrlash/boshqa joyga nusxa ixtiyoriy) + tiklash mashqi (`deploy/restore-drill.sh`), prod compose + deploy/rollback (`deploy/compose.prod.yml`, `deploy-prod.sh`). Monitoring: healthcheck'lar bor; uptime tekshiruvi va xato kuzatuvi hisob ochilgach
+- [x] UAT muhiti → foydalanuvchi UAT → tasdiqdan keyingina push (shoxga; `main` ga hali yo'q)
 - **Qabul:** High/Critical topilma yo'q; yuklama maqsadlari bajarilgan; UAT tasdiqlangan.
 
 ## Keyingi reja (2026-12-18, foydalanuvchi javoblari asosida)

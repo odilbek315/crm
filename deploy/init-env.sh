@@ -18,6 +18,7 @@ HTTPS_PORT=443
 TIME_ZONE=Asia/Tashkent
 POSTGRES_PASSWORD=$(rnd 32)
 APP_DB_PASSWORD=$(rnd 32)
+REDIS_PASSWORD=$(rnd 32)
 SIGNING_KEY=$(rnd 48)
 # DATA_KEY yo'qolsa MFA va chat xabarlari o'qilmaydi: bazadan ALOHIDA joyda saqlang
 DATA_KEY=$(rnd 48)
@@ -30,6 +31,11 @@ SMTP_FROM="CRM <no-reply@$host>"
 MAILPIT_PORT=8025
 GEMINI_API_KEY=
 BACKUP_KEEP_DAYS=14
+BACKUP_HOUR=02:00
+# ixtiyoriy: ping URL (healthchecks.io), age ochiq kaliti (shifrlash), rclone remote (boshqa joyga nusxa) — README
+BACKUP_ALERT_URL=
+BACKUP_AGE_RECIPIENT=
+RCLONE_REMOTE=
 BACKUP_UID=$(id -u)
 BACKUP_GID=$(id -g)
 ENV

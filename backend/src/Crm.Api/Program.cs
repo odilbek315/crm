@@ -43,6 +43,7 @@ builder.Services.AddAccessModule();
 builder.Services.AddBusinessModule();
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddChatModule(builder.Configuration, builder.Environment);
+Crm.Api.ErrorTracking.AddErrorTracking(builder); // ixtiyoriy: Sentry__Dsn berilsa (ErrorTracking.cs)
 
 builder.WebHost.ConfigureKestrel(o =>
 {

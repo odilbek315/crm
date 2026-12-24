@@ -1,9 +1,15 @@
-# UAT/prod. Avval: ./init-env.sh ; keyin: docker compose -f compose.uat.yml up -d --build
+# UAT (prod uchun: compose.prod.yml). Avval: ./init-env.sh ; keyin: docker compose -f compose.uat.yml up -d --build
+# Image versiyalari qotirilgan: yangilash — tegni ataylab o'zgartirib, UAT'da sinab (postgres: Debian'da qoling, alpine'ga
+# o'tish collation'ni o'zgartirib indekslarni buzadi; major versiya = pg_upgrade/dump-restore).
 name: crm-uat
+
+x-logging: &logging   # Docker loglari cheksiz o'smasin: har konteynerga 5 x 10 MB
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
 
 x-api-env: &api-env
   ConnectionStrings__App: "Host=postgres;Port=5432;Username=crm_app;Password=${APP_DB_PASSWORD};Database=crm;GSS Encryption Mode=Disable"
-  ConnectionStrings__Redis: "redis:6379"
+  ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:?REDIS_PASSWORD .env da yo'q (README: UAT'ni yangilash)}"
   Auth__AppRolePassword: ${APP_DB_PASSWORD}
   Auth__SigningKey: ${SIGNING_KEY}
   Auth__DataKey: ${DATA_KEY}
@@ -39,11 +45,13 @@ x-api-env: &api-env
   # Avtomatika SMS'i kunlik chegaralari (korxona sozlamasida o'zgartirish mumkin)
   Sms__DailyLimitPerOrg: ${SMS_DAILY_LIMIT_PER_ORG:-500}
   Sms__DailyLimitPerNumber: ${SMS_DAILY_LIMIT_PER_NUMBER:-3}
+  Sentry__Dsn: ${SENTRY_DSN:-}   # ixtiyoriy xato kuzatuvi (Sentry/GlitchTip); bo'sh — o'chiq
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16.16
     restart: unless-stopped
+    logging: *logging
     environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: crm }
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
@@ -53,10 +61,15 @@ services:
     networks: [internal]
 
   redis:
-    image: redis:7
+    image: redis:7.4.12
     restart: unless-stopped
+    logging: *logging
+    # parol bilan; AOF diskka (qayta ishga tushganda chat pub/sub holati va keshlar yo'qolmasin)
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD:?}", REDISCLI_AUTH: "${REDIS_PASSWORD:?}" }
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes: [redisdata:/data]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       retries: 20
     networks: [internal]
@@ -65,6 +78,7 @@ services:
   migrate:
     build: { context: .., dockerfile: deploy/Dockerfile.api }
     image: crm-uat-api
+    logging: *logging
     command: ["migrate"]
     environment:
       <<: *api-env
@@ -75,6 +89,7 @@ services:
   api:
     image: crm-uat-api
     restart: unless-stopped
+    logging: *logging
     environment: *api-env
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -93,6 +108,7 @@ services:
     build: { context: .., dockerfile: deploy/Dockerfile.web }
     image: crm-uat-web
     restart: unless-stopped
+    logging: *logging
     environment: { SITE_ADDRESS: "${SITE_ADDRESS}", EXTRA_SITE: "${EXTRA_HOST:+, ${EXTRA_HOST}}", TLS_MODE: "${TLS_MODE}" }
     ports:
       - "${HTTP_PORT}:8080"
@@ -103,24 +119,45 @@ services:
     depends_on: { api: { condition: service_healthy } }
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
+    healthcheck:   # Caddyfile'dagi ichki 127.0.0.1:8079 (tashqariga ochilmagan)
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8079/"]
+      interval: 15s
+      retries: 5
     networks: [edge]
 
-  # Kunlik zaxira: deploy/backups/ ga, BACKUP_KEEP_DAYS kundan eskilari o'chiriladi
+  # Kunlik zaxira (backup-loop.sh): deploy/backups/ ga, har kuni BACKUP_HOUR da; xatoda 1 soatdan keyin qayta.
+  # Oxirgi muvaffaqiyatli zaxira 26 soatdan eski bo'lsa konteyner "unhealthy" (smoke.sh ham tekshiradi).
   backup:
-    image: postgres:16
+    build: { context: .., dockerfile: deploy/Dockerfile.backup }
+    image: crm-uat-backup
     restart: unless-stopped
-    environment: { PGPASSWORD: "${POSTGRES_PASSWORD}", BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS}" }
+    logging: *logging
+    environment:
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      TZ: "${TIME_ZONE:-Asia/Tashkent}"
+      BACKUP_HOUR: "${BACKUP_HOUR:-02:00}"
+      BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS:-14}"
+      BACKUP_ALERT_URL: "${BACKUP_ALERT_URL:-}"          # healthchecks.io uslubidagi ping (xatoda URL/fail)
+      BACKUP_AGE_RECIPIENT: "${BACKUP_AGE_RECIPIENT:-}"  # age ochiq kaliti (age1...): berilsa zaxiralar shifrlanadi
+      RCLONE_REMOTE: "${RCLONE_REMOTE:-}"                # masalan s3uz:crm-backups; ulanish sozlamasi backup-offsite.env da
+    env_file: [{ path: ./backup-offsite.env, required: false }]   # RCLONE_CONFIG_<NOM>_* (rclone hujjatiga qarang)
     user: "${BACKUP_UID}:${BACKUP_GID}"   # zaxira fayllari root emas, o'rnatgan foydalanuvchi nomida qoladi
-    volumes: ["./backups:/backups:z", "./backup-loop.sh:/backup-loop.sh:ro,z"]   # :z — SELinux (Fedora/RHEL)
-    entrypoint: ["bash", "/backup-loop.sh"]
-    depends_on: { migrate: { condition: service_completed_successfully } }
-    networks: [internal]
+    volumes: ["./backups:/backups:z"]     # :z — SELinux (Fedora/RHEL)
+    healthcheck:
+      test: ["CMD", "bash", "/usr/local/bin/backup-loop.sh", "health"]
+      interval: 5m
+      timeout: 10s
+      start_period: 1h
+      retries: 1
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [internal, backup_egress]   # egress faqat ping va boshqa joyga nusxa uchun
 
   # Sinov pochtasi (haqiqiy SMTP bo'lmasa): --profile mailpit. Interfeys faqat serverning o'zida.
   mailpit:
-    image: axllent/mailpit
+    image: axllent/mailpit:v1.33.1
     profiles: [mailpit]
     restart: unless-stopped
+    logging: *logging
     ports: ["127.0.0.1:${MAILPIT_PORT}:8025"]
     networks: [internal, edge]
 
@@ -128,5 +165,6 @@ networks:
   internal: { internal: true }   # tashqariga chiqolmaydi: baza va redis
   edge:                          # proksi va API; API tashqi SMTP/AI ga shu orqali chiqadi
     ipam: { config: [{ subnet: 172.31.77.0/24 }] }
+  backup_egress: {}              # faqat backup: tashqi ping/S3 ga chiqish, API/web bilan umumiy emas
 
-volumes: { pgdata: {}, caddy_data: {}, caddy_config: {} }
+volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {} }
