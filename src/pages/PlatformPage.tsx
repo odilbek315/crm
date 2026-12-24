@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Layers, Activity, ScrollText, ShieldAlert } from 'lucide-react';
+import { Building2, Layers, Activity, ScrollText, ShieldAlert, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
@@ -13,7 +13,7 @@ interface OrgRow {
   members: number; customers: number; leads: number; deals: number; lastActivity: string | null;
 }
 interface PlanRow { code: string; name: string; rank: number; limits: Record<string, number>; features: string[]; priceMonthlyUzs: number | null; isPublic: boolean; orgs: number }
-const LIMIT_KEYS = ['users', 'customers', 'pipelines'];
+const LIMIT_KEYS = ['users', 'customers', 'pipelines', 'storage_mb'];
 const FEATURES = ['ai', 'custom_roles', 'import', 'automation', 'lead_sources', 'telephony', 'sms', 'ai_own_key', 'api', 'social', 'einvoice', 'erp', 'external_stock', 'marketplace'];
 
 
@@ -183,11 +183,42 @@ function AuditTab() {
   );
 }
 
+function DeletionsTab() {
+  const { t } = useI18n();
+  const { data = [] } = useQuery<{ id: string; name: string; status: string; requestedAt: string | null; purgeAfter: string | null; requestedBy: string | null; purgedAt: string | null }[]>({
+    queryKey: ['platform', 'org-deletions'], queryFn: async () => (await api.get('/platform/org-deletions')).data,
+  });
+  return (
+    <Section title={t('pf.del.title')}>
+      <table className="w-full text-xs" data-testid="platform-deletions">
+        <thead><tr className="text-white/40 text-left">
+          <th className="py-1 pr-2 font-normal">{t('pf.tab.orgs')}</th><th className="pr-2 font-normal" />
+          <th className="pr-2 font-normal">{t('pf.del.requestedBy')}</th><th className="pr-2 font-normal">{t('pf.del.requestedAt')}</th>
+          <th className="pr-2 font-normal">{t('pf.del.purgeAfter')}</th><th className="font-normal">{t('pf.del.purgedAt')}</th>
+        </tr></thead>
+        <tbody>
+          {data.map((o) => (
+            <tr key={o.id} className="border-t border-white/5">
+              <td className="py-1.5 pr-2 text-white">{o.name}</td>
+              <td className={`pr-2 ${o.status === 'purged' ? 'text-white/40' : 'text-amber-300'}`}>{t(`pf.del.st.${o.status}`)}</td>
+              <td className="pr-2 text-white/70">{o.requestedBy ?? ''}</td>
+              <td className="pr-2 text-white/50 whitespace-nowrap">{formatDateTime(o.requestedAt)}</td>
+              <td className="pr-2 text-white/70 whitespace-nowrap">{formatDateTime(o.purgeAfter)}</td>
+              <td className="text-white/50 whitespace-nowrap">{o.purgedAt ? formatDateTime(o.purgedAt) : ''}</td>
+            </tr>
+          ))}
+          {data.length === 0 && <tr><td className="text-white/40 py-2">—</td></tr>}
+        </tbody>
+      </table>
+    </Section>
+  );
+}
+
 /** Platforma administratori: barcha korxonalar, tariflar, tizim holati, admin jurnali. */
 export function PlatformPage() {
   const { t } = useI18n();
   const { data: me, isLoading } = usePlatformMe();
-  const [tab, setTab] = useState<'orgs' | 'plans' | 'health' | 'audit'>('orgs');
+  const [tab, setTab] = useState<'orgs' | 'plans' | 'health' | 'audit' | 'deletions'>('orgs');
   const ready = !!me?.admin && !me.mfaRequired;
   const { data: plans = [] } = useQuery<PlanRow[]>({ queryKey: ['platform', 'plans'], queryFn: async () => (await api.get('/platform/plans')).data, enabled: ready });
   if (isLoading) return null;
@@ -200,6 +231,7 @@ export function PlatformPage() {
   const tabs = [
     { id: 'orgs', icon: Building2, label: t('pf.tab.orgs') }, { id: 'plans', icon: Layers, label: t('pf.tab.plans') },
     { id: 'health', icon: Activity, label: t('pf.tab.health') }, { id: 'audit', icon: ScrollText, label: t('pf.tab.audit') },
+    { id: 'deletions', icon: Trash2, label: t('pf.tab.deletions') },
   ] as const;
   return (
     <div className="space-y-6">
@@ -219,6 +251,7 @@ export function PlatformPage() {
       {tab === 'plans' && <Section title={t('pf.tab.plans')} hint={t('pf.plansHint')}><div className="space-y-3">{plans.map((p) => <PlanEditor key={p.code} p={p} />)}</div></Section>}
       {tab === 'health' && <HealthTab />}
       {tab === 'audit' && <AuditTab />}
+      {tab === 'deletions' && <DeletionsTab />}
     </div>
   );
 }

@@ -72,13 +72,26 @@ do_backup() {
   basename "$f" > "$STATUS/last_file"
   log "zaxira: $f ($(du -h "$f" | cut -f1))"
 
+  # Hujjat fayllari (Storage__Provider=local): /files volume'i faqat o'qish uchun ulangan bo'lsa — alohida arxiv
+  ff=""
+  if [ -d /files ] && [ -n "$(ls -A /files 2>/dev/null)" ]; then
+    if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+      ff="$DIR/crm-files-$stamp.tgz.age"
+      tar czf - -C /files --exclude=./_tmp . | age -r "$BACKUP_AGE_RECIPIENT" -o "$ff.tmp" || { rm -f "$ff.tmp"; log "XATO: fayllar arxivi" >&2; return 1; }
+    else
+      ff="$DIR/crm-files-$stamp.tgz"
+      tar czf "$ff.tmp" -C /files --exclude=./_tmp . || { rm -f "$ff.tmp"; log "XATO: fayllar arxivi" >&2; return 1; }
+    fi
+    mv "$ff.tmp" "$ff" && log "fayllar: $ff ($(du -h "$ff" | cut -f1))"
+  fi
+
   # saqlash muddati (shifrlangan fayllar ham), eski chala fayllar
-  find "$DIR" -maxdepth 1 \( -name 'crm-*.dump' -o -name 'crm-*.dump.age' \) -mtime +"$KEEP_DAYS" -delete
+  find "$DIR" -maxdepth 1 \( -name 'crm-*.dump' -o -name 'crm-*.dump.age' -o -name 'crm-files-*.tgz' -o -name 'crm-files-*.tgz.age' \) -mtime +"$KEEP_DAYS" -delete
   find "$DIR" -maxdepth 1 -name 'crm-*.tmp' -mtime +1 -delete
 
   if [ -n "${RCLONE_REMOTE:-}" ]; then
     # boshqa joyga nusxa: xato bo'lsa zaxira muvaffaqiyatli qoladi, lekin ogohlantirish yuboriladi
-    if rclone copy --no-traverse "$f" "$RCLONE_REMOTE"; then
+    if rclone copy --no-traverse "$f" "$RCLONE_REMOTE" && { [ -z "$ff" ] || rclone copy --no-traverse "$ff" "$RCLONE_REMOTE"; }; then
       log "nusxa: $RCLONE_REMOTE"
     else
       log "XATO: boshqa joyga nusxa ($RCLONE_REMOTE)" >&2; ping_alert fail; return 0

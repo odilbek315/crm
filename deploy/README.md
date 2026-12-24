@@ -144,6 +144,17 @@ orqaga qaytarilmaydi: eski kod yangi sxema bilan ishlashi **shart** (quyidagi qo
   orqaga qaytarilishi mumkin va deploy paytida eski + yangi API bir vaqtda ishlay oladi.
 - `NOT NULL` qo'shish, tur o'zgartirish — avval ma'lumot to'ldiriladi, keyingi relizda cheklov qo'yiladi.
 
+## Hujjat fayllari va ma'lumotlar huquqlari (ixtiyoriy sozlamalar)
+`.env` ga qo'shiladi; qo'shilmasa standart qiymat ishlaydi:
+- `STORAGE_PROVIDER` — `local` (standart: `files` nomli docker volume, `/var/lib/crm/files`) yoki `s3`.
+- `S3_ENDPOINT` (masalan `https://s3.example.uz` yoki `http://minio:9000`), `S3_BUCKET`, `S3_REGION` (standart `us-east-1`), `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE` (standart `true`) — faqat `s3` uchun; endpoint HTTPS bo'lishi tavsiya etiladi. Bucket ochiq (public) bo'lmasin.
+- `STORAGE_MAX_UPLOAD_MB` (standart 25) — bitta fayl chegarasi; `STORAGE_DEFAULT_QUOTA_MB` (standart 1024, `0` — cheksiz) — tarifda `storage_mb` limiti bo'lmasa korxona kvotasi. Tarif limiti platforma sahifasida ("Fayl joyi (MB)").
+- Xavfli kengaytmalar ro'yxati kodda standart; o'zgartirish uchun `Storage__BlockedExtensions` / `Storage__ForceDownloadExtensions` (vergul bilan) ni `compose.uat.yml` ga qo'shing.
+- `DATA_EXPORT_RETENTION_DAYS` (standart 7) — tayyor eksport arxivi necha kun turadi; `DATA_EXPORT_INCLUDE_CSV` (standart `false`).
+- `ORG_DELETION_GRACE_DAYS` (standart 30) — korxonani o'chirish so'rovidan butunlay tozalashgacha; shu muddat ichida Owner bekor qila oladi.
+- `AUDIT_RETENTION_OPTIONS` (standart `1,3,5`) — Sozlamalar → Ma'lumotlar'dagi audit saqlash muddati variantlari (yil). Standart — abadiy.
+- Zaxira: `local` rejimda fayllar **baza zaxirasiga kirmaydi** — `files` volume'ni (`docker run --rm -v crm-uat_files:/f -v $PWD/backups:/b alpine tar czf /b/files-$(date +%F).tgz -C /f .`) alohida zaxiralang.
+
 ## Zaxira va tiklash
 - Kunlik zaxira `deploy/backups/` ga (prod: `CRM_BACKUP_DIR`, standart `backups-prod/`), `BACKUP_HOUR` da (standart 02:00
   Toshkent), `BACKUP_KEEP_DAYS` (14) kun saqlanadi. PostgreSQL tayyor bo'lmasa kutadi; xatoda **1 soatdan keyin** qayta uriniladi.

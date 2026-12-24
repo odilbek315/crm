@@ -7,14 +7,15 @@ import { baseDictionaries } from './i18n-base.ts';
 import { extraEn, extraRu, extraUz, uzCyrlOverrides } from './i18n-extra.ts';
 import { pagesEn, pagesRu, pagesUz } from './i18n-pages.ts';
 import { gapsEn, gapsRu, gapsUz } from './i18n-gaps.ts';
+import { dataEn, dataRu, dataUz } from './i18n-data.ts';
 import { latinToCyrillicUz } from './translit.ts';
 
 type Dictionary = Record<string, string>;
 export type DictLanguage = 'uz' | 'uz-Cyrl' | 'ru' | 'en';
 
-const uz = (): Dictionary => ({ ...baseDictionaries.uz, ...extraUz, ...pagesUz, ...gapsUz });
-const en = (): Dictionary => ({ ...baseDictionaries.en, ...extraEn, ...pagesEn, ...gapsEn });
-const ru = (): Dictionary => ({ ...baseDictionaries.ru, ...extraRu, ...pagesRu, ...gapsRu });
+const uz = (): Dictionary => ({ ...baseDictionaries.uz, ...extraUz, ...pagesUz, ...gapsUz, ...dataUz });
+const en = (): Dictionary => ({ ...baseDictionaries.en, ...extraEn, ...pagesEn, ...gapsEn, ...dataEn });
+const ru = (): Dictionary => ({ ...baseDictionaries.ru, ...extraRu, ...pagesRu, ...gapsRu, ...dataRu });
 
 /** Har doim yuklangan `uz` ga qaytish ish vaqtida bo'ladi; ru'da yo'q kalitlar avvalgidek en'dan olinadi. */
 export function buildDictionary(lang: DictLanguage): Dictionary {

@@ -59,6 +59,15 @@ public interface IPasswordVerifier
     Task<bool> Verify(Guid userId, string password, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Qaytarib bo'lmaydigan amallar (korxonani o'chirish, hisobni o'chirish) oldidan qayta tasdiqlash: parol va, 2FA yoqilgan
+/// bo'lsa, autentifikator yoki tiklash kodi. Noto'g'ri urinish bloklash hisoblagichiga qo'shiladi. Identity moduli amalga oshiradi.
+/// </summary>
+public interface IReauthVerifier
+{
+    Task<bool> Verify(Guid userId, string? password, string? code, CancellationToken ct = default);
+}
+
 /// <summary>Uzoq yashaydigan ulanishlar (WebSocket) sessiya hali amalda ekanini davriy tekshirish uchun. Identity moduli amalga oshiradi.</summary>
 public interface ISessionValidator
 {

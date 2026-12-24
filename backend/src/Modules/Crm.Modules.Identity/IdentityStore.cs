@@ -143,6 +143,36 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    // ---------- hisobni o'chirish ----------
+    /// <summary>Foydalanuvchi Owner bo'lgan faol korxonalar nomlari (o'chirish kutilayotganlari hisobga olinmaydi).</summary>
+    public async Task<List<string>> OwnedActiveOrgs(Guid userId, CancellationToken ct)
+    {
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(null, userId), ct);
+        await using var _ = conn; await using var __ = tx;
+        await using var cmd = Cmd("select o.name from memberships m join organizations o on o.id=m.org_id where m.user_id=@u and m.is_owner and o.status='active' order by o.name", conn, tx);
+        cmd.Parameters.AddWithValue("u", userId);
+        var list = new List<string>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add(r.GetString(0));
+        return list;
+    }
+
+    /// <summary>user_delete_account() — faqat o'z konteksti (app.user_id) bilan ishlaydi. Owner bo'lsa false.</summary>
+    public async Task<bool> DeleteAccount(Guid userId, CancellationToken ct)
+    {
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(null, userId), ct);
+        await using var _ = conn; await using var __ = tx;
+        try
+        {
+            await using var cmd = Cmd("select user_delete_account(@u)", conn, tx);
+            cmd.Parameters.AddWithValue("u", userId);
+            await cmd.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+            return true;
+        }
+        catch (PostgresException e) when (e.SqlState == "55000") { return false; }
+    }
+
     // ---------- a'zolik ----------
     public async Task<List<MembershipRow>> Memberships(Guid userId, CancellationToken ct)
     {

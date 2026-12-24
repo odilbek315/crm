@@ -36,7 +36,7 @@ public sealed class PlanService(NpgsqlDataSource ds) : IPlanService
         ["external_stock"] = "Tashqi ombor tizimi",
         ["marketplace"] = "Marketplace",
     };
-    public static readonly Dictionary<string, string> LimitNames = new() { ["users"] = "foydalanuvchilar", ["customers"] = "mijozlar", ["pipelines"] = "varonkalar" };
+    public static readonly Dictionary<string, string> LimitNames = new() { ["users"] = "foydalanuvchilar", ["customers"] = "mijozlar", ["pipelines"] = "varonkalar", ["storage_mb"] = "fayl joyi (MB)" };
     public static readonly Dictionary<string, int> TierRank = new() { ["free"] = 0, ["standard"] = 1, ["business"] = 2 };
 
     public async Task<PlanInfo[]> Catalog(CancellationToken ct = default)

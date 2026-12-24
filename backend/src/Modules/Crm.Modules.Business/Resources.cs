@@ -151,11 +151,18 @@ public static class Resources
         Prefix = "documents",
         Entity = "document",
         Search = ["title"],
+        // Fayl bilan o'chirish DocumentFiles.Delete'da (saqlashdagi faylni ham o'chiradi)
+        AllowDelete = false,
+        ExtraJoin = "left join users du on du.id = t.owner_user_id",
+        ExtraSelect = "du.name as \"uploaderName\", (t.storage_key is not null) as \"hasFile\"",
         Fields =
         [
             new("title", "title", FieldType.Text, Required: true, MaxLength: 300),
             new("type", "type", FieldType.Text, MaxLength: 30, Filter: true),
-            new("size", "size", FieldType.Int, Min: 0, Max: int.MaxValue),
+            // Hajm fayl yuklanganda serverda yoziladi; qo'lda o'zgartirib bo'lmaydi (kvotani aylanib o'tmaslik uchun)
+            new("size", "size", FieldType.Int, Min: 0, Max: int.MaxValue, Update: false),
+            new("fileName", "file_name", FieldType.Text, MaxLength: 255, Create: false, Update: false),
+            new("contentType", "content_type", FieldType.Text, MaxLength: 100, Create: false, Update: false),
             new("url", "url", FieldType.Text, MaxLength: 2000, HttpUrl: true), // faqat http/https: javascript: kabi sxemalar XSS beradi
             new("status", "status", FieldType.Text, Allowed: ["Active", "Archived"], Filter: true),
             new("customerId", "customer_id", FieldType.Guid, Filter: true, CustomerRef: true),

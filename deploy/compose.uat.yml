@@ -46,6 +46,23 @@ x-api-env: &api-env
   Sms__DailyLimitPerOrg: ${SMS_DAILY_LIMIT_PER_ORG:-500}
   Sms__DailyLimitPerNumber: ${SMS_DAILY_LIMIT_PER_NUMBER:-3}
   Sentry__Dsn: ${SENTRY_DSN:-}   # ixtiyoriy xato kuzatuvi (Sentry/GlitchTip); bo'sh — o'chiq
+  # Hujjat fayllari: local (standart, "files" volume) yoki s3. Hajmlar MB da; kvota tarifda storage_mb bo'lmasa ishlatiladi (0 — cheksiz)
+  Storage__Provider: ${STORAGE_PROVIDER:-local}
+  Storage__Local__Root: /var/lib/crm/files
+  Storage__TempDir: /var/lib/crm/files/_tmp
+  Storage__MaxUploadMb: ${STORAGE_MAX_UPLOAD_MB:-25}
+  Storage__DefaultQuotaMb: ${STORAGE_DEFAULT_QUOTA_MB:-1024}
+  Storage__S3__Endpoint: ${S3_ENDPOINT:-}
+  Storage__S3__Bucket: ${S3_BUCKET:-}
+  Storage__S3__Region: ${S3_REGION:-us-east-1}
+  Storage__S3__AccessKey: ${S3_ACCESS_KEY:-}
+  Storage__S3__SecretKey: ${S3_SECRET_KEY:-}
+  Storage__S3__ForcePathStyle: ${S3_FORCE_PATH_STYLE:-true}
+  # Ma'lumotlar huquqlari: eksport arxivi necha kun turadi, korxonani o'chirishdan keyingi kutish muddati, audit muddati variantlari
+  DataExport__RetentionDays: ${DATA_EXPORT_RETENTION_DAYS:-7}
+  DataExport__IncludeCsv: ${DATA_EXPORT_INCLUDE_CSV:-false}
+  DataRights__OrgDeletionGraceDays: ${ORG_DELETION_GRACE_DAYS:-30}
+  DataRights__AuditRetentionYearsOptions: ${AUDIT_RETENTION_OPTIONS:-1,3,5}
 
 services:
   postgres:
@@ -96,6 +113,7 @@ services:
       redis: { condition: service_healthy }
     read_only: true
     tmpfs: [/tmp]
+    volumes: [files:/var/lib/crm/files]   # hujjat fayllari va eksport arxivlari (Storage__Provider=local)
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
@@ -142,7 +160,7 @@ services:
       RCLONE_REMOTE: "${RCLONE_REMOTE:-}"                # masalan s3uz:crm-backups; ulanish sozlamasi backup-offsite.env da
     env_file: [{ path: ./backup-offsite.env, required: false }]   # RCLONE_CONFIG_<NOM>_* (rclone hujjatiga qarang)
     user: "${BACKUP_UID}:${BACKUP_GID}"   # zaxira fayllari root emas, o'rnatgan foydalanuvchi nomida qoladi
-    volumes: ["./backups:/backups:z"]     # :z — SELinux (Fedora/RHEL)
+    volumes: ["./backups:/backups:z", "files:/files:ro"]   # files — hujjat fayllari (faqat o'qish)     # :z — SELinux (Fedora/RHEL)
     healthcheck:
       test: ["CMD", "bash", "/usr/local/bin/backup-loop.sh", "health"]
       interval: 5m
@@ -167,4 +185,4 @@ networks:
     ipam: { config: [{ subnet: 172.31.77.0/24 }] }
   backup_egress: {}              # faqat backup: tashqi ping/S3 ga chiqish, API/web bilan umumiy emas
 
-volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {} }
+volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {}, files: {} }

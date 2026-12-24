@@ -19,6 +19,7 @@ public sealed record CodeRequest(string Code);
 public sealed record DisableMfaRequest(string Password, string Code);
 public sealed record InviteRequest(string Email, Guid RoleId);
 public sealed record AcceptInviteRequest(string Token, string? Name, string? Password);
+public sealed record DeleteAccountRequest(string? Password, string? Code);
 
 public sealed record CaptchaView(string Provider, string SiteKey, bool Register, bool ForgotPassword, bool WebForms);
 public sealed record AuthConfigView(string Registration, CaptchaView? Captcha);
@@ -58,6 +59,7 @@ public static class IdentityEndpoints
         g.MapPost("/mfa/setup", MfaSetup).RequireAuthorization();
         g.MapPost("/mfa/enable", MfaEnable).RequireAuthorization();
         g.MapPost("/mfa/disable", MfaDisable).RequireAuthorization();
+        g.MapPost("/delete-account", DeleteAccount).RequireAuthorization().RequireRateLimiting("auth");
 
         api.MapPost("/orgs/current/invites", CreateInvite).RequireAuthorization();
     }
@@ -191,7 +193,7 @@ public static class IdentityEndpoints
     // ---------- login ----------
     private static string? _dummy;
 
-    private static async Task<bool> CheckSecondFactor(IdentityStore store, DataProtector dp, UserRow user, string code, CancellationToken ct)
+    internal static async Task<bool> CheckSecondFactor(IdentityStore store, DataProtector dp, UserRow user, string code, CancellationToken ct)
     {
         var (enc, _) = await store.GetTotp(user.Id, ct);
         if (enc is not null)
@@ -356,6 +358,26 @@ public static class IdentityEndpoints
         }
         await store.DisableTotp(user.Id, ct);
         acl.InvalidateUser(user.Id); // MFA majburiy korxonalarga kirish darhol to'xtaydi
+        return Results.NoContent();
+    }
+
+    // ---------- hisobni o'chirish ----------
+    /// <summary>
+    /// O'z hisobini o'chirish (qayta tasdiqlash bilan). Faol korxonaning Owner'i bo'lsa — avval ownerlikni topshirish yoki korxonani
+    /// o'chirish kerak. A'zoliklar o'chadi, shaxsiy ma'lumot anonimlashtiriladi; audit yozuvlari qoladi (ism/email almashtiriladi).
+    /// </summary>
+    private static async Task<IResult> DeleteAccount(DeleteAccountRequest req, ClaimsPrincipal u, HttpContext ctx, IdentityStore store,
+        IReauthVerifier reauth, IAccessService acl, CancellationToken ct)
+    {
+        var uid = Claim(u, "sub"); if (uid is null) return Problem(401, "Autentifikatsiya kerak");
+        var owned = await store.OwnedActiveOrgs(uid.Value, ct);
+        if (owned.Count > 0)
+            return Results.Json(new { title = "Siz korxona egasisiz: avval ownerlikni topshiring yoki korxonani o'chiring", status = 409, code = "owner_of_org", organizations = owned }, statusCode: 409);
+        if (!await reauth.Verify(uid.Value, req.Password, req.Code, ct)) return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
+        if (!await store.DeleteAccount(uid.Value, ct))
+            return Results.Json(new { title = "Siz korxona egasisiz: avval ownerlikni topshiring yoki korxonani o'chiring", status = 409, code = "owner_of_org" }, statusCode: 409);
+        acl.InvalidateUser(uid.Value);
+        ClearCookies(ctx);
         return Results.NoContent();
     }
 

@@ -37,6 +37,28 @@ x-api-env: &api-env
   Payments__Click__MerchantId: ${CLICK_MERCHANT_ID:-}
   Payments__Click__SecretKey: ${CLICK_SECRET_KEY:-}
   Payments__Click__AllowedIps: ${CLICK_ALLOWED_IPS:-}
+  Payments__AllowAnyIp: ${PAYMENTS_ALLOW_ANY_IP:-false}
+  # Ro'yxatdan o'tish: open | invite | closed; CAPTCHA (Cloudflare Turnstile) — ikkala kalit berilsa yoqiladi
+  Auth__Registration: ${REGISTRATION_MODE:-open}
+  Captcha__TurnstileSiteKey: ${TURNSTILE_SITE_KEY:-}
+  Captcha__TurnstileSecret: ${TURNSTILE_SECRET:-}
+  Captcha__WebForms: ${TURNSTILE_WEB_FORMS:-false}
+  Sms__DailyLimitPerOrg: ${SMS_DAILY_LIMIT_PER_ORG:-500}
+  Sms__DailyLimitPerNumber: ${SMS_DAILY_LIMIT_PER_NUMBER:-3}
+  # Hujjat fayllari: local ("files" volume) yoki s3
+  Storage__Provider: ${STORAGE_PROVIDER:-local}
+  Storage__Local__Root: /var/lib/crm/files
+  Storage__TempDir: /var/lib/crm/files/_tmp
+  Storage__MaxUploadMb: ${STORAGE_MAX_UPLOAD_MB:-25}
+  Storage__DefaultQuotaMb: ${STORAGE_DEFAULT_QUOTA_MB:-1024}
+  Storage__S3__Endpoint: ${S3_ENDPOINT:-}
+  Storage__S3__Bucket: ${S3_BUCKET:-}
+  Storage__S3__Region: ${S3_REGION:-us-east-1}
+  Storage__S3__AccessKey: ${S3_ACCESS_KEY:-}
+  Storage__S3__SecretKey: ${S3_SECRET_KEY:-}
+  Storage__S3__ForcePathStyle: ${S3_FORCE_PATH_STYLE:-true}
+  DataExport__RetentionDays: ${DATA_EXPORT_RETENTION_DAYS:-7}
+  DataRights__OrgDeletionGraceDays: ${ORG_DELETION_GRACE_DAYS:-30}
   # ixtiyoriy xato kuzatuvi (Sentry/GlitchTip DSN); bo'sh — o'chiq
   Sentry__Dsn: ${SENTRY_DSN:-}
   Sentry__Release: ${CRM_IMAGE_TAG:?}
@@ -92,6 +114,7 @@ services:
       redis: { condition: service_healthy }
     read_only: true
     tmpfs: [/tmp]
+    volumes: [files:/var/lib/crm/files]   # hujjat fayllari va eksport arxivlari (Storage__Provider=local)
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
@@ -141,7 +164,7 @@ services:
       RCLONE_REMOTE: "${RCLONE_REMOTE:-}"
     env_file: [{ path: ./backup-offsite.env, required: false }]
     user: "${BACKUP_UID:?}:${BACKUP_GID:?}"
-    volumes: ["${CRM_BACKUP_DIR:-./backups-prod}:/backups:z"]
+    volumes: ["${CRM_BACKUP_DIR:-./backups-prod}:/backups:z", "files:/files:ro"]   # files — hujjat fayllari (faqat o'qish)
     healthcheck:
       test: ["CMD", "bash", "/usr/local/bin/backup-loop.sh", "health"]
       interval: 5m
@@ -158,4 +181,4 @@ networks:
     ipam: { config: [{ subnet: "${CRM_EDGE_SUBNET:-172.31.78.0/24}" }] }
   backup_egress: {}
 
-volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {} }
+volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {}, files: {} }

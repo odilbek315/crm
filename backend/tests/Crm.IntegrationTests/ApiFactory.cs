@@ -76,6 +76,7 @@ public sealed class FakeHooks : HttpMessageHandler
 
 public class TestingFactory : WebApplicationFactory<Program>
 {
+    public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "crm-test-files-" + Guid.NewGuid().ToString("N"));
     protected override void ConfigureWebHost(IWebHostBuilder b)
     {
         b.UseEnvironment("Testing");
@@ -83,6 +84,11 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseSetting("Rates:PollSeconds", "0");
         b.UseSetting("Webhooks:PollSeconds", "0");
         b.UseSetting("Automation:PollSeconds", "0");
+        b.UseSetting("DataExport:PollSeconds", "0");
+        b.UseSetting("DataRights:PollSeconds", "0");
+        // Har fabrika uchun alohida fayl ildizi (testlar bir-birining fayllarini ko'rmaydi)
+        b.UseSetting("Storage:Local:Root", StorageRoot);
+        b.UseSetting("Storage:TempDir", Path.Combine(StorageRoot, "_tmp"));
         b.UseSetting("Platform:AdminEmails", PlatformAdminEmail);
         b.UseSetting("Payments:Payme:MerchantId", "test-merchant");
         b.UseSetting("Payments:Payme:Key", "payme-test-key");

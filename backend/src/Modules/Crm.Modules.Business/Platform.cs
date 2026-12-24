@@ -151,6 +151,17 @@ public sealed class PlatformStore(NpgsqlDataSource ds, IConfiguration cfg, IPlan
         });
     }
 
+    /// <summary>O'chirish kutilayotgan (va yaqinda tozalangan) korxonalar.</summary>
+    public async Task<IResult> OrgDeletions(CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'status', status, 'requestedAt', requested_at, 'purgeAfter', purge_after,
+                     'requestedBy', requested_by_email, 'purgedAt', purged_at)), '[]'::jsonb)::text from platform_org_deletions(200)
+            """, c);
+        return Content(await Json(cmd, ct));
+    }
+
     public async Task<IResult> Audit(CancellationToken ct)
     {
         await using var c = await ds.OpenConnectionAsync(ct);
@@ -188,5 +199,6 @@ public static class PlatformEndpoints
         g.MapPatch("/plans/{code}", (string code, PlanUpdate r, HttpContext h, PlatformStore s, CancellationToken ct) => s.UpdatePlan(code, r, h, Admin(h), ct));
         g.MapGet("/health", (PlatformStore s, BillingPayments p, CancellationToken ct) => s.Health(p, ct));
         g.MapGet("/audit", (PlatformStore s, CancellationToken ct) => s.Audit(ct));
+        g.MapGet("/org-deletions", (PlatformStore s, CancellationToken ct) => s.OrgDeletions(ct));
     }
 }

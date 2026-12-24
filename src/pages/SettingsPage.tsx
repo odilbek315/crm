@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Shield, Users, KeyRound, Network, Building, Filter, Palette, CreditCard, Workflow, Bell } from 'lucide-react';
+import { Shield, Users, KeyRound, Network, Building, Filter, Palette, CreditCard, Workflow, Bell, Database } from 'lucide-react';
 import { AutomationTab } from './settings/AutomationTab';
 import { NotificationsTab } from './settings/NotificationsTab';
 import { useAuth } from '../lib/core/auth/AuthContext';
@@ -13,6 +13,7 @@ import { OrganizationTab } from './settings/OrganizationTab';
 import { PipelinesTab } from './settings/PipelinesTab';
 import { AppearanceTab } from './settings/AppearanceTab';
 import { BillingTab } from './settings/BillingTab';
+import { DataTab } from './settings/DataTab';
 import { useI18n } from '../lib/i18n';
 
 /** Sozlamalar: faqat haqiqiy (backendga ulangan) bo'limlar. Tugmalar huquqqa qarab ko'rinadi; asosiy tekshiruv serverda. */
@@ -35,6 +36,7 @@ export function SettingsPage() {
     { id: 'billing', label: tr('st.tab.billing'), icon: CreditCard, show: !!access },
     { id: 'automation', label: tr('st.tab.automation'), icon: Workflow, show: !!access && 'automation.manage' in access.permissions },
     { id: 'notifications', label: tr('st.tab.notifications'), icon: Bell, show: !!access },
+    { id: 'data', label: tr('st.tab.data'), icon: Database, show: !!access },
   ].filter((t) => t.show);
 
   return (
@@ -68,6 +70,7 @@ export function SettingsPage() {
           {access && !access.mfaBlocked && tab === 'billing' && <BillingTab />}
           {access && !access.mfaBlocked && tab === 'automation' && <AutomationTab />}
           {access && !access.mfaBlocked && tab === 'notifications' && <NotificationsTab />}
+          {access && !access.mfaBlocked && tab === 'data' && <DataTab access={access} />}
         </div>
       </div>
     </div>
