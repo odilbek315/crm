@@ -79,6 +79,9 @@ cp env.prod.example .env.prod && chmod 600 .env.prod   # to'ldiring (sirlar, SMT
 Mavjud proksi ortida (TLS'ni u tugatadi): `SITE_ADDRESS=http://crm.example.uz`, `CADDY_TRUSTED_PROXIES=<edge gateway>/32`
 (odatda `172.31.78.1/32`), proksi `http://127.0.0.1:$CRM_HTTP_PORT` ga `Host` va `X-Forwarded-For` bilan yuboradi. Shunda API
 so'rov chegaralari haqiqiy mijoz IP'si bo'yicha ishlaydi (soxta `X-Forwarded-For` faqat ishonchli proksidan qabul qilinadi).
+**Muhim:** oldidagi proksi `X-Forwarded-For` ni mijozdan kelgan qiymatga *qo'shmasdan*, **ustidan yozishi** kerak
+(nginx: `$remote_addr`, `$proxy_add_x_forwarded_for` EMAS; Caddy: `header_up X-Forwarded-For {remote_host}`). Caddy
+`trusted_proxies_strict` bilan sarlavhani o'ngdan chapga o'qiydi, lekin proksi zanjirida faqat bitta ishonchli bo'g'in bor.
 nginx namunasi:
 ```nginx
 location / {

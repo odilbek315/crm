@@ -7,6 +7,8 @@
 		# Oldida boshqa teskari proksi (nginx/Traefik) bo'lsa — uning IP/CIDR'i (compose.prod.yml: CADDY_TRUSTED_PROXIES).
 		# Faqat shu manzildan kelgan X-Forwarded-For ga ishoniladi; standart — hech kimga (soxtalashtirib bo'lmaydi).
 		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+		# o'ngdan chapga: ishonchli proksi qo'shgan oxirgi qiymat olinadi (mijoz qo'shgan soxta chap qiymatlar emas)
+		trusted_proxies_strict
 		client_ip_headers X-Forwarded-For
 	}
 }
