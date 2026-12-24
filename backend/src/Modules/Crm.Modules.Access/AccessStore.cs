@@ -7,8 +7,11 @@ namespace Crm.Modules.Access;
 public sealed record PermissionDef(string Code, string Description, bool Scoped, bool OwnerOnly);
 public sealed record RoleView(Guid Id, string Name, string? Key, bool IsSystem, int Members, Dictionary<string, string> Permissions);
 public sealed record MemberView(Guid UserId, string Name, string Email, Guid RoleId, string RoleName, bool IsOwner, Guid? TeamId, string Status);
+public sealed record InviteView(Guid Id, string Email, Guid RoleId, string RoleName, Guid InvitedBy, string? InvitedByName, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
 public sealed record TeamView(Guid Id, Guid? ParentId, string Name, string Kind, string Path);
-public sealed record OrgSettings(bool MfaRequired, bool CrossOrgTasksEnabled, bool TeamScopeIncludesChildren, bool AiEnabled, bool NotificationEmails, string Currency, string VatMode, decimal VatRate, bool CbuRates);
+/// <summary>Sms*: null — server sozlamasidagi standart qiymat (Sms:DailyLimitPerOrg, Sms:DailyLimitPerNumber, Sms:PublicPlaceholders).</summary>
+public sealed record OrgSettings(bool MfaRequired, bool CrossOrgTasksEnabled, bool TeamScopeIncludesChildren, bool AiEnabled, bool NotificationEmails, string Currency, string VatMode, decimal VatRate, bool CbuRates,
+    int? SmsDailyLimit = null, int? SmsDailyLimitPerNumber = null, string? SmsPublicPlaceholders = null);
 public sealed record AuditRow(long Id, Guid? Actor, string Action, string? EntityType, string? EntityId, string Data, DateTimeOffset At, string? ActorName);
 
 public sealed class AccessStore(NpgsqlDataSource ds)
@@ -68,7 +71,10 @@ public sealed class AccessStore(NpgsqlDataSource ds)
             doc.TryGetProperty("currency", out var cur) && cur.ValueKind == System.Text.Json.JsonValueKind.String ? cur.GetString()! : "USD",
             doc.TryGetProperty("vat_mode", out var vm) && vm.ValueKind == System.Text.Json.JsonValueKind.String ? vm.GetString()! : "none",
             doc.TryGetProperty("vat_rate", out var vr) && vr.ValueKind == System.Text.Json.JsonValueKind.Number ? vr.GetDecimal() : 12m,
-            B("cbu_rates", false));
+            B("cbu_rates", false),
+            I("sms_daily_limit"), I("sms_daily_limit_per_number"),
+            doc.TryGetProperty("sms_public_placeholders", out var sp) && sp.ValueKind == System.Text.Json.JsonValueKind.String ? sp.GetString() : null);
+        int? I(string k) => doc.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
     }
 
     public async Task<bool> UserHasTotp(Guid user, CancellationToken ct)
@@ -258,9 +264,58 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         // O'sha korxonada ochiq sessiyalar: foydalanuvchi boshqa korxonasiga qaytadi
         await using (var s = new NpgsqlCommand("update sessions set org_id=null where user_id=@u and org_id=@o", c, t))
         { s.Parameters.AddWithValue("u", target); s.Parameters.AddWithValue("o", org); await s.ExecuteNonQueryAsync(ct); }
+        // U yuborgan, hali qabul qilinmagan takliflar ham bekor: chiqarilgan xodim nomidan yangi a'zo qo'shilmaydi
+        await using (var inv = new NpgsqlCommand("delete from invites where org_id=@o and invited_by=@u and accepted_at is null", c, t))
+        { inv.Parameters.AddWithValue("u", target); inv.Parameters.AddWithValue("o", org); await inv.ExecuteNonQueryAsync(ct); }
         await using (var purge = new NpgsqlCommand("select chat_purge_user(@u)", c, t))
         { purge.Parameters.AddWithValue("u", target); await purge.ExecuteNonQueryAsync(ct); }
         await AuditLog.Append(c, t, action, "user", target.ToString(), null, ip, ct);
+        await t.CommitAsync(ct);
+        return true;
+    }
+
+    // ---------- takliflar ----------
+    /// <summary>Kutilayotgan (qabul qilinmagan, muddati o'tmagan) takliflar.</summary>
+    public async Task<List<InviteView>> PendingInvites(Guid org, Guid user, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, user, ct);
+        await using var _ = c; await using var __ = t;
+        await using var q = Cmd("""
+            select i.id, i.email::text, i.role_id, r.name, i.invited_by, u.name, i.created_at, i.expires_at
+            from invites i join roles r on r.id=i.role_id left join users u on u.id=i.invited_by
+            where i.org_id=@o and i.accepted_at is null and i.expires_at>now() order by i.created_at desc
+            """, c, t);
+        q.Parameters.AddWithValue("o", org);
+        var l = new List<InviteView>();
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            l.Add(new(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.IsDBNull(5) ? null : r.GetString(5),
+                r.GetFieldValue<DateTimeOffset>(6), r.GetFieldValue<DateTimeOffset>(7)));
+        return l;
+    }
+
+    /// <summary>Kutilayotgan taklifning roli (bekor qilishdan oldin huquqni tekshirish uchun). Topilmasa null.</summary>
+    public async Task<Guid?> PendingInviteRole(Guid org, Guid user, Guid id, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, user, ct);
+        await using var _ = c; await using var __ = t;
+        await using var q = Cmd("select role_id from invites where id=@i and org_id=@o and accepted_at is null", c, t);
+        q.Parameters.AddWithValue("i", id); q.Parameters.AddWithValue("o", org);
+        return await q.ExecuteScalarAsync(ct) as Guid?;
+    }
+
+    public async Task<bool> RevokeInvite(Guid org, Guid actor, Guid id, string? ip, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, actor, ct);
+        await using var _ = c; await using var __ = t;
+        string? email;
+        await using (var q = Cmd("delete from invites where id=@i and org_id=@o and accepted_at is null returning email::text", c, t))
+        {
+            q.Parameters.AddWithValue("i", id); q.Parameters.AddWithValue("o", org);
+            email = await q.ExecuteScalarAsync(ct) as string;
+        }
+        if (email is null) return false;
+        await AuditLog.Append(c, t, "member.invite_revoked", "invite", id.ToString(), new { email }, ip, ct);
         await t.CommitAsync(ct);
         return true;
     }
@@ -377,7 +432,8 @@ public sealed class AccessStore(NpgsqlDataSource ds)
     }
 
     // ---------- sozlamalar ----------
-    public async Task UpdateSettings(Guid org, Guid user, bool? mfa, bool? crossOrg, bool? teamChildren, bool? ai, bool? emails, string? currency, string? vatMode, decimal? vatRate, bool? cbuRates, string? ip, CancellationToken ct)
+    public async Task UpdateSettings(Guid org, Guid user, bool? mfa, bool? crossOrg, bool? teamChildren, bool? ai, bool? emails, string? currency, string? vatMode, decimal? vatRate, bool? cbuRates, string? ip, CancellationToken ct,
+        int? smsDaily = null, int? smsPerNumber = null, string? smsPlaceholders = null)
     {
         var (c, t) = await Open(org, user, ct);
         await using var _ = c; await using var __ = t;
@@ -391,6 +447,9 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         if (vatMode is not null) patch["vat_mode"] = vatMode;
         if (vatRate is { } r) patch["vat_rate"] = r;
         if (cbuRates is { } cbu) patch["cbu_rates"] = cbu;
+        if (smsDaily is { } sd) patch["sms_daily_limit"] = sd;
+        if (smsPerNumber is { } sn) patch["sms_daily_limit_per_number"] = sn;
+        if (smsPlaceholders is not null) patch["sms_public_placeholders"] = smsPlaceholders;
         await using (var q = Cmd("update organizations set settings = settings || @p::jsonb where id=@o", c, t))
         { q.Parameters.AddWithValue("p", System.Text.Json.JsonSerializer.Serialize(patch)); q.Parameters.AddWithValue("o", org); await q.ExecuteNonQueryAsync(ct); }
         await AuditLog.Append(c, t, "org.settings_changed", "organization", org.ToString(), patch, ip, ct);

@@ -14,7 +14,13 @@ export interface PermissionDef { code: string; description: string; scoped: bool
 export interface RoleView { id: string; name: string; key: string | null; isSystem: boolean; members: number; permissions: Record<string, Scope> }
 export interface MemberView { userId: string; name: string; email: string; roleId: string; roleName: string; isOwner: boolean; teamId: string | null; status: string }
 export interface TeamView { id: string; parentId: string | null; name: string; kind: 'branch' | 'department' | 'group'; path: string }
-export interface OrgSettings { mfaRequired: boolean; crossOrgTasksEnabled: boolean; teamScopeIncludesChildren: boolean; aiEnabled: boolean; notificationEmails: boolean; currency: string; vatMode: VatMode; vatRate: number; cbuRates: boolean }
+export interface OrgSettings {
+  mfaRequired: boolean; crossOrgTasksEnabled: boolean; teamScopeIncludesChildren: boolean; aiEnabled: boolean; notificationEmails: boolean; currency: string; vatMode: VatMode; vatRate: number; cbuRates: boolean;
+  /** null — server standarti (Sms:* sozlamalari) */
+  smsDailyLimit?: number | null; smsDailyLimitPerNumber?: number | null; smsPublicPlaceholders?: SmsPlaceholderMode | null;
+}
+export type SmsPlaceholderMode = 'strip' | 'sanitize' | 'allow';
+export interface InviteView { id: string; email: string; roleId: string; roleName: string; invitedBy: string; invitedByName: string | null; createdAt: string; expiresAt: string }
 export type VatMode = 'none' | 'included' | 'added';
 export interface SessionView { id: string; ip: string | null; device: string | null; lastActive: string; current: boolean }
 
@@ -37,6 +43,10 @@ export function useRoles(orgId: string | null, enabled = true) {
 }
 export function usePermissionCatalog(orgId: string | null, enabled = true) {
   return useQuery<PermissionDef[]>({ queryKey: key(orgId, 'permissions'), queryFn: async () => (await api.get('/permissions')).data, enabled: !!orgId && enabled });
+}
+/** Kutilayotgan takliflar (members.invite huquqi bilan). */
+export function useInvites(orgId: string | null, enabled = true) {
+  return useQuery<InviteView[]>({ queryKey: key(orgId, 'invites'), queryFn: async () => (await api.get('/orgs/current/invites')).data, enabled: !!orgId && enabled });
 }
 export function useTeams(orgId: string | null, enabled = true) {
   return useQuery<TeamView[]>({ queryKey: key(orgId, 'teams'), queryFn: async () => (await api.get('/teams')).data, enabled: !!orgId && enabled });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useConnectTelegram } from '../frontend/hooks/useLeadSources';
-import { useConnectPbx, useExtensions, useSetExtension, useThreeCxTemplate } from '../frontend/hooks/useTelephony';
+import { useConnectPbx, useExtensions, useRotatePbx, useSetExtension, useThreeCxTemplate } from '../frontend/hooks/useTelephony';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plug, CheckCircle, AlertTriangle, Store } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -149,6 +149,7 @@ function ConnectionForm({ item, conn }: { item: CatalogItem; conn?: Connection }
 function PbxSetup() {
   const { t } = useI18n();
   const connect = useConnectPbx();
+  const rotate = useRotatePbx();
   const ext = useExtensions();
   const setExt = useSetExtension();
   const tpl = useThreeCxTemplate();
@@ -167,7 +168,17 @@ function PbxSetup() {
         <p className="text-sm text-white/80 font-medium">{t('tel.webhook')}</p>
         <p className="text-xs text-white/50">{t('tel.webhookHint')}</p>
         <button type="button" className={btnGhost} disabled={connect.isPending} onClick={() => connect.mutate()}>{t('tel.getWebhook')}</button>
-        {connect.data && <code data-testid="pbx-webhook" className="block text-xs break-all bg-black/60 border border-white/10 rounded p-2 text-white/80">{connect.data.webhookUrl}</code>}
+        {connect.data && !rotate.data && <code data-testid="pbx-webhook" className="block text-xs break-all bg-black/60 border border-white/10 rounded p-2 text-white/80">{connect.data.webhookUrl}</code>}
+        <button type="button" className={btnGhost} disabled={rotate.isPending} data-testid="pbx-rotate"
+          onClick={() => confirm(t('tel.rotateConfirm')) && rotate.mutate()}>{t('tel.rotate')}</button>
+        <Notice error={rotate.error} />
+        {rotate.data && (
+          <div className="space-y-1 rounded border border-amber-500/30 bg-amber-500/5 p-2 text-xs" data-testid="pbx-rotated">
+            <p className="text-amber-200">{t('tel.rotated')}</p>
+            <code className="block break-all text-white/80">{rotate.data.webhookUrl}</code>
+            <p className="text-white/60">{t('tel.token')}: <code className="break-all text-white/80">{rotate.data.token}</code></p>
+          </div>
+        )}
         <pre className="text-[11px] bg-black/60 border border-white/10 rounded p-2 text-white/60 whitespace-pre-wrap">{'{ "event": "ringing | answered | ended | missed", "callId": "…", "direction": "in | out",\n  "from": "+998…", "to": "…", "ext": "101", "duration": 95, "talk": 80, "recordingUrl": "https://…" }'}</pre>
       </div>
       <div className="space-y-2">

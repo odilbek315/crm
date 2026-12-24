@@ -39,6 +39,27 @@ Sozlamalar → Korxona: asosiy valyuta, QQS (o'chiq / narx ichida / narx ustiga,
 - `CLICK_SERVICE_ID`, `CLICK_MERCHANT_ID`, `CLICK_SECRET_KEY` — Click kabinetida Prepare: `.../api/v1/public/payments/click/prepare`, Complete: `.../click/complete`.
 - `PAYME_ALLOWED_IPS`, `CLICK_ALLOWED_IPS` — provayder so'rovlari keladigan IP/CIDR ro'yxati (vergul bilan), shartnoma vaqtida provayderdan olinadi. Ishga tushirishda **albatta** to'ldiring: berilsa, boshqa manzildan kelgan to'lov so'rovi rad etiladi. Holati platforma sahifasida ("To'lov IP himoyasi") ko'rinadi.
 - Tarif narxlari platforma admini sahifasida belgilanadi; narxsiz tarifni onlayn to'lab bo'lmaydi.
+- **Production'da IP ro'yxati bo'sh bo'lsa, to'lov callbacklari rad etiladi** (logda aniq xato). Ataylab ochiq qoldirish kerak bo'lsa (tavsiya etilmaydi): `PAYMENTS_ALLOW_ANY_IP=true`.
+
+## Ro'yxatdan o'tish, CAPTCHA va suiiste'moldan himoya (ixtiyoriy)
+`.env` ga (bo'sh qolsa — standart qiymat):
+- `REGISTRATION_MODE` — `open` (standart, har kim korxona ochadi) | `invite` (faqat taklif orqali; o'zi ro'yxatdan o'tish yopiq) | `closed` (yangi hisob umuman yaratilmaydi, taklifni faqat mavjud foydalanuvchi qabul qiladi). Kirish sahifasidagi "Ro'yxatdan o'tish" havolasi shunga qarab yashiriladi.
+- `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` — Cloudflare Turnstile kalitlari (dash.cloudflare.com → Turnstile → Add site, domeningizni kiriting). **Ikkalasi berilgandagina** ro'yxatdan o'tish va parol tiklash sahifalarida tekshiruv chiqadi; aks holda o'chiq. `TURNSTILE_WEB_FORMS=true` — mijoz saytlaridagi formalarda ham talab qilinadi (o'sha sayt domeni Turnstile'da ro'yxatda bo'lishi va formaga vidjet qo'shilishi kerak: `cf-turnstile-response` maydoni).
+  Yoqishdan oldin `Caddyfile`dagi CSP'ga qo'shing: `script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com` (aks holda brauzer vidjetni bloklaydi).
+- `SMS_DAILY_LIMIT_PER_ORG` (500), `SMS_DAILY_LIMIT_PER_NUMBER` (3) — avtomatika SMS'ining kunlik chegaralari (SMS-spam/hisobni tugatishdan himoya). Korxona o'z chegarasini Sozlamalar → Korxona'da belgilaydi. Sayt formasi/Telegram/qo'ng'iroqdan kelgan lidlarning erkin matni (ism va h.k.) SMS shabloniga standart bo'yicha **qo'yilmaydi** (`Sms__PublicPlaceholders`: `strip` | `sanitize` | `allow`).
+
+Qo'shimcha (kerak bo'lsa `compose.uat.yml` ning `x-api-env` bo'limiga `Bo'lim__Kalit` ko'rinishida qo'shiladi):
+| Kalit | Standart | Ma'nosi |
+|---|---|---|
+| `Auth__LoginFailuresPerIp` / `Auth__LoginFailuresPerAccount` / `Auth__LoginThrottleMinutes` | 30 / 10 / 15 | Kirishda xato urinishlar chegarasi (IP va hisob bo'yicha, daqiqa oynasi) — 429 |
+| `Auth__MaxFailedLogins` / `Auth__LockMinutes` | 5 / 15 | Hisobni vaqtincha bloklash (muddat o'tgach hisoblagich noldan) |
+| `Auth__BackgroundMail` | true | Tasdiqlash/tiklash xatlari fonda yuboriladi (javob vaqti email mavjudligini oshkor qilmaydi) |
+| `Auth__MailCooldownSeconds` | 60 | Bir emailga bir turdagi autentifikatsiya xati orasidagi eng kam vaqt |
+| `Captcha__Register` / `Captcha__ForgotPassword` | true / true | Kalitlar berilganda qaysi sahifalarda talab qilinadi |
+| `PublicWebhooks__RateLimitPerMinute` | 300 | Telegram webhooki chegarasi — har bir bot (hook) alohida |
+| `PublicForms__RateLimitPerMinute` | 30 | Sayt formalari chegarasi (IP bo'yicha) |
+| `ApiKeys__FailedPerMinutePerIp` | 20 | Noto'g'ri API kalit urinishlari (IP bo'yicha) — 429 |
+| `Ai__PlatformHourlyLimitPerUser` / `Ai__PlatformHourlyLimitPerOrg` | 30 / 200 | Platforma (umumiy) AI kaliti soatlik kvotasi; o'z kalitini ulagan korxonaga ta'sir qilmaydi |
 
 ## Yangilash
 `git pull` → `docker compose -f compose.uat.yml up -d --build` (migratsiyalar avtomatik, faqat oldinga). Avval zaxira borligini tekshiring.

@@ -19,9 +19,12 @@ if (args.Contains("migrate"))
     return;
 }
 
-builder.Host.UseSerilog((ctx, cfg) => cfg
+builder.Host.UseSerilog((ctx, services, cfg) => cfg
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft.AspNetCore", Serilog.Events.LogEventLevel.Warning)
+    // HttpClient Information darajasida so'rov URL'ini yozadi (tashqi xizmat tokeni yo'lda/so'rovda bo'lishi mumkin)
+    .MinimumLevel.Override("System.Net.Http.HttpClient", Serilog.Events.LogEventLevel.Warning)
+    .ReadFrom.Services(services) // DI'dagi qo'shimcha sinklar (masalan, testlarda loglarni tekshirish)
     .Enrich.FromLogContext()
     .WriteTo.Console(new Serilog.Formatting.Compact.CompactJsonFormatter())); // so'rov tanasi, sarlavha va tokenlar loglanmaydi
 

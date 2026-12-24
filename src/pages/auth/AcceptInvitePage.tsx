@@ -27,8 +27,9 @@ export default function AcceptInvitePage() {
       await refreshMe();
       navigate('/');
     } catch (err: any) {
-      if (err?.response?.data?.code === 'login_required') setLoginRequired(true);
-      setError(apiErrorMessage(err, t('au.inv.err')));
+      const code = err?.response?.data?.code;
+      if (code === 'login_required' || code === 'registration_closed') setLoginRequired(true);
+      setError(code === 'invite_revoked' ? t('au.inv.revoked') : code === 'registration_closed' ? t('au.inv.closed') : apiErrorMessage(err, t('au.inv.err')));
     }
   };
 

@@ -46,6 +46,24 @@ public static class ApiScopes
 
 public sealed class ApiKeyAuthOptions : AuthenticationSchemeOptions;
 
+/// <summary>
+/// Noto'g'ri API kalit urinishlari IP bo'yicha sanaladi (ApiKeys:FailedPerMinutePerIp). Umumiy kalit chegarasi tekshirilmagan
+/// prefiksga bog'langan — hujumchi har so'rovda boshqa prefiks yuborib uni chetlab o'tardi; bu chegara esa IP'ga bog'liq.
+/// </summary>
+public sealed class ApiKeyFailureThrottle : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _ip;
+    public ApiKeyFailureThrottle(IConfiguration cfg)
+    {
+        var limit = Math.Max(1, cfg.GetValue("ApiKeys:FailedPerMinutePerIp", 20));
+        _ip = PartitionedRateLimiter.Create<string, string>(k => RateLimitPartition.GetFixedWindowLimiter(k,
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    }
+    public bool Blocked(string? ip) => _ip.GetStatistics("ip:" + (ip ?? "unknown"))?.CurrentAvailablePermits <= 0;
+    public void Failed(string? ip) { using var _ = _ip.AttemptAcquire("ip:" + (ip ?? "unknown")); }
+    public void Dispose() => _ip.Dispose();
+}
+
 /// <summary>"Authorization: Bearer crm_&lt;id&gt;_&lt;sir&gt;" ni tekshiradi. Kalit bazada faqat xesh ko'rinishida.</summary>
 public sealed class ApiKeyAuthHandler(IOptionsMonitor<ApiKeyAuthOptions> o, ILoggerFactory lf, UrlEncoder enc, IServiceProvider sp)
     : AuthenticationHandler<ApiKeyAuthOptions>(o, lf, enc)
@@ -56,13 +74,16 @@ public sealed class ApiKeyAuthHandler(IOptionsMonitor<ApiKeyAuthOptions> o, ILog
         const string bearer = "Bearer ";
         if (!h.StartsWith(bearer + AuthSchemes.ApiKeyPrefix, StringComparison.Ordinal)) return AuthenticateResult.NoResult();
         var key = h[bearer.Length..].Trim();
-        if (key.Length is < 20 or > 200) return AuthenticateResult.Fail("invalid api key");
+        var ip = Context.Connection.RemoteIpAddress?.ToString();
+        var throttle = sp.GetService<ApiKeyFailureThrottle>();
+        if (throttle?.Blocked(ip) == true) { Context.Items[ThrottledKey] = true; return AuthenticateResult.Fail("throttled"); }
+        if (key.Length is < 20 or > 200) { throttle?.Failed(ip); return AuthenticateResult.Fail("invalid api key"); }
         if (sp.GetService<NpgsqlDataSource>() is not { } ds) return AuthenticateResult.Fail("no database");
         await using var c = await ds.OpenConnectionAsync(Context.RequestAborted);
         await using var q = new NpgsqlCommand("select id, org_id, created_by, scopes from api_key_authenticate(@h)", c);
         q.Parameters.AddWithValue("h", SHA256.HashData(Encoding.UTF8.GetBytes(key)));
         await using var r = await q.ExecuteReaderAsync(Context.RequestAborted);
-        if (!await r.ReadAsync(Context.RequestAborted)) return AuthenticateResult.Fail("invalid api key");
+        if (!await r.ReadAsync(Context.RequestAborted)) { throttle?.Failed(ip); return AuthenticateResult.Fail("invalid api key"); }
         var claims = new List<Claim>
         {
             new("sub", r.GetGuid(2).ToString()),
@@ -81,9 +102,16 @@ public sealed class ApiKeyAuthHandler(IOptionsMonitor<ApiKeyAuthOptions> o, ILog
     }
 
     private const string PlanBlockKey = "crm.apikey.plan_block";
+    private const string ThrottledKey = "crm.apikey.throttled";
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
+        if (Context.Items.ContainsKey(ThrottledKey))
+        {
+            Response.StatusCode = 429;
+            Response.Headers.RetryAfter = "60";
+            return Response.WriteAsJsonAsync(new { title = "Noto'g'ri API kalit bilan juda ko'p urinish. Birozdan keyin qayta urining", status = 429, code = "api_key_throttled" });
+        }
         if (Context.Items[PlanBlockKey] is PlanBlock b)
         {
             Response.StatusCode = 402;
@@ -289,6 +317,27 @@ public sealed class IntegrationStore(NpgsqlDataSource ds, ISecretProtector prote
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { error = "Xizmatga ulanib bo'lmadi"; }
         await SetStatus(a.OrgId, a.UserId, provider, error, ct);
         return Results.Ok(new { ok = error is null, error });
+    }
+
+    /// <summary>Bitta maxfiy maydonni server tomonida o'rnatish (masalan, generatsiya qilingan token) — chaqiruvchining tranzaksiyasida.</summary>
+    public async Task SetSecret(NpgsqlConnection c, NpgsqlTransaction tx, Guid org, string provider, string key, string value, CancellationToken ct)
+    {
+        var merged = new Dictionary<string, string>();
+        await using (var q = new NpgsqlCommand("select secret_enc from integrations where provider=@p for update", c, tx))
+        {
+            q.Parameters.AddWithValue("p", provider);
+            if (await q.ExecuteScalarAsync(ct) is byte[] old)
+                merged = JsonSerializer.Deserialize<Dictionary<string, string>>(protector.Unprotect(SecretPurpose, org, old)) ?? [];
+        }
+        merged[key] = value;
+        var item = IntegrationCatalog.Find(provider);
+        var first = item?.Fields.FirstOrDefault(f => f.Secret && merged.ContainsKey(f.Name));
+        var hint = first is null ? null : "…" + merged[first.Name][^Math.Min(4, merged[first.Name].Length)..];
+        await using var up = new NpgsqlCommand("update integrations set secret_enc = @s, secret_hint = @hint, updated_at = now(), row_version = row_version + 1 where provider = @p", c, tx);
+        up.Parameters.AddWithValue("p", provider);
+        up.Parameters.AddWithValue("s", protector.Protect(SecretPurpose, org, JsonSerializer.SerializeToUtf8Bytes(merged)));
+        up.Parameters.AddWithValue("hint", (object?)hint ?? DBNull.Value);
+        await up.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>Boshqa modullar uchun: yoqilgan ulanish sozlamalari va ochilgan sirlar (faqat server ichida).</summary>
@@ -537,7 +586,16 @@ public static class WebhookNetwork
                 || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127) || b[0] >= 224
                 || (b[0] == 192 && b[1] == 0 && b[2] == 0) || (b[0] == 198 && (b[1] == 18 || b[1] == 19));
         }
-        return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || ip.IsIPv6UniqueLocal;
+        if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || ip.IsIPv6UniqueLocal) return true;
+        var v6 = ip.GetAddressBytes();
+        // Ichki IPv4'ni o'z ichiga oluvchi o'tish manzillari: NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16),
+        // Teredo (2001::/32), IPv4-compatible (::/96) va hujjatlar diapazoni (2001:db8::/32) — hammasi rad etiladi
+        if (v6[0] == 0x00 && v6[1] == 0x64 && v6[2] == 0xff && v6[3] == 0x9b) return true;
+        if (v6[0] == 0x20 && v6[1] == 0x02) return true;
+        if (v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x00 && v6[3] == 0x00) return true;
+        if (v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0x0d && v6[3] == 0xb8) return true;
+        if (v6.Take(12).All(x => x == 0)) return true;
+        return false;
     }
 
     /// <summary>DNS javobi ham tekshiriladi (DNS rebinding): ulanish aynan tekshirilgan manzilga ochiladi.</summary>
@@ -641,6 +699,7 @@ public static class IntegrationsSetup
         s.AddHostedService(sp => sp.GetRequiredService<WebhookDispatcher>());
         // API kalit bo'yicha so'rovlar chegarasi (kalitning ochiq qismi bo'yicha; cookie so'rovlariga ta'sir qilmaydi)
         var perMinute = cfg.GetValue("ApiKeys:RateLimitPerMinute", 120);
+        s.AddSingleton<ApiKeyFailureThrottle>();
         s.Configure<RateLimiterOptions>(o =>
         {
             o.RejectionStatusCode = 429;
