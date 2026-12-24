@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCan } from '../frontend/hooks/useCan';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Search, Plus, Loader2, X, History, MessageSquare, BarChart3, Kanban as KanbanIcon } from 'lucide-react';
 import { Card } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -8,10 +8,13 @@ import { Input } from '../components/ui/input';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { apiErrorMessage } from '../lib/api';
 import { useDealHistory } from '../frontend/hooks/useDeals';
-import { useCustomers } from '../frontend/hooks/useCustomers';
 import {
-  KanbanDeal, KanbanStage, useCreateDeal, useKanban, useLossReasons, useMoveDeal, usePipelines,
+  KanbanDeal, KanbanStage, useCreateDeal, useKanban, usePipelines,
 } from '../frontend/hooks/usePipelines';
+import { MoveStageDialog, StagePicker } from '../components/MoveStageDialog';
+import { CustomerSelect } from '../components/RemoteSelect';
+import { Modal as Dialog } from '../components/ui/dialog';
+import { useNewParam } from '../lib/useNewParam';
 import { FunnelReport } from './sales/FunnelReport';
 import { useI18n } from '../lib/i18n';
 import { useMoney } from '../lib/money';
@@ -20,18 +23,7 @@ import { CurrencySelect } from '../components/CurrencySelect';
 const field = 'w-full p-2.5 rounded-md bg-white/5 border border-white/10 text-white text-sm placeholder:text-white/30 focus:outline-none focus:border-indigo-500';
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  const { t: tr } = useI18n();
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
-      <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl">
-        <div className="p-5 border-b border-white/10 flex justify-between items-center">
-          <h2 className="text-lg font-bold text-white">{title}</h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={tr('sl.close')} className="size-8 text-white/50 hover:text-white rounded-full"><X className="size-4" /></Button>
-        </div>
-        <div className="p-5">{children}</div>
-      </Card>
-    </div>
-  );
+  return <Dialog title={title} onClose={onClose}><div className="p-5">{children}</div></Dialog>;
 }
 
 export function SalesPage() {
@@ -40,17 +32,14 @@ export function SalesPage() {
   const { t: tr } = useI18n();
   const navigate = useNavigate();
   const { activeOrgId } = useAuth();
-  const { data: pipelines = [] } = usePipelines(activeOrgId);
-  const { data: reasons = [] } = useLossReasons(activeOrgId);
+  const { data: pipelines = [], isLoading: pipelinesLoading, error: pipelinesError, refetch: refetchPipelines } = usePipelines(activeOrgId);
   const [pipelineId, setPipelineId] = useState<string | null>(null);
   const [view, setView] = useState<'board' | 'report'>('board');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [move, setMove] = useState<{ deal: KanbanDeal; stage: KanbanStage } | null>(null);
-  const [notes, setNotes] = useState('');
-  const [lostReasonId, setLostReasonId] = useState('');
-  const [lostNote, setLostNote] = useState('');
   const [creating, setCreating] = useState(false);
+  useNewParam(() => setCreating(true), can('deals.write'));
 
   useEffect(() => {
     if (!pipelineId && pipelines.length) setPipelineId((pipelines.find((p) => p.isDefault) ?? pipelines[0]).id);
@@ -59,7 +48,6 @@ export function SalesPage() {
 
   const { data: board, isLoading, error } = useKanban(pipelineId);
   const { data: history = [], isLoading: historyLoading } = useDealHistory(selectedId);
-  const moveDeal = useMoveDeal();
 
   const q = search.trim().toLowerCase();
   const stages = useMemo(() => (board?.stages ?? []).map((s) => ({
@@ -72,18 +60,20 @@ export function SalesPage() {
     const id = e.dataTransfer.getData('text/plain');
     const deal = board?.stages.flatMap((s) => s.deals).find((d) => d.id === id);
     if (!deal || deal.stageId === stage.id) return;
-    setMove({ deal, stage }); setNotes(''); setLostReasonId(''); setLostNote(''); moveDeal.reset();
+    setMove({ deal, stage });
   };
-
-  const submitMove = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!move) return;
-    const lost = move.stage.kind === 'lost';
-    moveDeal.mutate({
-      id: move.deal.id, stageId: move.stage.id, notes: notes.trim() || undefined,
-      lostReasonId: lost ? lostReasonId : undefined, lostNote: lost ? lostNote.trim() || undefined : undefined,
-    }, { onSuccess: () => { setSelectedId(move.deal.id); setMove(null); } });
+  // Sudrashsiz o'tkazish (klaviatura, telefon): kartadagi ro'yxatdan bosqich tanlanadi
+  const pickStage = (deal: KanbanDeal, stageId: string) => {
+    const stage = board?.stages.find((s) => s.id === stageId);
+    if (stage && stage.id !== deal.stageId) setMove({ deal, stage });
   };
+  useEffect(() => {
+    if (!selectedId || move) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedId(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selectedId, move]);
+  const noPipelines = !pipelinesLoading && !pipelinesError && pipelines.length === 0;
 
   return (
     <div className="space-y-6 h-full flex flex-col relative overflow-hidden">
@@ -113,7 +103,17 @@ export function SalesPage() {
         <div className="flex-1 overflow-y-auto custom-scrollbar pb-6"><FunnelReport pipelineId={pipelineId} /></div>
       ) : (
         <div className="flex-1 overflow-x-auto custom-scrollbar pb-4 min-h-[500px]">
-          {isLoading || !pipelineId ? (
+          {pipelinesError ? (
+            <div className="p-12 text-center space-y-3" role="alert">
+              <p className="text-red-400">{tr('sl.pipelinesErr', { msg: apiErrorMessage(pipelinesError) })}</p>
+              <Button variant="ghost" onClick={() => refetchPipelines()} className="text-white border border-white/10 hover:bg-white/5">{tr('db.retry')}</Button>
+            </div>
+          ) : noPipelines ? (
+            <div className="p-12 text-center space-y-3" data-testid="no-pipelines">
+              <p className="text-white/60">{tr('sl.noPipelines')}</p>
+              <Link to="/settings?tab=pipelines" className="inline-block text-sm text-sky-400 hover:underline">{tr('sl.createPipeline')}</Link>
+            </div>
+          ) : isLoading || !pipelineId ? (
             <div className="flex h-80 items-center justify-center"><Loader2 className="size-8 animate-spin text-white/50" /></div>
           ) : error ? (
             <div className="p-12 text-center text-red-400">{tr('sl.loadErr', { msg: apiErrorMessage(error) })}</div>
@@ -138,13 +138,18 @@ export function SalesPage() {
                     {stage.deals.map((deal) => (
                       <div key={deal.id} draggable={can('deals.write')} onDragStart={(e) => { e.dataTransfer.setData('text/plain', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
                         onClick={() => setSelectedId(deal.id)}
-                        className="p-4 rounded-xl bg-black/40 border border-white/5 hover:bg-black/60 transition-all cursor-pointer group">
+                        role="button" tabIndex={0} aria-label={deal.title} data-testid="deal-card"
+                        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSelectedId(deal.id); } }}
+                        className="p-4 rounded-xl bg-black/40 border border-white/5 hover:bg-black/60 transition-all cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60">
                         <h4 className="font-semibold text-white text-sm group-hover:text-indigo-300 transition-colors">{deal.title}</h4>
                         <p className="text-xs text-white/50 mb-2 truncate">{deal.customerName || tr('sl.noCustomer')}</p>
                         <div className="flex items-center justify-between mt-2 pt-3 border-t border-white/5">
                           <span className="font-mono text-sm font-medium text-emerald-400/90">{money(deal.value, deal.currency)}</span>
                           {deal.expectedClose && <span className="text-[10px] text-white/40">{new Date(deal.expectedClose).toLocaleDateString()}</span>}
                         </div>
+                        {can('deals.write') && (
+                          <div className="mt-3"><StagePicker stages={board?.stages ?? []} currentId={deal.stageId} onPick={(sid) => pickStage(deal, sid)} testId="deal-stage-picker" /></div>
+                        )}
                       </div>
                     ))}
                     {stage.deals.length === 0 && (
@@ -159,41 +164,11 @@ export function SalesPage() {
         </div>
       )}
 
-      {move && (
-        <Modal title={tr('sl.moveTitle')} onClose={() => setMove(null)}>
-          <form onSubmit={submitMove} className="space-y-4">
-            <p className="text-sm text-white/60">{tr('sl.moveText', { title: move.deal.title, from: move.deal.stage, to: move.stage.name })}</p>
-            {move.stage.kind === 'lost' && (
-              <>
-                <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium" htmlFor="lost-reason">{tr('sl.lostReason')}</label>
-                  <select id="lost-reason" required value={lostReasonId} onChange={(e) => setLostReasonId(e.target.value)} className={field}>
-                    <option value="">{tr('sl.pickReason')}</option>
-                    {reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-white/70 mb-1 font-medium" htmlFor="lost-note">{tr('sl.extraNote')}</label>
-                  <textarea id="lost-note" maxLength={1000} value={lostNote} onChange={(e) => setLostNote(e.target.value)} className={`${field} h-16`} />
-                </div>
-              </>
-            )}
-            <div>
-              <label className="block text-xs text-white/70 mb-1 font-medium" htmlFor="move-notes">{tr('sl.notes')}</label>
-              <textarea id="move-notes" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={tr('sl.notesPh')} className={`${field} h-20`} />
-            </div>
-            {moveDeal.error && <p role="alert" className="text-sm text-red-300">{apiErrorMessage(moveDeal.error)}</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setMove(null)} className="text-white hover:bg-white/5">{tr('c.cancel')}</Button>
-              <Button type="submit" disabled={moveDeal.isPending} className="bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer">{moveDeal.isPending ? tr('sl.saving') : tr('sl.moveBtn')}</Button>
-            </div>
-          </form>
-        </Modal>
-      )}
+      {move && <MoveStageDialog deal={move.deal} stage={move.stage} onClose={() => setMove(null)} onDone={() => setSelectedId(move.deal.id)} />}
 
       {creating && pipelineId && <CreateDeal pipelineId={pipelineId} onClose={() => setCreating(false)} />}
 
-      <aside className={`fixed top-0 right-0 h-full w-96 z-40 bg-[#0d0d11]/95 border-l border-white/10 backdrop-blur-xl shadow-2xl transition-transform duration-300 flex flex-col ${selected ? 'translate-x-0' : 'translate-x-full'}`} aria-hidden={!selected}>
+      <aside className={`fixed top-0 right-0 h-full w-full sm:w-96 z-[56] bg-[#0d0d11]/95 border-l border-white/10 backdrop-blur-xl shadow-2xl transition-transform duration-300 flex flex-col ${selected ? 'translate-x-0' : 'translate-x-full'}`} aria-hidden={!selected} inert={!selected} aria-label={tr('sl.deal')}>
         <div className="p-6 border-b border-white/10 flex justify-between items-center shrink-0">
           <h2 className="text-lg font-bold text-white font-display">{tr('sl.deal')}</h2>
           <Button variant="ghost" size="icon" aria-label={tr('sl.close')} onClick={() => setSelectedId(null)} className="size-8 text-white/50 hover:text-white rounded-full bg-white/5"><X className="size-4" /></Button>
@@ -209,6 +184,12 @@ export function SalesPage() {
               </div>
               <Button variant="outline" className="w-full mt-2 bg-transparent border-white/10 text-white/70 hover:text-white" onClick={() => navigate(`/deals/${selected.id}`)}>{tr('sl.openFull')}</Button>
             </div>
+            {can('deals.write') && (
+              <div>
+                <label htmlFor="panel-stage" className="block text-[10px] text-white/40 uppercase tracking-wider font-semibold mb-1">{tr('sl.moveTo')}</label>
+                <StagePicker id="panel-stage" stages={board?.stages ?? []} currentId={selected.stageId} onPick={(sid) => pickStage(selected, sid)} className="w-full h-9 rounded-md bg-black/40 border border-white/10 text-white text-sm px-2" />
+              </div>
+            )}
             <div className="space-y-3">
               <div className="flex items-center gap-2"><History className="size-4 text-white/70" /><h4 className="text-sm font-semibold text-white">{tr('sl.history')}</h4></div>
               <div className="space-y-4 relative pl-4 border-l border-white/10 ml-2 pt-2">
@@ -234,7 +215,6 @@ export function SalesPage() {
 
 function CreateDeal({ pipelineId, onClose }: { pipelineId: string; onClose: () => void }) {
   const { t: tr } = useI18n();
-  const { data: customers } = useCustomers(1, 100);
   const create = useCreateDeal();
   const [title, setTitle] = useState('');
   const [value, setValue] = useState('');
@@ -255,10 +235,7 @@ function CreateDeal({ pipelineId, onClose }: { pipelineId: string; onClose: () =
           <input type="number" min={0} step="any" placeholder={tr('sl.amountPh')} value={value} onChange={(e) => setValue(e.target.value)} className={field} />
           <CurrencySelect short value={currency} onChange={setPicked} className={`${field} !w-28`} />
         </div>
-        <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className={field} aria-label={tr('sl.customer')}>
-          <option value="">{tr('sl.customerOpt')}</option>
-          {customers?.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <CustomerSelect value={customerId} onChange={(v) => setCustomerId(v)} className={field} ariaLabel={tr('sl.customer')} placeholder={tr('sl.customerOpt')} testId="deal-customer" />
         <label className="block text-xs text-white/60">{tr('sl.expected')}<input type="date" value={close} onChange={(e) => setClose(e.target.value)} className={`${field} mt-1`} /></label>
         {create.error && <p role="alert" className="text-sm text-red-300">{apiErrorMessage(create.error)}</p>}
         <div className="flex justify-end gap-2">

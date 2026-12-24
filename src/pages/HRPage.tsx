@@ -11,6 +11,8 @@ import { Badge } from '../components/ui/badge';
 import { useEmployees } from '../frontend/hooks/useEmployees';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
+import { askConfirm, toastError } from '../components/ui/dialog';
+import { TruncatedNotice } from '../components/TruncatedNotice';
 
 export function HRPage() {
   const can = useCan();
@@ -49,18 +51,20 @@ export function HRPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+      <TruncatedNotice path="/employees" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 mb-6">
         {[
           { title: tr('hr.total'), value: String(employees.length), icon: Briefcase, color: 'text-purple-400' },
           { title: tr('hr.depts'), value: String(new Set(employees.map((e) => e.department).filter(Boolean)).size), icon: Filter, color: 'text-indigo-400' },
-          { title: tr('hr.open'), value: '—', icon: Search, color: 'text-sky-400' },
-          { title: tr('hr.attend'), value: '—', icon: Calendar, color: 'text-emerald-400' }
+          // Bo'sh lavozim / davomat ma'lumoti tizimda yo'q — o'rniga mavjud holatlardan hisoblanadi
+          { title: tr('hr.activeCount'), value: String(employees.filter((e) => (e.status ?? 'Active') === 'Active').length), icon: Search, color: 'text-sky-400' },
+          { title: tr('hr.onLeave'), value: String(employees.filter((e) => e.status === 'On Leave').length), icon: Calendar, color: 'text-emerald-400' }
         ].map((stat, i) => (
           <Card key={i} className="glass-card border-white/10 backdrop-blur-md hover:bg-white/5 transition-colors">
              <CardContent className="p-6">
                <div className="flex justify-between items-center mb-4">
                  <p className="text-sm font-medium text-white/50">{stat.title}</p>
-                 <stat.icon className={`size-4 ${stat.color}`} />
+                 <stat.icon className={`size-4 ${stat.color}`} aria-hidden="true" />
                </div>
                <p className="text-3xl font-display font-bold text-white">{stat.value}</p>
              </CardContent>
@@ -129,7 +133,7 @@ export function HRPage() {
                     <td className="px-6 py-4 text-right">
                       {can('employees.write') && <Button variant="ghost" size="icon" aria-label={tr('c.edit')} onClick={() => setEditing(employee)}><Pencil className="size-4 text-white/60" /></Button>}
                       {can('employees.delete') && <Button variant="ghost" size="icon" aria-label={tr('c.delete')}
-                        onClick={() => confirm(tr('c.deleteConfirm', { name: employee.name })) && remove.mutate(employee.id!, { onError: (e) => alert(apiErrorMessage(e)) })}><Trash2 className="size-4 text-white/60" /></Button>}
+                        onClick={() => void askConfirm({ message: tr('c.deleteConfirm', { name: employee.name }), danger: true }).then((ok) => ok && remove.mutate(employee.id!, { onError: (e) => toastError(apiErrorMessage(e)) }))}><Trash2 className="size-4 text-white/60" /></Button>}
                     </td>
                   </tr>
                 ))}

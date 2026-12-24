@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
 import { Notice, Section, btnDanger, btnGhost, btnPrimary, inputClass, selectClass } from './settings/ui';
 import { useApiKeyActions, useApiKeys, useApiScopes, useDeliveries, useWebhookActions, useWebhookEvents, useWebhooks, type WebhookView } from '../frontend/hooks/useIntegrations';
+import { askConfirm } from '../components/ui/dialog';
 
 /** Tashqi dasturlar uchun: API kalitlari, webhooklar va qisqa qo'llanma. */
 export function DeveloperCenterPage() {
@@ -104,7 +105,7 @@ function ApiKeys() {
                 <td className="text-xs text-white/60">{formatDateTime(k.lastUsedAt)}</td>
                 <td className="text-xs text-white/60">{k.revokedAt ? t('dv.revoked') : formatDateTime(k.expiresAt)}</td>
                 <td className="text-right">{!k.revokedAt && (
-                  <button className={btnDanger} disabled={revoke.isPending} onClick={() => { if (confirm(t('dv.revokeConfirm', { name: k.name }))) revoke.mutate(k.id); }}>{t('dv.revoke')}</button>
+                  <button className={btnDanger} disabled={revoke.isPending} onClick={() => { void askConfirm({ message: t('dv.revokeConfirm', { name: k.name }), danger: true }).then((ok) => { if (ok) revoke.mutate(k.id); }); }}>{t('dv.revoke')}</button>
                 )}</td>
               </tr>
             ))}
@@ -163,7 +164,7 @@ function Webhooks() {
                 <label className="flex items-center gap-1 text-xs text-white/70"><input type="checkbox" checked={h.enabled} onChange={(e) => patch.mutate({ id: h.id, enabled: e.target.checked })} />{t('in.enabled')}</label>
                 <button className={btnGhost} onClick={() => ping.mutate(h.id)}>{t('dv.ping')}</button>
                 <button className={btnGhost} onClick={() => setOpen(open === h.id ? null : h.id)}>{t('dv.deliveries')}</button>
-                <button className={btnDanger} onClick={() => { if (confirm(t('dv.deleteHookConfirm'))) remove.mutate(h.id); }}>{t('c.delete')}</button>
+                <button className={btnDanger} onClick={() => { void askConfirm({ message: t('dv.deleteHookConfirm'), danger: true }).then((ok) => { if (ok) remove.mutate(h.id); }); }}>{t('c.delete')}</button>
               </div>
             </div>
             {open === h.id && <Deliveries hook={h} />}

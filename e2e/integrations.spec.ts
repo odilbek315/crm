@@ -45,8 +45,8 @@ test('Dasturchilar: API kalit bir marta ko\'rsatiladi, ishlaydi va bekor qilinad
   await page.getByRole('button', { name: 'Saqlab oldim' }).click();
   await expect(page.getByTestId('one-time-secret')).toHaveCount(0);
   const row = page.getByRole('row').filter({ hasText: name });
-  page.once('dialog', (d) => d.accept());
   await row.getByRole('button', { name: 'Bekor qilish' }).click();
+  await page.getByTestId('confirm-ok').click(); // tasdiq oynasi (window.confirm o'rniga)
   await expect(row.getByText('Bekor qilingan')).toBeVisible();
   const revoked = await request.get('/api/v1/customers', { headers: { Authorization: `Bearer ${key}` } });
   expect(revoked.status()).toBe(401);

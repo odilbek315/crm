@@ -4,6 +4,7 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, TeamView, useMembers, useOrgMutation, useTeams } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, selectClass, inputClass, btnPrimary, btnGhost, btnDanger } from './ui';
+import { askConfirm } from '../../components/ui/dialog';
 
 const KINDS = ['branch', 'department', 'group'] as const;
 
@@ -54,7 +55,7 @@ export function TeamsTab({ access }: { access: MyAccess }) {
                       <option value="__root">{tr('tm.toRoot')}</option>
                       {teams.filter((x) => x.id !== t.id && !x.path.startsWith(t.path + '.')).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </select>
-                    <button className={btnDanger} onClick={() => confirm(tr('tm.deleteConfirm', { name: t.name })) && remove.mutate(t.id)}>{tr('c.delete')}</button>
+                    <button className={btnDanger} onClick={() => void askConfirm({ message: tr('tm.deleteConfirm', { name: t.name }), danger: true }).then((ok) => ok && remove.mutate(t.id))}>{tr('c.delete')}</button>
                   </span>
                 )}
               </li>

@@ -261,13 +261,31 @@ public sealed class EInvoiceStore(NpgsqlDataSource ds)
         return await q.ExecuteScalarAsync(ct) is not null;
     }
 
+    /// <summary>
+    /// Fakturani qulflaydi (ko'lam bilan) va holatini qaytaradi; ko'rinmasa null.
+    /// Qulf tartibi hamma joyda: avval invoices, keyin invoice_einvoices (bekor qilish bilan poyga bo'lmasin).
+    /// </summary>
+    private static async Task<string?> LockInvoice(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, HttpContext h, CancellationToken ct)
+    {
+        var grant = h.Access().Grant("invoices.write");
+        await using var q = new NpgsqlCommand($"select i.status from invoices i where i.id = @id and i.deleted_at is null and {ScopeFilter.Where(grant, "i")} for update", c, tx);
+        q.Parameters.AddWithValue("id", id);
+        ScopeFilter.Bind(q, grant);
+        return await q.ExecuteScalarAsync(ct) as string;
+    }
+
+    private static IResult CancelledInvoice() =>
+        Problem(409, "Bekor qilingan hisob-faktura uchun e-faktura yaratib/o'zgartirib bo'lmaydi", "invoice_cancelled");
+
     /// <summary>E-faktura yaratish (qoralama): tekshiruvdan o'tsa, tarkib nusxasi saqlanadi.</summary>
     public async Task<IResult> Create(Guid id, EInvoiceCreate r, HttpContext h, CancellationToken ct)
     {
         var a = h.Access();
         var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(a.OrgId, a.UserId), ct);
         await using var _ = c; await using var __ = tx;
-        if (!await Visible(c, tx, id, h, ct)) return Problem(404, "Faktura topilmadi");
+        var invStatus = await LockInvoice(c, tx, id, h, ct);
+        if (invStatus is null) return Problem(404, "Faktura topilmadi");
+        if (invStatus == "Cancelled") return CancelledInvoice();
         await using (var lk = new NpgsqlCommand("select status from invoice_einvoices where invoice_id = @id for update", c, tx))
         {
             lk.Parameters.AddWithValue("id", id);
@@ -308,7 +326,10 @@ public sealed class EInvoiceStore(NpgsqlDataSource ds)
         var a = h.Access();
         var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(a.OrgId, a.UserId), ct);
         await using var _ = c; await using var __ = tx;
-        if (!await Visible(c, tx, id, h, ct)) return Problem(404, "Faktura topilmadi");
+        var invStatus = await LockInvoice(c, tx, id, h, ct);
+        if (invStatus is null) return Problem(404, "Faktura topilmadi");
+        // Bekor qilingan faktura e-fakturasini faqat bekor qilish/rad etish mumkin
+        if (invStatus == "Cancelled" && r.Status is "draft" or "sent" or "signed") return CancelledInvoice();
         string from;
         await using (var q = new NpgsqlCommand("select status from invoice_einvoices where invoice_id = @id for update", c, tx))
         {

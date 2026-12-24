@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FormModal, toBody, type FormValues } from '../components/FormModal';
-import { useCustomers } from '../frontend/hooks/useCustomers';
 import { apiErrorMessage } from '../lib/api';
 import { useCan } from '../frontend/hooks/useCan';
 import { useQuery } from '@tanstack/react-query';
@@ -19,6 +18,9 @@ import { ChevronLeft, Target, Building2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { useI18n } from '../lib/i18n';
 import { useMoney } from '../lib/money';
+import { MoveStageDialog, StagePicker } from '../components/MoveStageDialog';
+import { useConfirm, useToast } from '../components/ui/dialog';
+import type { PipelineStage } from '../frontend/hooks/usePipelines';
 
 export function DealDetailPage() {
   const can = useCan();
@@ -41,12 +43,14 @@ export function DealDetailPage() {
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { data: customerList } = useCustomers(1, 100);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [moveTo, setMoveTo] = useState<PipelineStage | null>(null);
   const edit = useMutation({ mutationFn: async (v: FormValues) => api.patch(`/deals/${id}`, toBody(v, ['value'], true)), onSuccess: () => qc.invalidateQueries() });
   const remove = useMutation({
     mutationFn: async () => api.delete(`/deals/${id}`),
     onSuccess: () => { qc.invalidateQueries(); navigate('/sales'); },
-    onError: (e) => alert(apiErrorMessage(e)),
+    onError: (e) => toast.error(apiErrorMessage(e)),
   });
 
   if (isLoading) return <p className="text-white/50 p-6">{tr('c.loading')}</p>;
@@ -65,16 +69,25 @@ export function DealDetailPage() {
   const dealStages = pipeline?.stages ?? [];
   const currentStageIndex = Math.max(0, dealStages.findIndex((s) => s.id === deal.stageId));
   const lost = deal.outcome === 'lost';
+  const pickStage = (stageId: string) => { const st = dealStages.find((x) => x.id === stageId); if (st && st.id !== deal.stageId) setMoveTo(st); };
+  const canMove = can('deals.write');
+  const removeDeal = async () => {
+    if (await confirm({ message: tr('c.deleteConfirm', { name: deal.title }), danger: true, confirmLabel: tr('c.delete') })) remove.mutate();
+  };
+  // Tahrirlash: oddiy maydonlar PATCH bilan; bosqich o'zgarsa — bosqich oynasi (izoh, yutqazish sababi)
+  const saveEdit = async (v: FormValues) => {
+    const { stageId, ...rest } = v;
+    await edit.mutateAsync(rest);
+    if (stageId && stageId !== deal.stageId) setTimeout(() => pickStage(stageId), 0);
+  };
 
   return (
     <div className="space-y-6 flex flex-col h-full">
-      <div className="flex items-center gap-4 shrink-0 mb-2">
-        <Link to="/sales">
-          <Button variant="ghost" size="icon" className="text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5">
-             <ChevronLeft className="size-5" />
-          </Button>
+      <div className="flex flex-wrap items-center gap-4 shrink-0 mb-2">
+        <Link to="/sales" aria-label={tr('dd.backSales')} className="inline-flex size-9 items-center justify-center text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5">
+          <ChevronLeft className="size-5" />
         </Link>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{deal.title}</h1>
           <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
             <Building2 className="size-4" /> {customer?.name || tr('sl.noCustomer')} • {tr('dd.expected')}: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
@@ -83,20 +96,28 @@ export function DealDetailPage() {
         <OwnerSelect resource="deals" id={deal.id} ownerUserId={deal.ownerUserId} />
         <div className="flex gap-2">
           {can('deals.write') && <Button variant="outline" onClick={() => setEditing(true)} className="bg-transparent border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
-          {can('deals.delete') && <Button variant="outline" onClick={() => confirm(tr('c.deleteConfirm', { name: deal.title })) && remove.mutate()} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
+          {can('deals.delete') && <Button variant="outline" onClick={removeDeal} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
         </div>
       </div>
 
       <div className="grid md:grid-cols-4 gap-6 shrink-0">
         <Card className="glass-card border-white/10 p-6 md:col-span-3">
-           <p className="text-xs text-white/40 uppercase tracking-wider mb-4 font-semibold">{tr('dd.stagePath')}</p>
+           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+             <p className="text-xs text-white/40 uppercase tracking-wider font-semibold">{tr('dd.stagePath')}</p>
+             {canMove && dealStages.length > 0 && (
+               <StagePicker stages={dealStages} currentId={deal.stageId} onPick={pickStage} testId="deal-stage-select"
+                 className="h-8 rounded-md bg-black/40 border border-white/10 text-white text-xs px-2 max-w-[60%]" />
+             )}
+           </div>
            <div className="relative pt-4 pb-2">
               <div className="absolute top-1/2 left-0 w-full h-1 bg-white/10 -translate-y-1/2 rounded-full z-0" />
               <div className={`absolute top-1/2 left-0 h-1 ${lost ? 'bg-red-500' : 'bg-emerald-500'} -translate-y-1/2 rounded-full z-0 transition-all duration-1000`} style={{ width: `${(currentStageIndex / Math.max(1, dealStages.length - 1)) * 100}%` }} />
               
               <div className="relative z-10 flex justify-between">
                 {dealStages.map((stage, idx) => (
-                  <div key={stage.id} className="flex flex-col items-center gap-2 max-w-[80px]">
+                  <button type="button" key={stage.id} disabled={!canMove || stage.id === deal.stageId} onClick={() => pickStage(stage.id)}
+                    aria-label={tr('dd.moveToStage', { stage: stage.name })} aria-current={stage.id === deal.stageId ? 'step' : undefined}
+                    className="flex flex-col items-center gap-2 max-w-[80px] enabled:cursor-pointer disabled:cursor-default rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60">
                     <div className={`size-4 rounded-full border-2 transition-colors ${
                       idx <= currentStageIndex 
                         ? 'bg-emerald-500 border-black shadow-[0_0_10px_rgba(16,185,129,0.5)]' 
@@ -105,7 +126,7 @@ export function DealDetailPage() {
                     <span className={`text-[10px] font-medium text-center ${idx <= currentStageIndex ? 'text-white' : 'text-white/40'}`}>
                       {stage.name}
                     </span>
-                  </div>
+                  </button>
                 ))}
               </div>
            </div>
@@ -187,22 +208,22 @@ export function DealDetailPage() {
         {activeTab === 'docs' && <LinkedList route="documents" filter={{ dealId: id }} empty={tr('dd.noDocs')} />}
       </div>
 
+      {moveTo && <MoveStageDialog deal={{ id: deal.id, title: deal.title, stage: deal.stage }} stage={moveTo} onClose={() => setMoveTo(null)} />}
+
       {editing && (
         <FormModal
           title={tr('dd.editTitle')}
-          initial={{ title: deal.title, value: String(deal.value ?? ''), currency: deal.currency, expectedClose: deal.expectedClose ?? '', customerId: deal.customerId ?? '' }}
+          initial={{ title: deal.title, value: String(deal.value ?? ''), currency: deal.currency, expectedClose: deal.expectedClose ?? '', customerId: deal.customerId ?? '', stageId: deal.stageId ?? '' }}
           fields={[
             { name: 'title', label: tr('sl.dealName'), required: true },
             { name: 'value', label: tr('sl.amount'), type: 'number', min: 0, required: true },
             { name: 'currency', label: tr('org.currency'), type: 'currency' },
             { name: 'expectedClose', label: tr('sl.expected'), type: 'date' },
-            { name: 'customerId', label: tr('sl.customer'), type: 'select', options: [
-              { value: '', label: tr('sl.noCustomer') },
-              ...(customer && !customerList?.data.some((c) => c.id === customer.id) ? [{ value: customer.id as string, label: customer.name as string }] : []),
-              ...(customerList?.data ?? []).map((c) => ({ value: c.id!, label: c.name })),
-            ] },
+            { name: 'customerId', label: tr('sl.customer'), type: 'customer', initialLabel: customer?.name },
+            ...(dealStages.length ? [{ name: 'stageId', label: tr('sl.stage'), type: 'select' as const, options: dealStages.map((st) => ({ value: st.id, label: st.name })),
+              hint: tr('dd.stageHint') }] : []),
           ]}
-          onSubmit={(v) => edit.mutateAsync(v)}
+          onSubmit={saveEdit}
           onClose={() => setEditing(false)}
         />
       )}

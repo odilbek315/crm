@@ -103,6 +103,30 @@ public class EInvoiceTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         using var ej = JsonDocument.Parse(await exp.Content.ReadAsStringAsync());
         Assert.Equal("12/2026", ej.RootElement.GetProperty("contractDoc").GetProperty("number").GetString());
         Assert.Equal(1L, await f.Scalar($"select count(*) from audit_log where org_id = '{org}' and action = 'einvoice.created'"));
+
+        // Faktura bekor qilinishi: imzolangan e-faktura to'sadi; qoralama birga bekor bo'ladi; keyin yaratish/yuborish yo'q
+        var signedCancel = await o.Post($"/api/v1/invoices/{inv2}/cancel");
+        Assert.Equal(HttpStatusCode.Conflict, signedCancel.StatusCode);
+        Assert.Contains("einvoice_active", await signedCancel.Content.ReadAsStringAsync());
+        async Task<Guid> NewInvoice() => await Id(await o.Post("/api/v1/invoices", new { customerId = cust, dueDate = "2030-01-01", vatMode = "added", items = new object[] { new { productId = svc, quantity = 1 } } }));
+        var inv3 = await NewInvoice();
+        await J(await o.Post($"/api/v1/einvoice/invoices/{inv3}", new { contractNumber = "13/2026", contractDate = "2026-01-15" }));
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Post($"/api/v1/invoices/{inv3}/cancel")).StatusCode);
+        Assert.Equal("cancelled", (await J(await o.Get($"/api/v1/einvoice/invoices/{inv3}"))).GetProperty("document").GetProperty("status").GetString());
+        var recreate = await o.Post($"/api/v1/einvoice/invoices/{inv3}", new { contractNumber = "13/2026", contractDate = "2026-01-15" });
+        Assert.Equal(HttpStatusCode.Conflict, recreate.StatusCode);
+        Assert.Contains("invoice_cancelled", await recreate.Content.ReadAsStringAsync());
+
+        // Rad etilgan e-faktura bekor qilishni to'smaydi; bekor qilingan fakturada faqat "cancelled" holatiga o'tish mumkin
+        var inv4 = await NewInvoice();
+        await J(await o.Post($"/api/v1/einvoice/invoices/{inv4}", new { contractNumber = "14/2026", contractDate = "2026-01-15" }));
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Patch($"/api/v1/einvoice/invoices/{inv4}/status", new { status = "sent" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Patch($"/api/v1/einvoice/invoices/{inv4}/status", new { status = "rejected" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Post($"/api/v1/invoices/{inv4}/cancel")).StatusCode);
+        var resend = await o.Patch($"/api/v1/einvoice/invoices/{inv4}/status", new { status = "sent" });
+        Assert.Equal(HttpStatusCode.Conflict, resend.StatusCode);
+        Assert.Contains("invoice_cancelled", await resend.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Patch($"/api/v1/einvoice/invoices/{inv4}/status", new { status = "cancelled" })).StatusCode);
     }
 
     [Fact]
@@ -118,6 +142,19 @@ public class EInvoiceTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await s.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(email), name = "Sotuvchi", password = IdentityTests.Pw })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await s.Get($"/api/v1/einvoice/invoices/{inv}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await s.Put("/api/v1/org/requisites", new { tin = "123456789" })).StatusCode);
+
+        // Ko'rish butun korxona, yozish faqat o'ziniki: begona fakturani ko'radi, lekin e-faktura/bekor qilish — 404
+        var role = await Id(await o.Post("/api/v1/roles", new { name = "Ko'ruvchi-hisobchi", permissions = new Dictionary<string, string> { ["invoices.read"] = "org", ["invoices.write"] = "own" } }));
+        var email2 = IdentityTests.Email();
+        Assert.Equal(HttpStatusCode.Accepted, (await o.Post("/api/v1/orgs/current/invites", new { email = email2, roleId = role })).StatusCode);
+        var rw = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.OK, (await rw.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(email2), name = "Hisobchi", password = IdentityTests.Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rw.Get($"/api/v1/einvoice/invoices/{inv}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Post($"/api/v1/einvoice/invoices/{inv}", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Patch($"/api/v1/einvoice/invoices/{inv}/status", new { status = "cancelled" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Post($"/api/v1/invoices/{inv}/cancel")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rw.Post($"/api/v1/invoices/{inv}/pay")).StatusCode);
+        Assert.Equal("Unpaid", (string?)await f.Scalar($"select status from invoices where id = '{inv}'"));
 
         await f.Scalar($"update org_subscriptions set trial_ends_at = now() - interval '1 day' where org_id = '{org}' returning 1");
         f.Services.GetRequiredService<IPlanService>().Invalidate(org);

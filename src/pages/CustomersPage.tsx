@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useCan } from '../frontend/hooks/useCan';
 import { Plus, Search, Loader2, Trash2, Edit, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
 import { ImportModal } from '../components/ImportModal';
@@ -19,6 +19,8 @@ import { apiErrorMessage } from '../lib/api';
 import { tv } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 import { CurrencySelect } from '../components/CurrencySelect';
+import { useConfirm, useDialog, useToast } from '../components/ui/dialog';
+import { useNewParam } from '../lib/useNewParam';
 
 export function CustomersPage() {
   const can = useCan();
@@ -28,12 +30,18 @@ export function CustomersPage() {
   const { t } = useI18n();
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
+  const [q, setQ] = useState('');
+  const confirm = useConfirm();
+  const toast = useToast();
+  // Qidiruv serverda (barcha sahifalar bo'yicha), kechiktirib; yangi qidiruvda 1-sahifaga qaytadi
+  useEffect(() => { const h = setTimeout(() => { setQ(searchQuery.trim()); setPage(1); }, 300); return () => clearTimeout(h); }, [searchQuery]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<any>(null);
   
   const [formData, setFormData] = useState({
     name: '',
     email: '',
+    phone: '',
     company: '',
     status: 'Active',
     value: 0,
@@ -41,7 +49,7 @@ export function CustomersPage() {
   });
 
   // Fetch paginated customers from backend
-  const { data: customersResponse, isLoading, error } = useCustomers(page);
+  const { data: customersResponse, isLoading, error, isFetching } = useCustomers(page, 10, q);
   
   // CRUD mutations
   const createCustomerMutation = useCreateCustomer();
@@ -58,6 +66,7 @@ export function CustomersPage() {
       setFormData({
         name: customer.name,
         email: customer.email,
+        phone: customer.phone || '',
         company: customer.company || '',
         status: customer.status,
         value: customer.value || 0,
@@ -71,7 +80,14 @@ export function CustomersPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: '', email: '', company: '', status: 'Active', value: 0, currency: '' });
+    setFormData({ name: '', email: '', phone: '', company: '', status: 'Active', value: 0, currency: '' });
+  };
+  useNewParam(() => handleOpenModal(), can('customers.write'));
+  const closeModal = () => setIsModalOpen(false);
+  const dialogRef = useDialog(closeModal);
+  const removeCustomer = async (customer: { id?: string; name: string }) => {
+    if (!(await confirm({ message: t('cu.deleteConfirm', { name: customer.name }), danger: true, confirmLabel: t('c.delete') }))) return;
+    deleteCustomerMutation.mutate(customer.id!, { onError: (e) => toast.error(apiErrorMessage(e)) });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -100,12 +116,8 @@ export function CustomersPage() {
   const customers = customersResponse?.data || [];
   const meta = customersResponse?.meta;
 
-  // Filter customers matching the search query locally on the current page
-  const filteredCustomers = customers.filter(c => 
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    (c.company && c.company.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    c.email.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Qidiruv serverda bajariladi (q) — bu yerda faqat joriy sahifa natijasi
+  const filteredCustomers = customers;
 
   return (
     <div className="space-y-6">
@@ -135,8 +147,11 @@ export function CustomersPage() {
               placeholder={t('cu.search')} 
               className="pl-9 bg-black/40 border-white/10 text-white placeholder:text-white/30 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)]"
               value={searchQuery}
+              aria-label={t('cu.search')}
+              data-testid="customer-search"
               onChange={(e) => setSearchQuery(e.target.value)}
             />
+            {isFetching && !isLoading && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 size-4 animate-spin text-white/40" />}
           </div>
         </div>
         
@@ -168,7 +183,7 @@ export function CustomersPage() {
                         </div>
                         <div>
                           <Link to={`/customers/${customer.id}`} className="font-medium text-white hover:text-sky-400 hover:underline">{customer.name}</Link>
-                          <div className="text-xs text-white/50 mt-0.5">{customer.email} {customer.company && `• ${customer.company}`}</div>
+                          <div className="text-xs text-white/50 mt-0.5">{[customer.email, customer.phone, customer.company].filter(Boolean).join(' • ')}</div>
                         </div>
                       </div>
                     </td>
@@ -181,15 +196,11 @@ export function CustomersPage() {
                       <span className="font-medium text-white">{money(customer.value, (customer as any).currency)}</span>
                     </td>
                     <td className="px-6 py-4 text-right pr-6">
-                      <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        {can('customers.write') && (<Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => handleOpenModal(customer)}>
+                      <div className="flex items-center justify-end gap-2 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100">
+                        {can('customers.write') && (<Button variant="ghost" size="icon" className="size-8 cursor-pointer" aria-label={t('cu.editAria', { name: customer.name })} onClick={() => handleOpenModal(customer)}>
                           <Edit className="size-4 text-white/60 hover:text-sky-400" />
                         </Button>)}
-                        {can('customers.delete') && (<Button variant="ghost" size="icon" className="size-8 cursor-pointer" onClick={() => {
-                          if (confirm(t('cu.deleteConfirm', { name: customer.name }))) {
-                            deleteCustomerMutation.mutate(customer.id!, { onError: (e) => alert(apiErrorMessage(e)) });
-                          }
-                        }}>
+                        {can('customers.delete') && (<Button variant="ghost" size="icon" className="size-8 cursor-pointer" aria-label={t('cu.deleteAria', { name: customer.name })} onClick={() => removeCustomer(customer)}>
                           <Trash2 className="size-4 text-white/60 hover:text-red-400" />
                         </Button>)}
                       </div>
@@ -201,7 +212,7 @@ export function CustomersPage() {
           )}
           {!isLoading && filteredCustomers.length === 0 && (
             <div className="p-12 text-center text-white/40">
-              {t('cu.none')}
+              {q ? t('cu.noneSearch', { q }) : t('cu.none')}
             </div>
           )}
         </div>
@@ -240,7 +251,7 @@ export function CustomersPage() {
 
       {/* New/Edit Customer Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="cu-modal-title">
+        <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-labelledby="cu-modal-title">
           <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10">
               <h2 id="cu-modal-title" className="text-xl font-bold text-white">{editingCustomer ? t('cu.edit') : t('cu.new')}</h2>
@@ -253,6 +264,10 @@ export function CustomersPage() {
               <div>
                 <label htmlFor="cu-email" className="block text-xs text-white/70 mb-1 font-medium">{t('c.email')}</label>
                 <Input id="cu-email" required type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+              </div>
+ <div>
+                <label htmlFor="cu-phone" className="block text-xs text-white/70 mb-1 font-medium">{t('c.phone')}</label>
+                <Input id="cu-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={50} value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} placeholder="+998 90 123 45 67" className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
                 <label htmlFor="cu-company" className="block text-xs text-white/70 mb-1 font-medium">{t('c.company')}</label>
@@ -280,7 +295,7 @@ export function CustomersPage() {
               </div>
               {saveError ? <p role="alert" className="text-sm text-red-400">{apiErrorMessage(saveError)}</p> : null}
               <div className="flex justify-end gap-2 mt-6">
-                <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">{t('c.cancel')}</Button>
+                <Button type="button" variant="ghost" onClick={closeModal} className="text-white hover:bg-white/5">{t('c.cancel')}</Button>
                 <Button 
                   type="submit" 
                   disabled={createCustomerMutation.isPending || updateCustomerMutation.isPending} 

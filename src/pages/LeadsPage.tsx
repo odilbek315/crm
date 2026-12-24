@@ -14,6 +14,8 @@ import { Link } from 'react-router-dom';
 import { useI18n } from '../lib/i18n';
 import { tv } from '../lib/i18n-util';
 import { sourceOptions, useLeadSources } from '../frontend/hooks/useLeadSources';
+import { TruncatedNotice } from '../components/TruncatedNotice';
+import { useNewParam } from '../lib/useNewParam';
 
 const STAGES = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Unqualified', 'Converted'] as const;
 
@@ -30,6 +32,7 @@ export function LeadsPage() {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const has = useFeature();
+  useNewParam(() => setCreating(true), can('leads.write'));
 
   const q = searchQuery.toLowerCase();
   const filteredLeads = leads.filter(lead =>
@@ -54,6 +57,7 @@ export function LeadsPage() {
         </div>
       </div>
       {importing && <ImportModal entity="leads" onClose={() => setImporting(false)} />}
+      <TruncatedNotice path="/leads" />
 
       <div className="flex flex-col sm:flex-row gap-4 items-center shrink-0">
         <div className="relative flex-1 w-full max-w-sm">
@@ -141,10 +145,9 @@ export function LeadsPage() {
                       {lead.score || 0}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <Link to={`/leads/${lead.id}`}>
-                        <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                          <ExternalLink className="size-4" />
-                        </Button>
+                      <Link to={`/leads/${lead.id}`} aria-label={t('ld.openAria', { name: lead.name })}
+                        className="inline-flex size-9 items-center justify-center rounded-md hover:bg-white/10 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+                        <ExternalLink className="size-4" aria-hidden="true" />
                       </Link>
                     </td>
                   </tr>
@@ -188,8 +191,14 @@ function LeadCard({ lead }: { lead: any }) {
       
       <div className="flex items-center justify-between mt-4">
         <div className="flex gap-2 text-muted-foreground">
-          <button className="hover:text-foreground transition-colors p-1 rounded-md hover:bg-white/10"><Mail className="size-3.5" /></button>
-          <button className="hover:text-foreground transition-colors p-1 rounded-md hover:bg-white/10"><Phone className="size-3.5" /></button>
+          {lead.email && (
+            <a href={`mailto:${lead.email}`} aria-label={t('ld.mailAria', { v: lead.email })} title={lead.email} data-testid="lead-mail"
+              className="hover:text-foreground transition-colors p-1 rounded-md hover:bg-white/10"><Mail className="size-3.5" aria-hidden="true" /></a>
+          )}
+          {lead.phone && (
+            <a href={`tel:${String(lead.phone).replace(/[^\d+]/g, '')}`} aria-label={t('ld.callAria', { v: lead.phone })} title={lead.phone} data-testid="lead-phone"
+              className="hover:text-foreground transition-colors p-1 rounded-md hover:bg-white/10"><Phone className="size-3.5" aria-hidden="true" /></a>
+          )}
         </div>
         <div className="font-mono text-xs font-medium text-accent">
           {t('ld.score', { n: lead.score || 0 })}

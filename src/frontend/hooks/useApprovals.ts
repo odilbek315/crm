@@ -10,6 +10,9 @@ export interface ApprovalData {
   amount?: number;
   currency?: string;
   createdAt?: string;
+  decidedAt?: string | null;
+  decidedBy?: string | null;
+  decidedByName?: string | null;
   requester?: {
     name: string;
     role: string;
@@ -25,7 +28,7 @@ export function useApprovals() {
       return items.map((a) => ({
         ...a,
         requesterId: a.ownerUserId,
-        requester: { name: a.requesterName ?? '', role: '', email: a.requesterEmail ?? '' },
+        requester: { name: a.requesterName ?? '', role: a.requesterRole ?? '', email: a.requesterEmail ?? '' },
       }));
     }
   });

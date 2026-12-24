@@ -844,6 +844,29 @@
         }
       }
     },
+    "/api/v1/invoices/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Crm.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/approvals/{id}/decision": {
       "post": {
         "tags": [

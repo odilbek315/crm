@@ -4,6 +4,7 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, useInvites, useMembers, useOrgMutation, useRoles, useTeams } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, selectClass, inputClass, btnPrimary, btnDanger } from './ui';
+import { askConfirm } from '../../components/ui/dialog';
 
 export function MembersTab({ access }: { access: MyAccess }) {
   const { t: tr } = useI18n();
@@ -92,7 +93,7 @@ export function MembersTab({ access }: { access: MyAccess }) {
                         </select>
                       ) : <span className="text-white/60">{teams.find((t) => t.id === m.teamId)?.name ?? '—'}</span>}
                     </td>
-                    <td className="text-right">{editable && <button className={btnDanger} onClick={() => confirm(tr('mem.removeConfirm', { name: m.name })) && remove.mutate(m.userId)}>{tr('mem.remove')}</button>}</td>
+                    <td className="text-right">{editable && <button className={btnDanger} onClick={() => void askConfirm({ message: tr('mem.removeConfirm', { name: m.name }), danger: true }).then((ok) => ok && remove.mutate(m.userId))}>{tr('mem.remove')}</button>}</td>
                   </tr>
                 );
               })}

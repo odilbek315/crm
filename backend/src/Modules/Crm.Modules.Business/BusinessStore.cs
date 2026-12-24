@@ -155,13 +155,72 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
         u.Parameters.AddWithValue("id", id); ScopeFilter.Bind(u, grant);
         if (await u.ExecuteNonQueryAsync(ct) == 0)
         {
-            await using var chk = new NpgsqlCommand($"select exists(select 1 from invoices t where t.id=@id and t.deleted_at is null and {scope})", c, tx);
-            chk.Parameters.AddWithValue("id", id); ScopeFilter.Bind(chk, grant);
-            return (bool)(await chk.ExecuteScalarAsync(ct))! ? Problem(409, "Hisob-faktura allaqachon to'langan") : Problem(404, "Topilmadi");
+            return await InvoiceStatus(c, tx, id, grant, ct) switch
+            {
+                null => Problem(404, "Topilmadi"),
+                "Cancelled" => Problem(409, "Bekor qilingan hisob-fakturani to'lab bo'lmaydi", "invoice_cancelled"),
+                _ => Problem(409, "Hisob-faktura allaqachon to'langan", "invoice_paid"),
+            };
         }
         try { await StockStore.OnInvoicePaid(c, tx, id, ct); } // "to'langanda" rejimida qoldiq shu yerda kamayadi
         catch (PostgresException e) when (StockStore.IsInsufficient(e)) { return Problem(409, e.MessageText, "insufficient_stock"); }
         await AuditLog.Append(c, tx, "invoice.paid", "invoice", id.ToString(), null, Ip(h), ct);
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<string?> InvoiceStatus(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, AccessGrant grant, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand($"select t.status from invoices t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")}", c, tx);
+        q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+        return await q.ExecuteScalarAsync(ct) as string;
+    }
+
+    /// <summary>
+    /// Bekor qilish: faqat to'lanmagan faktura. Qoldiq ko'chirilgan bo'lsa omborga qaytariladi.
+    /// Soliq tizimiga yuborilgan/imzolangan e-faktura bo'lsa avval uni bekor qilish kerak.
+    /// </summary>
+    public async Task<IResult> CancelInvoice(Guid id, HttpContext h, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant("invoices.write");
+        var (c, tx) = await Open(a, ct);
+        await using var _ = c; await using var __ = tx;
+        var scope = ScopeFilter.Where(grant, "t");
+        await using (var lk = new NpgsqlCommand($"select t.status, t.stock_applied_at is not null from invoices t where t.id=@id and t.deleted_at is null and {scope} for update", c, tx))
+        {
+            lk.Parameters.AddWithValue("id", id); ScopeFilter.Bind(lk, grant);
+            string status; bool stockApplied;
+            await using (var r = await lk.ExecuteReaderAsync(ct))
+            {
+                if (!await r.ReadAsync(ct)) return Problem(404, "Topilmadi");
+                status = r.GetString(0); stockApplied = r.GetBoolean(1);
+            }
+            if (status == "Paid") return Problem(409, "To'langan hisob-fakturani bekor qilib bo'lmaydi", "invoice_paid");
+            if (status == "Cancelled") return Problem(409, "Hisob-faktura allaqachon bekor qilingan", "invoice_cancelled");
+            await using (var e = new NpgsqlCommand("select exists(select 1 from invoice_einvoices where invoice_id=@id and status in ('sent','signed'))", c, tx))
+            {
+                e.Parameters.AddWithValue("id", id);
+                if ((bool)(await e.ExecuteScalarAsync(ct))!) return Problem(409, "Avval e-fakturani bekor qiling", "einvoice_active");
+            }
+            // Qoralama e-faktura faktura bilan birga bekor bo'ladi (faktura qatori yuqorida qulflangan: invoices → invoice_einvoices)
+            await using (var d = new NpgsqlCommand("update invoice_einvoices set status='cancelled', updated_at=now() where invoice_id=@id and status='draft'", c, tx))
+            {
+                d.Parameters.AddWithValue("id", id);
+                await d.ExecuteNonQueryAsync(ct);
+            }
+            if (stockApplied)
+            {
+                await using var m = new NpgsqlCommand("select invoice_stock_move(@id, 1, true); update invoices set stock_applied_at = null where id = @id", c, tx);
+                m.Parameters.AddWithValue("id", id);
+                await m.ExecuteNonQueryAsync(ct);
+            }
+        }
+        await using (var u = new NpgsqlCommand("update invoices set status='Cancelled', updated_at=now(), row_version=row_version+1 where id=@id", c, tx))
+        {
+            u.Parameters.AddWithValue("id", id);
+            await u.ExecuteNonQueryAsync(ct);
+        }
+        await AuditLog.Append(c, tx, "invoice.cancelled", "invoice", id.ToString(), null, Ip(h), ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
@@ -312,8 +371,9 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
               'paidCount', count(*) filter (where status='Paid'),
               'unpaidCount', count(*) filter (where status='Unpaid'),
               'overdueCount', count(*) filter (where status='Unpaid' and due_date < current_date),
-              'totalInvoicesCount', count(*),
-              'paidRatio', case when count(*) = 0 then 0 else round(100.0 * count(*) filter (where status='Paid') / count(*), 1) end,
+              'cancelledCount', count(*) filter (where status='Cancelled'),
+              'totalInvoicesCount', count(*) filter (where status<>'Cancelled'),
+              'paidRatio', case when count(*) filter (where status<>'Cancelled') = 0 then 0 else round(100.0 * count(*) filter (where status='Paid') / count(*) filter (where status<>'Cancelled'), 1) end,
               'cashFlow', coalesce((select jsonb_agg(jsonb_build_object('month', to_char(m, 'YYYY-MM'), 'income',
                   coalesce((select sum({Fx.Base("i.amount", "i.currency", "i.paid_at")}) from invoices i where i.deleted_at is null and i.status='Paid' and date_trunc('month', i.paid_at) = m and {ScopeFilter.Where(g, "i")}), 0), 'expense', 0) order by m)
                   from generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m), '[]'::jsonb)

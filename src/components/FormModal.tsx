@@ -3,13 +3,15 @@ import { X } from 'lucide-react';
 import { Card } from './ui/card';
 import { Button } from './ui/button';
 import { CurrencySelect } from './CurrencySelect';
+import { CustomerSelect } from './RemoteSelect';
 import { apiErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import { useDialog } from './ui/dialog';
 
 export interface FormField {
   name: string;
   label: string;
-  type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'currency';
+  type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select' | 'currency' | 'customer';
   required?: boolean;
   options?: { value: string; label: string }[];
   min?: number;
@@ -18,6 +20,8 @@ export interface FormField {
   /** Faqat ko'rish uchun (masalan, qoldiq tashqi tizimdan keladi). */
   disabled?: boolean;
   hint?: string;
+  /** type 'customer': tanlangan mijoz nomi (qo'shimcha so'rovsiz ko'rsatish uchun). */
+  initialLabel?: string;
 }
 
 export type FormValues = Record<string, string>;
@@ -33,9 +37,10 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
   onSubmit: (values: FormValues) => Promise<unknown>;
   onClose: () => void;
   /** Chap pastdagi xavfli amal (masalan, o'chirish). */
-  extraAction?: { label: string; onClick: () => void };
+  extraAction?: { label: string; onClick: () => void | Promise<void> };
 }) {
   const { t } = useI18n();
+  const dialogRef = useDialog(onClose);
   const [values, setValues] = useState<FormValues>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? ''])));
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -49,7 +54,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-label={title}>
       <Card className="w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
         <div className="p-5 border-b border-white/10 flex justify-between items-center">
           <h2 className="text-lg font-bold text-white">{title}</h2>
@@ -68,6 +73,8 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
                   <select {...common} onChange={(e) => set(f.name, e.target.value)}>
                     {f.options?.map((o) => <option key={o.value} value={o.value} className="bg-[#0a0a0a]">{o.label}</option>)}
                   </select>
+                ) : f.type === 'customer' ? (
+                  <CustomerSelect id={id} value={values[f.name]} onChange={(v) => set(f.name, v)} className={field} required={f.required} disabled={f.disabled} initialLabel={f.initialLabel} placeholder={f.hint ? undefined : t('rs.search')} />
                 ) : f.type === 'currency' ? (
                   <CurrencySelect id={id} value={values[f.name]} onChange={(v) => set(f.name, v)} className={field} />
                 ) : (

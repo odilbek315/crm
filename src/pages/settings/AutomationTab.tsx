@@ -11,6 +11,7 @@ import {
   AutomationRule, RuleAction, RuleCondition, useAutomationMeta, useAutomationMutation, useAutomationRules, useAutomationRuns,
 } from '../../frontend/hooks/useAutomation';
 import { Section, Notice, selectClass, inputClass, btnPrimary, btnGhost, btnDanger } from './ui';
+import { askConfirm } from '../../components/ui/dialog';
 
 const STATUSES: Record<string, string[]> = {
   lead: ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost', 'Unqualified'],
@@ -195,7 +196,7 @@ export function AutomationTab() {
                 <span className="text-xs text-white/50">{t(`au.tr.${r.trigger}`)} · {r.conditions.length} {t('au.condShort')} · {r.actions.map((a) => t(`au.a.${a.type}`)).join(', ')}</span>
                 <span className="text-xs text-white/40 ml-auto">{t('au.runs', { n: String(r.runCount) })}</span>
                 <button type="button" className={btnGhost} onClick={() => setEditing(r)}>{t('c.edit')}</button>
-                <button type="button" className={btnDanger} aria-label={t('c.delete')} onClick={() => remove.mutate(r.id)}><Trash2 className="size-3.5" /></button>
+                <button type="button" className={btnDanger} aria-label={t('au.deleteAria', { name: r.name })} onClick={() => void askConfirm({ message: t('au.deleteConfirm', { name: r.name }), danger: true }).then((ok) => ok && remove.mutate(r.id))}><Trash2 className="size-3.5" /></button>
               </li>
             ))}
           {rules.length === 0 && <li className="text-sm text-white/40">{t('au.empty')}</li>}

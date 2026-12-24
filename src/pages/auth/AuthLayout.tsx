@@ -2,10 +2,8 @@ import React from 'react';
 import { Outlet } from 'react-router-dom';
 import { Network } from 'lucide-react';
 import { useI18n, languages } from '../../lib/i18n';
-// @ts-ignore
-import futuristicBg from '../../assets/images/futuristic_login_bg.png';
-// @ts-ignore
-import japanStreetsBg from '../../assets/images/japan_streets.png';
+import futuristicBg from '../../assets/images/futuristic_login_bg.webp';
+import japanStreetsBg from '../../assets/images/japan_streets.webp';
 
 export function AuthLayout() {
   const { t, language, setLanguage } = useI18n();
@@ -13,11 +11,8 @@ export function AuthLayout() {
     <div className="min-h-screen bg-black flex relative overflow-hidden">
       {/* Futuristic Background Image (Left Side) */}
       <div className="absolute inset-0 z-0 opacity-40 pointer-events-none">
-        <img 
-          src={futuristicBg} 
-          alt="Futuristic Tech Background" 
-          className="w-full h-full object-cover"
-        />
+        {/* Bezak rasmi: alt="" (ekran o'quvchi o'tkazib yuboradi) */}
+        <img src={futuristicBg} alt="" decoding="async" fetchPriority="low" className="w-full h-full object-cover" />
       </div>
       
       {/* Abstract Gradient Overlay */}
@@ -38,7 +33,7 @@ export function AuthLayout() {
         <div className="mx-auto w-full max-w-sm lg:w-[420px] bg-black/50 backdrop-blur-xl border border-white/10 p-8 rounded-2xl shadow-[0_0_50px_rgba(14,165,233,0.12)]">
           <div className="flex items-center gap-2.5 mb-8 justify-center">
             <div className="size-9 rounded-lg bg-sky-500/20 flex items-center justify-center border border-sky-500/30">
-              <Network className="size-5 text-sky-400" />
+              <Network className="size-5 text-sky-400" aria-hidden="true" />
             </div>
             <span className="font-display font-bold text-2xl text-white tracking-tight">
               B2B CRM <span className="text-sky-400">OS</span>
@@ -52,11 +47,11 @@ export function AuthLayout() {
       <div className="hidden lg:block relative w-0 flex-1 z-10">
         {/* Japan Streets Background Image for Right Panel */}
         <div className="absolute inset-0 z-0 opacity-100 pointer-events-none">
-          <img 
-            src={japanStreetsBg} 
-            alt="Japan Neon Streets at Night" 
-            className="w-full h-full object-cover"
-          />
+          {/* Faqat keng ekranda yuklanadi: mobil/planshetda rasm umuman so'ralmaydi */}
+          <picture>
+            <source media="(min-width: 1024px)" srcSet={japanStreetsBg} type="image/webp" />
+            <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" decoding="async" loading="lazy" className="w-full h-full object-cover" />
+          </picture>
         </div>
         {/* Overlay to blend with the layout - softened to let image shine through */}
         <div className="absolute inset-0 bg-gradient-to-r from-black/30 via-transparent to-transparent z-0"></div>

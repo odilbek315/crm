@@ -12,6 +12,9 @@ import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { useTasks, useCreateTask, useUpdateTask } from '../frontend/hooks/useTasks';
 import { useI18n } from '../lib/i18n';
+import { useConfirm, useDialog, useToast } from '../components/ui/dialog';
+import { TruncatedNotice } from '../components/TruncatedNotice';
+import { useNewParam } from '../lib/useNewParam';
 
 const TASK_STAGES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
 
@@ -35,6 +38,13 @@ export function TasksPage() {
   const nameOf = (id?: string | null) => members.find((m) => m.userId === id)?.name;
   const [editing, setEditing] = useState<TaskData | null>(null);
   const removeTask = useDeleteTask();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [createError, setCreateError] = useState('');
+  const openCreate = () => { setCreateError(''); setIsModalOpen(true); };
+  const closeCreate = () => setIsModalOpen(false);
+  useNewParam(openCreate, can('tasks.write'));
+  const createDialogRef = useDialog(closeCreate);
 
   // Fetch tasks and mutations
   const { data: tasks = [], isLoading, error } = useTasks();
@@ -50,7 +60,9 @@ export function TasksPage() {
     e.preventDefault();
     if (!formData.title) return;
 
+    setCreateError('');
     createTaskMutation.mutate(formData, {
+      onError: (err) => setCreateError(apiErrorMessage(err)),
       onSuccess: () => {
         setIsModalOpen(false);
         setFormData({ title: '', description: '', status: 'TODO', priority: 'MEDIUM', dueDate: '', assigneeUserId: '' });
@@ -59,7 +71,9 @@ export function TasksPage() {
   };
 
   const handleUpdateStatus = (id: string, newStatus: string) => {
-    updateTaskMutation.mutate({ id, data: { status: newStatus } });
+    updateTaskMutation.mutate({ id, data: { status: newStatus } }, {
+      onError: (err) => toast.error(tr('tk.statusErr', { msg: apiErrorMessage(err) })),
+    });
   };
 
   return (
@@ -69,7 +83,7 @@ export function TasksPage() {
           <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{tr('tk.title')}</h1>
           <p className="text-muted-foreground mt-1 text-sm">{tr('tk.sub')}</p>
         </div>
-        {can('tasks.write') && (<Button onClick={() => setIsModalOpen(true)} className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
+        {can('tasks.write') && (<Button onClick={openCreate} data-testid="task-create" className="bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 shadow-[0_0_15px_rgba(14,165,233,0.15)] cursor-pointer">
           <Plus className="size-4 mr-2" />
           {tr('tk.create')}
         </Button>)}
@@ -77,9 +91,9 @@ export function TasksPage() {
 
       <div className="flex flex-col sm:flex-row gap-4 items-center shrink-0">
         <div className="relative flex-1 w-full max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" aria-hidden="true" />
           <Input 
-            placeholder={tr('tk.search')} 
+            placeholder={tr('tk.search')} aria-label={tr('tk.search')} 
             className="pl-9 bg-black/40 border-white/10 text-white placeholder:text-white/30 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)]"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -101,6 +115,7 @@ export function TasksPage() {
         </div>
       </div>
 
+      <TruncatedNotice path="/tasks" />
       {isLoading ? (
         <div className="flex h-80 items-center justify-center">
           <Loader2 className="size-8 animate-spin text-white/50" />
@@ -157,6 +172,7 @@ export function TasksPage() {
                       <select 
                         className="bg-black/40 border border-white/10 rounded px-2 py-1 text-white text-xs"
                         value={task.status}
+          aria-label={tr('tk.statusAria', { name: task.title })}
                         disabled={!can('tasks.write')}
                         onChange={e => handleUpdateStatus(task.id!, e.target.value)}
                       >
@@ -181,20 +197,20 @@ export function TasksPage() {
 
       {/* Task Creation Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl">
+        <div ref={createDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="task-modal-title" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none">
+          <Card className="w-full max-w-md max-h-[92vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10 flex justify-between items-center">
-              <h2 className="text-xl font-bold text-white">{tr('tk.modal')}</h2>
-              <Button variant="ghost" size="icon" onClick={() => setIsModalOpen(false)} className="text-white/60 hover:text-white rounded-full">✕</Button>
+              <h2 id="task-modal-title" className="text-xl font-bold text-white">{tr('tk.modal')}</h2>
+              <Button variant="ghost" size="icon" onClick={closeCreate} aria-label={tr('sl.close')} className="text-white/60 hover:text-white rounded-full">✕</Button>
             </div>
             <form onSubmit={handleCreateTask} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.title')}</label>
-                <Input required value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
+                <label htmlFor="tk-title" className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.title')}</label>
+                <Input id="tk-title" data-autofocus required value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="bg-white/5 border-white/10 text-white placeholder:text-white/30" />
               </div>
               <div>
-                <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.desc')}</label>
-                <textarea 
+                <label htmlFor="tk-desc" className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.desc')}</label>
+                <textarea id="tk-desc"
                   value={formData.description} 
                   onChange={e => setFormData({...formData, description: e.target.value})} 
                   className="w-full h-20 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm placeholder:text-white/30 focus:outline-none"
@@ -226,8 +242,9 @@ export function TasksPage() {
                   {assignees.map((m) => <option key={m.userId} value={m.userId} className="bg-[#0a0a0a]">{m.name}</option>)}
                 </select>
               </div>
+              {createError && <p role="alert" className="text-sm text-red-300">{createError}</p>}
               <div className="flex justify-end gap-2 mt-6">
-                <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white/5">{tr('c.cancel')}</Button>
+                <Button type="button" variant="ghost" onClick={closeCreate} className="text-white hover:bg-white/5">{tr('c.cancel')}</Button>
                 <Button 
                   type="submit" 
                   disabled={createTaskMutation.isPending} 
@@ -255,9 +272,9 @@ export function TasksPage() {
           ]}
           onSubmit={(v: FormValues) => updateTaskMutation.mutateAsync({ id: editing.id!, data: toBody(v, [], true) as Partial<TaskData> })}
           onClose={() => setEditing(null)}
-          extraAction={can('tasks.delete') ? { label: tr('c.delete'), onClick: () => {
-            if (!confirm(tr('c.deleteConfirm', { name: editing.title }))) return;
-            removeTask.mutate(editing.id!, { onSuccess: () => setEditing(null), onError: (e) => alert(apiErrorMessage(e)) });
+          extraAction={can('tasks.delete') ? { label: tr('c.delete'), onClick: async () => {
+            if (!(await confirm({ message: tr('c.deleteConfirm', { name: editing.title }), danger: true }))) return;
+            removeTask.mutate(editing.id!, { onSuccess: () => setEditing(null), onError: (e) => toast.error(apiErrorMessage(e)) });
           } } : undefined}
         />
       )}
@@ -290,6 +307,7 @@ function TaskCard({ task, onStatusChange, onOpen, assignee }: { task: any; onSta
         <select 
           className="bg-transparent border border-white/10 rounded px-1.5 py-0.5 text-white/60 text-[10px] cursor-pointer hover:bg-white/5"
           value={task.status}
+          aria-label={tr('tk.statusAria', { name: task.title })}
           disabled={!can('tasks.write')}
           onChange={e => onStatusChange(task.id!, e.target.value)}
         >

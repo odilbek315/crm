@@ -7,6 +7,12 @@ import { useFeature } from '../frontend/hooks/useBilling';
 import { fmtSec, useCallStats, useCalls, useTelephonyStatus } from '../frontend/hooks/useTelephony';
 import { Notice, Section, inputClass, selectClass } from './settings/ui';
 
+/** Yozuv havolasi faqat http(s) bo'lsa ochiladi (javascript:, data: va h.k. rad etiladi). */
+function safeHttpUrl(u?: string | null): string | null {
+  if (!u) return null;
+  try { const x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null; } catch { return null; }
+}
+
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Qo'ng'iroqlar jurnali va operatorlar statistikasi (ATS webhooklari asosida). */
@@ -114,7 +120,7 @@ export function CallsPage() {
                     {c.taskId && <Link to="/tasks" className="ml-2 text-[10px] text-white/50 underline">{t('tel.task')}</Link>}
                   </td>
                   <td className="py-2 px-2">{fmtSec(c.talkSec)}</td>
-                  <td className="py-2 px-2">{c.recordingUrl ? <a href={c.recordingUrl} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">{t('tel.listen')}</a> : '—'}</td>
+                  <td className="py-2 px-2">{safeHttpUrl(c.recordingUrl) ? <a href={safeHttpUrl(c.recordingUrl)!} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">{t('tel.listen')}</a> : '—'}</td>
                 </tr>
               ))}
             </tbody>

@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { useAiStatus } from '../../frontend/hooks/useIntegrations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RequisitesForm } from '../../components/RequisitesForm';
+import { askConfirm } from '../../components/ui/dialog';
 
 /** Sotuvchi rekvizitlari — e-faktura uchun. */
 function OrgRequisites({ canEdit }: { canEdit: boolean }) {
@@ -107,13 +108,13 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
             </select>
             <input className={inputClass} type="password" placeholder={tr('org.yourPassword')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <button className={btnDanger} disabled={!target || !password || transfer.isPending}
-              onClick={() => confirm(tr('org.transferConfirm')) && transfer.mutate(undefined as never, { onSuccess: () => { setPassword(''); refreshMe(); } })}>{tr('org.transferBtn')}</button>
+              onClick={() => void askConfirm({ message: tr('org.transferConfirm'), danger: true }).then((ok) => ok && transfer.mutate(undefined as never, { onSuccess: () => { setPassword(''); refreshMe(); } }))}>{tr('org.transferBtn')}</button>
           </div>
         </Section>
       ) : (
         <Section title={tr('org.leave')}>
           <Notice error={leave.error} />
-          <button className={btnDanger} onClick={() => confirm(tr('org.leaveConfirm')) && leave.mutate(undefined as never, { onSuccess: () => refreshMe() })}>{tr('org.leaveBtn')}</button>
+          <button className={btnDanger} onClick={() => void askConfirm({ message: tr('org.leaveConfirm'), danger: true }).then((ok) => ok && leave.mutate(undefined as never, { onSuccess: () => refreshMe() }))}>{tr('org.leaveBtn')}</button>
         </Section>
       )}
     </div>

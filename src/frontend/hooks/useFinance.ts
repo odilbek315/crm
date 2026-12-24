@@ -155,3 +155,17 @@ export function usePayInvoice() {
     }
   });
 }
+
+/** Hisob-fakturani bekor qilish (to'lanmaganini): ombordan chiqqan tovar qoldiqqa qaytadi (serverda). */
+export function useCancelInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => { await api.post(`/invoices/${id}/cancel`); },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['finance'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
+    },
+  });
+}

@@ -14,14 +14,17 @@ import { useProducts } from '../frontend/hooks/useProducts';
 import { useI18n } from '../lib/i18n';
 import { useMoney } from '../lib/money';
 import { convert, useCurrencies } from '../frontend/hooks/useCurrencies';
+import { askConfirm, toastError, useDialog } from '../components/ui/dialog';
+import { TruncatedNotice } from '../components/TruncatedNotice';
 
 /** Mahsulot qoldig'i harakatlari (faktura, bekor qilish, qo'lda tuzatish, tashqi tizim). */
 function MovementsModal({ product, onClose }: { product: ProductData; onClose: () => void }) {
   const { t } = useI18n();
   const { data = [], isLoading } = useStockMovements(product.id ?? null);
   const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 3 });
+  const ref = useDialog(onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="mv-title">
+    <div ref={ref} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-labelledby="mv-title">
       <Card className="w-full max-w-2xl max-h-[85vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10">
         <div className="p-5 border-b border-white/10 flex justify-between items-center">
           <h2 id="mv-title" className="text-lg font-bold text-white">{t('stk.movements')}: {product.name}</h2>
@@ -101,6 +104,7 @@ export function WarehousePage() {
         </Button>)}
       </div>
 
+      <TruncatedNotice path="/products" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         <Card className="glass-card">
           <CardContent className="p-6">
@@ -218,7 +222,7 @@ export function WarehousePage() {
                       {product.kind !== 'service' && <Button variant="ghost" size="icon" aria-label={`${tr('stk.movements')}: ${product.name}`} onClick={() => setHistory(product)}><History className="size-4 text-white/60" /></Button>}
                       {can('products.write') && <Button variant="ghost" size="icon" aria-label={tr('c.edit')} onClick={() => setEditing(product)}><Pencil className="size-4 text-white/60" /></Button>}
                       {can('products.delete') && <Button variant="ghost" size="icon" aria-label={tr('c.delete')}
-                        onClick={() => confirm(tr('c.deleteConfirm', { name: product.name })) && remove.mutate(product.id!, { onError: (e) => alert(apiErrorMessage(e)) })}><Trash2 className="size-4 text-white/60" /></Button>}
+                        onClick={() => void askConfirm({ message: tr('c.deleteConfirm', { name: product.name }), danger: true }).then((ok) => ok && remove.mutate(product.id!, { onError: (e) => toastError(apiErrorMessage(e)) }))}><Trash2 className="size-4 text-white/60" /></Button>}
                     </td>
                   </tr>
                 ))}

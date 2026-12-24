@@ -71,7 +71,7 @@ public class DomainTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     {
         var (o, _, _) = await IdentityTests.Onboard(f);
         var tag = Guid.NewGuid().ToString("N")[..8];
-        for (var i = 0; i < 5; i++) Assert.Equal(HttpStatusCode.Created, (await o.Post("/api/v1/customers", new { name = $"Sahifa-{tag}-{i}", email = Email(), status = i % 2 == 0 ? "Active" : "Inactive" })).StatusCode);
+        for (var i = 0; i < 5; i++) Assert.Equal(HttpStatusCode.Created, (await o.Post("/api/v1/customers", new { name = $"Sahifa-{tag}-{i}", email = Email(), phone = $"+99890{tag[..3]}77{i}", status = i % 2 == 0 ? "Active" : "Inactive" })).StatusCode);
 
         var seen = new List<Guid>(); string? cursor = null;
         for (var page = 0; page < 5; page++)
@@ -87,6 +87,11 @@ public class DomainTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(5, (await J(await o.Get($"/api/v1/customers?q={tag}"))).GetProperty("items").GetArrayLength());
         Assert.Equal(3, (await J(await o.Get($"/api/v1/customers?q={tag}&status=Active"))).GetProperty("items").GetArrayLength());
         Assert.Equal(0, (await J(await o.Get("/api/v1/customers?q=%25"))).GetProperty("items").GetArrayLength()); // % maxsus belgi sifatida talqin qilinmaydi
+        // Qidiruv serverda: ism bo'lagi va telefon bo'lagi bo'yicha (joriy sahifa emas, butun baza)
+        var one = await J(await o.Get($"/api/v1/customers?q=Sahifa-{tag}-3&limit=1"));
+        Assert.Equal($"Sahifa-{tag}-3", Assert.Single(one.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
+        var byPhone = await J(await o.Get($"/api/v1/customers?q={Uri.EscapeDataString(tag[..3] + "774")}"));
+        Assert.Equal($"Sahifa-{tag}-4", Assert.Single(byPhone.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await o.Get("/api/v1/customers?cursor=garbage!!")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await o.Get("/api/v1/customers?status=Hacked")).StatusCode);
     }
@@ -229,6 +234,48 @@ public class DomainTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await o.Delete($"/api/v1/invoices/{inv2}")).StatusCode);
     }
 
+    [Fact]
+    public async Task Invoice_cancel_rules_and_finance_stats()
+    {
+        var (o, _, _) = await IdentityTests.Onboard(f);
+        var cust = await Id(await o.Post("/api/v1/customers", Customer()));
+        Task<HttpResponseMessage> New(decimal price, string due = "2030-01-01") =>
+            o.Post("/api/v1/invoices", new { customerId = cust, dueDate = due, items = new[] { new { description = "x", quantity = 1, unitPrice = price } } });
+
+        var a = await Id(await New(100, "2020-01-01")); // muddati o'tgan
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Post($"/api/v1/invoices/{a}/cancel")).StatusCode);
+        Assert.Equal("Cancelled", (await J(await o.Get($"/api/v1/invoices/{a}"))).GetProperty("status").GetString());
+        var again = await o.Post($"/api/v1/invoices/{a}/cancel");
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Contains("invoice_cancelled", await again.Content.ReadAsStringAsync());
+        var pay = await o.Post($"/api/v1/invoices/{a}/pay");
+        Assert.Equal(HttpStatusCode.Conflict, pay.StatusCode); // bekor qilingan to'lanmaydi
+        Assert.Contains("invoice_cancelled", await pay.Content.ReadAsStringAsync());
+
+        var b = await Id(await New(50));
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Post($"/api/v1/invoices/{b}/pay")).StatusCode);
+        var paid = await o.Post($"/api/v1/invoices/{b}/cancel");
+        Assert.Equal(HttpStatusCode.Conflict, paid.StatusCode);
+        Assert.Contains("invoice_paid", await paid.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await o.Post($"/api/v1/invoices/{Guid.NewGuid()}/cancel")).StatusCode);
+
+        // Bekor qilingan faktura qarz va muddati o'tganlarga kirmaydi
+        var dash = await J(await o.Get("/api/v1/analytics/dashboard-summary"));
+        Assert.Equal(0m, dash.GetProperty("invoices").GetProperty("unpaid").GetDecimal());
+        Assert.Equal(0, dash.GetProperty("invoices").GetProperty("overdue").GetInt32());
+        var fin = await J(await o.Get("/api/v1/analytics/finance"));
+        Assert.Equal(1, fin.GetProperty("cancelledCount").GetInt32());
+        Assert.Equal(1, fin.GetProperty("totalInvoicesCount").GetInt32());
+        Assert.Equal(100m, fin.GetProperty("paidRatio").GetDecimal());
+        Assert.Equal(0, fin.GetProperty("overdueCount").GetInt32());
+
+        // Ko'ruvchi bekor qila olmaydi
+        var (viewer, _) = await AddMember(o, SystemRoles.Viewer);
+        var c = await Id(await New(10));
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.Post($"/api/v1/invoices/{c}/cancel")).StatusCode);
+        Assert.Equal(1L, await f.Scalar($"select count(*) from audit_log where action='invoice.cancelled' and entity_id='{a}'"));
+    }
+
     // ---------- tasdiqlash ----------
     [Fact]
     public async Task Approvals_cannot_be_self_approved_and_only_decided_once()
@@ -249,6 +296,10 @@ public class DomainTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await owner.Post($"/api/v1/approvals/{ap}/decision", new { status = "Rejected" })).StatusCode);
         var got = await J(await owner.Get($"/api/v1/approvals/{ap}"));
         Assert.Equal("Approved", got.GetProperty("status").GetString());
+        Assert.Equal("sales", got.GetProperty("requesterRoleKey").GetString()); // so'rovchining shu korxonadagi roli
+        Assert.False(string.IsNullOrEmpty(got.GetProperty("requesterRole").GetString()));
+        var listed = (await J(await owner.Get("/api/v1/approvals"))).GetProperty("items").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == own);
+        Assert.Equal("owner", listed.GetProperty("requesterRoleKey").GetString());
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await owner.Delete($"/api/v1/approvals/{ap}")).StatusCode);
     }
 

@@ -22,13 +22,14 @@ export interface PaginatedCustomersResponse {
   };
 }
 
-// Hook to fetch paginated customer list
-export function useCustomers(page: number, limit = 10) {
+// Sahifalangan mijozlar ro'yxati; q — serverda qidiruv (ism, email, kompaniya, telefon)
+export function useCustomers(page: number, limit = 10, q = '') {
   return useQuery<PaginatedCustomersResponse>({
-    queryKey: ['customers', page, limit],
+    queryKey: ['customers', page, limit, q],
+    placeholderData: (prev) => prev,
     queryFn: async () => {
       const res = await api.get(`/customers`, {
-        params: { page, limit }
+        params: { page, limit, q: q || undefined }
       });
       return { data: res.data.items, meta: res.data.meta };
     },

@@ -18,7 +18,8 @@ import {
   Settings,
   Bell,
   Search,
-  Star,
+  Menu,
+  X,
   ChevronDown,
   Moon,
   Sun,
@@ -122,6 +123,18 @@ const PAGE_PERMISSION: Record<string, string> = {
   integrations: 'integrations.manage', developer: 'integrations.manage',
 };
 
+/** Tor ekran (telefon) — yon menyu drawer bo'lib ishlaydi. */
+function useIsMobile(query = '(max-width: 767px)') {
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setM(mq.matches);
+    on(); mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return m;
+}
+
 export function DashboardLayout() {
   const { user, logout, activeOrgId } = useAuth();
   const access = useMyAccess(activeOrgId);
@@ -134,7 +147,14 @@ export function DashboardLayout() {
   const { language, setLanguage, t } = useI18n();
   const { setPrefs, resolved } = useTheme();
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Keng ekran: yon menyu yig'iladi (holat saqlanadi). Tor ekran (<768px): chapdan chiqadigan menyu (drawer).
+  const isMobile = useIsMobile();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('crm-sidebar-collapsed') === '1');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarOpen = isMobile ? true : !collapsed;
+  const [mobileSearch, setMobileSearch] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const location = useLocation();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -148,6 +168,32 @@ export function DashboardLayout() {
   const languageRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
+
+  useEffect(() => { localStorage.setItem('crm-sidebar-collapsed', collapsed ? '1' : '0'); }, [collapsed]);
+  // Sahifa almashsa mobil menyu va qidiruv yopiladi
+  useEffect(() => { setDrawerOpen(false); setMobileSearch(false); setShowSearch(false); }, [location.pathname, location.search]);
+  useEffect(() => { if (!isMobile) setDrawerOpen(false); }, [isMobile]);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
+  // ⌘K / Ctrl+K — global qidiruvni ochadi; Esc — yopadi
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setMobileSearch(true); setShowSearch(true);
+        setTimeout(() => searchInputRef.current?.focus(), 0);
+      } else if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
+        setShowSearch(false); setMobileSearch(false); searchInputRef.current?.blur();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -190,17 +236,17 @@ export function DashboardLayout() {
       const get = (path: string) => api.get(path, { params: { q, limit: 4 } }).then((r) => r.data.items ?? []).catch(() => []);
       const [leads, customers, deals] = await Promise.all([get('/leads'), get('/customers'), get('/deals')]);
       return [
-        ...leads.map((l: any) => ({ type: 'Lead', id: l.id, title: l.company || l.name, url: `/leads/${l.id}` })),
-        ...customers.map((c: any) => ({ type: 'Customer', id: c.id, title: c.name, url: `/customers/${c.id}` })),
-        ...deals.map((d: any) => ({ type: 'Deal', id: d.id, title: d.title, url: `/deals/${d.id}` })),
+        ...leads.map((l: any) => ({ type: 'lead', id: l.id, title: l.company || l.name, url: `/leads/${l.id}` })),
+        ...customers.map((c: any) => ({ type: 'customer', id: c.id, title: c.name, url: `/customers/${c.id}` })),
+        ...deals.map((d: any) => ({ type: 'deal', id: d.id, title: d.title, url: `/deals/${d.id}` })),
       ].slice(0, 10) as { type: string; id: string; title: string; url: string }[];
     },
   });
 
   const results = searchQuery.trim().length >= 2 ? searchResults : [];
   const currentLanguage = languages.find((item) => item.code === language) ?? languages[0];
-  const displayName = user?.name || 'Admin User';
-  const avatarInitial = displayName.trim()[0]?.toUpperCase() || 'A';
+  const displayName = user?.name || user?.email || t('nav.user');
+  const avatarInitial = displayName.trim()[0]?.toUpperCase() || '?';
 
   const handleLogout = () => {
     logout();
@@ -210,21 +256,32 @@ export function DashboardLayout() {
   return (
     <div className="flex h-screen w-full overflow-hidden text-foreground bg-transparent relative">
       {/* Top Header */}
-      <header className="absolute top-0 left-0 right-0 h-16 flex items-center px-6 gap-4 z-50 glass-header">
-        <div className="flex items-center gap-3 w-64 shrink-0">
-          <div className="size-8 rounded-full border border-white/20 flex items-center justify-center shrink-0">
+      <header className="absolute top-0 left-0 right-0 h-16 flex items-center px-3 sm:px-6 gap-2 sm:gap-4 z-50 glass-header">
+        <div className="flex items-center gap-2 sm:gap-3 md:w-64 shrink-0">
+          <Button variant="ghost" size="icon" data-testid="sidebar-toggle"
+            onClick={() => (isMobile ? setDrawerOpen((v) => !v) : setCollapsed((v) => !v))}
+            aria-label={isMobile ? (drawerOpen ? t('nav.closeMenu') : t('nav.openMenu')) : (collapsed ? t('nav.expand') : t('nav.collapse'))}
+            aria-expanded={isMobile ? drawerOpen : !collapsed} aria-controls="app-sidebar"
+            className="text-white/70 hover:text-white hover:bg-white/10 rounded-full h-9 w-9 shrink-0">
+            {isMobile && drawerOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+          </Button>
+          <div className="size-8 rounded-full border border-white/20 items-center justify-center shrink-0 hidden sm:flex">
             <Target className="size-4 text-white" />
           </div>
-          <div>
+          <div className="hidden min-[380px]:block">
             <h1 className="font-display font-semibold text-sm leading-tight text-white tracking-wide">B2B CRM</h1>
             <p className="text-[10px] text-white/50 uppercase tracking-widest">{t('app.enterprise')}</p>
           </div>
         </div>
 
         <div className="flex-1 flex justify-center max-w-xl mx-auto">
-          <div className="relative w-full max-w-md hidden md:block" ref={searchRef}>
+          <div className={cn("w-full max-w-md md:relative md:block", mobileSearch ? "absolute left-0 right-0 top-16 px-3 pb-3 pt-2 bg-black/90 backdrop-blur-xl border-b border-white/10 md:p-0 md:bg-transparent md:border-0" : "relative hidden")} ref={searchRef}>
+            <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
             <Input 
+              ref={searchInputRef}
+              aria-label={t('search.label')}
+              data-testid="global-search"
               placeholder={t('search.placeholder')} 
               className="pl-9 bg-black/20 border-white/10 rounded-full text-sm text-white placeholder:text-white/30 h-9 backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.2)] focus-visible:ring-1 focus-visible:ring-white/20"
               value={searchQuery}
@@ -234,29 +291,30 @@ export function DashboardLayout() {
               }}
               onFocus={() => setShowSearch(true)}
             />
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none">
-              <kbd className="hidden sm:inline-flex h-5 items-center gap-1 rounded border border-white/10 bg-white/5 px-1.5 font-mono text-[10px] font-medium text-white/50">
-                <span className="text-xs">⌘</span>K
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:flex items-center gap-1 pointer-events-none">
+              <kbd className="inline-flex h-5 items-center gap-1 rounded border border-white/10 bg-white/5 px-1.5 font-mono text-[10px] font-medium text-white/50">
+                {isMac ? <span className="text-xs">⌘</span> : 'Ctrl+'}K
               </kbd>
+            </div>
             </div>
 
             {/* Global Search Center Dropdown */}
             {showSearch && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-50 flex flex-col max-h-[80vh]">
+              <div className="absolute top-full left-3 right-3 md:left-0 md:right-0 mt-2 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-50 flex flex-col max-h-[80vh]">
                 {!searchQuery && (
                    <div className="p-3 border-b border-white/10">
                      <p className="text-[10px] flex gap-2 font-medium text-white/40 uppercase tracking-widest px-2 mb-2">{t('search.quickActions')}</p>
                      <div className="grid grid-cols-2 gap-1.5">
-                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => navigate('/customers')}>
+                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => { setShowSearch(false); navigate('/customers?new=1'); }}>
                          <Users className="size-3.5 mr-2" /> {t('search.newCustomer')}
                        </Button>
-                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => navigate('/sales')}>
+                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => { setShowSearch(false); navigate('/sales?new=1'); }}>
                          <Briefcase className="size-3.5 mr-2" /> {t('search.newDeal')}
                        </Button>
-                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => navigate('/leads')}>
+                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => { setShowSearch(false); navigate('/leads?new=1'); }}>
                          <Target className="size-3.5 mr-2" /> {t('search.addLead')}
                        </Button>
-                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => navigate('/tasks')}>
+                       <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => { setShowSearch(false); navigate('/tasks?new=1'); }}>
                          <CheckSquare className="size-3.5 mr-2" /> {t('search.createTask')}
                        </Button>
                      </div>
@@ -284,7 +342,7 @@ export function DashboardLayout() {
                           >
                              <div className="flex justify-between items-center w-full">
                                <span className="text-sm font-medium text-white group-hover:text-sky-400 transition-colors">{res.title}</span>
-                               <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/10 text-white/50">{res.type}</span>
+                               <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/10 text-white/50">{t(`search.type.${res.type}`)}</span>
                              </div>
                           </button>
                         ))}
@@ -296,16 +354,22 @@ export function DashboardLayout() {
           </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-4 shrink-0">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-4 shrink-0">
+          <Button variant="ghost" size="icon" onClick={() => { setMobileSearch((v) => !v); setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 0); }}
+            aria-label={t('search.label')} aria-expanded={mobileSearch} data-testid="mobile-search-toggle"
+            className="md:hidden text-white/60 hover:text-white hover:bg-white/10 rounded-full h-8 w-8">
+            <Search className="size-4.5" />
+          </Button>
           <div className="relative" ref={languageRef}>
             <button
               onClick={() => setShowLanguage(!showLanguage)}
+              aria-haspopup="menu" aria-expanded={showLanguage}
               className="h-8 flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-2.5 text-xs font-semibold text-white/70 hover:bg-white/10 hover:text-white transition-colors"
               aria-label={t('language.label')}
             >
               <Globe className="size-4" />
               <span>{currentLanguage.shortLabel}</span>
-              <ChevronDown className="size-3.5 text-white/40" />
+              <ChevronDown className="size-3.5 text-white/40 hidden sm:block" />
             </button>
 
             {showLanguage && (
@@ -333,12 +397,9 @@ export function DashboardLayout() {
             )}
           </div>
 
-          <Button variant="ghost" size="icon" className="text-white/60 hover:text-white hover:bg-white/10 rounded-full h-8 w-8">
-            <Star className="size-4.5" />
-          </Button>
-
           <div className="relative" ref={bellRef}>
-            <Button onClick={() => setShowNotifications(!showNotifications)} variant="ghost" size="icon" className="text-white/60 hover:text-white hover:bg-white/10 rounded-full h-8 w-8 relative">
+            <Button onClick={() => setShowNotifications(!showNotifications)} variant="ghost" size="icon"
+              aria-label={unreadCount > 0 ? t('nav.notifUnread', { n: unreadCount }) : t('notifications.title')} aria-haspopup="dialog" aria-expanded={showNotifications} className="text-white/60 hover:text-white hover:bg-white/10 rounded-full h-8 w-8 relative">
               <Bell className="size-4.5" />
               {unreadCount > 0 && (
                 <span className="absolute top-1.5 right-1.5 size-2 bg-emerald-500 rounded-full shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
@@ -346,7 +407,7 @@ export function DashboardLayout() {
             </Button>
             
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-2 z-50">
+              <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-2 z-50">
                 <div className="px-4 py-3 border-b border-white/10 flex justify-between items-center bg-white/5">
                   <span className="font-semibold text-white text-sm">{t('notifications.title')}</span>
                   <button onClick={() => markAll.mutate()} disabled={unreadCount === 0} className="text-[10px] text-white/50 hover:text-white transition-colors uppercase tracking-wider font-semibold disabled:opacity-40">{t('nt.markAll')}</button>
@@ -367,7 +428,7 @@ export function DashboardLayout() {
           </div>
           
           <div className="relative flex items-center pl-2 sm:pl-4 sm:border-l border-white/10" ref={profileRef}>
-            <button onClick={() => setShowProfile(!showProfile)} className="flex items-center gap-3 hover:bg-white/5 p-1 rounded-full transition-colors group">
+            <button onClick={() => setShowProfile(!showProfile)} aria-label={t('profile.menu')} aria-haspopup="menu" aria-expanded={showProfile} className="flex items-center gap-3 hover:bg-white/5 p-1 rounded-full transition-colors group">
               <div className="size-8 rounded-full bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xs font-medium border border-indigo-500/30 group-hover:border-indigo-400/50 transition-colors">
                 {avatarInitial}
               </div>
@@ -427,19 +488,27 @@ export function DashboardLayout() {
 
       {/* Main Container */}
       <div className="flex w-full h-full pt-16 z-10 relative">
+        {isMobile && drawerOpen && (
+          <div className="fixed inset-0 top-16 z-[54] bg-black/60 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} aria-hidden="true" data-testid="sidebar-backdrop" />
+        )}
         {/* Sidebar */}
         <aside
+          id="app-sidebar"
+          aria-label={t('nav.menu')}
+          data-testid="sidebar"
           className={cn(
-            "glass-panel flex flex-col transition-all duration-300 ease-in-out shrink-0 relative overflow-visible",
-            sidebarOpen ? "w-56" : "w-16"
+            "glass-panel flex flex-col transition-all duration-300 ease-in-out shrink-0 overflow-visible",
+            isMobile
+              ? cn("fixed top-16 bottom-0 left-0 z-[55] w-64 bg-[#0a0a0f]/95 backdrop-blur-xl", drawerOpen ? "translate-x-0" : "-translate-x-full invisible")
+              : cn("relative", sidebarOpen ? "w-56" : "w-16")
           )}
         >
           {/* Kanji Decoration */}
-          <div className="absolute top-6 left-4 text-white/10 writing-vertical-rl text-xs tracking-[0.5em] font-serif select-none pointer-events-none z-0">
+          <div aria-hidden="true" className="absolute top-6 left-4 text-white/10 writing-vertical-rl text-xs tracking-[0.5em] font-serif select-none pointer-events-none z-0">
             改善
           </div>
 
-          <nav className="relative z-10 flex-1 overflow-y-auto pt-24 pb-4 px-4 flex flex-col gap-2 custom-scrollbar">
+          <nav className={cn("relative z-10 flex-1 overflow-y-auto pb-4 flex flex-col gap-2 custom-scrollbar", isMobile ? "pt-6 px-3" : "pt-24", !isMobile && (sidebarOpen ? "px-4" : "px-2"))}>
             {(platformMe?.admin ? [...navGroups, { titleKey: 'nav.group.platform', items: [{ icon: Server, labelKey: 'nav.platform', href: '/platform' }] }] : navGroups).map((group, i) => (
               <div key={i} className="mb-2">
                 <p className={cn("text-[10px] uppercase font-semibold text-white/30 tracking-wider mb-2 px-3", !sidebarOpen && "hidden")}>
@@ -450,6 +519,8 @@ export function DashboardLayout() {
                     <NavLink
                       key={item.href}
                       to={item.href}
+                      title={!sidebarOpen ? t(item.labelKey) : undefined}
+                      aria-label={!sidebarOpen ? t(item.labelKey) : undefined}
                       className={({ isActive }) => cn(
                         "flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all text-sm font-medium relative group",
                         isActive 
@@ -501,7 +572,7 @@ export function DashboardLayout() {
 
         {/* Main Content Area */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-          <div className="flex-1 overflow-y-auto overflow-x-hidden p-6 md:p-8 relative custom-scrollbar">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 relative custom-scrollbar">
             {removed ? <NoMembership /> : denied ? <NoAccess /> : <><PlanBanner /><FxWarning /><Outlet /></>}
             {!removed && <CallPopup />}
           </div>

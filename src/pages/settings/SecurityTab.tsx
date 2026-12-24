@@ -5,6 +5,7 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { useSessions } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, inputClass, btnPrimary, btnGhost, btnDanger } from './ui';
+import { askConfirm } from '../../components/ui/dialog';
 
 function MfaSection() {
   const { t: tr } = useI18n();
@@ -77,11 +78,11 @@ function SessionsSection() {
               <p className="text-sm text-white truncate">{s.device || tr('sec.unknownDevice')} {s.current && <span className="ml-2 text-xs text-emerald-300">{tr('sec.thisDevice')}</span>}</p>
               <p className="text-xs text-white/50">{s.ip ?? '—'} · {new Date(s.lastActive).toLocaleString()}</p>
             </div>
-            {!s.current && <button className={btnDanger} onClick={() => revoke.mutate(s.id)}>{tr('sec.revoke')}</button>}
+            {!s.current && <button className={btnDanger} onClick={() => void askConfirm({ message: tr('sec.revokeConfirm', { name: s.device || tr('sec.unknownDevice') }), danger: true, confirmLabel: tr('sec.revoke') }).then((ok) => ok && revoke.mutate(s.id))}>{tr('sec.revoke')}</button>}
           </li>
         ))}
       </ul>
-      <button className={btnGhost} onClick={() => all.mutate()}>{tr('sec.logoutAll')}</button>
+      <button className={btnGhost} onClick={() => void askConfirm({ message: tr('sec.logoutAllConfirm'), danger: true, confirmLabel: tr('sec.logoutAll') }).then((ok) => ok && all.mutate())}>{tr('sec.logoutAll')}</button>
     </Section>
   );
 }
