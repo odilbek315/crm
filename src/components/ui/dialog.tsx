@@ -109,6 +109,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 function ConfirmDialog({ message, title, confirmLabel, cancelLabel, danger, onDone }: ConfirmOptions & { onDone: (v: boolean) => void }) {
   const { t } = useI18n();
   const ref = useDialog(() => onDone(false));
+  // Ikkala tugma bir xil yozuvda bo'lmasin (masalan, "Bekor qilish" amali tasdiqlanganda): rad etish — "Ortga"
+  const dismiss = cancelLabel ?? (confirmLabel === t('c.cancel') ? t('cf.back') : t('c.cancel'));
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(false); }}>
       <div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg" tabIndex={-1} data-testid="confirm-dialog"
@@ -117,7 +119,7 @@ function ConfirmDialog({ message, title, confirmLabel, cancelLabel, danger, onDo
         <div id="confirm-msg" className="mt-2 text-sm text-white/70 whitespace-pre-line">{message}</div>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={() => onDone(false)} data-testid="confirm-cancel"
-            className="h-9 px-4 rounded-md text-sm text-white hover:bg-white/5">{cancelLabel ?? t('c.cancel')}</button>
+            className="h-9 px-4 rounded-md text-sm text-white hover:bg-white/5">{dismiss}</button>
           <button type="button" onClick={() => onDone(true)} data-autofocus data-testid="confirm-ok"
             className={cn('h-9 px-4 rounded-md text-sm font-medium text-white', danger ? 'bg-red-600 hover:bg-red-500' : 'bg-sky-500 hover:bg-sky-600')}>
             {confirmLabel ?? t('cf.ok')}

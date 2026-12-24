@@ -113,3 +113,8 @@
   body:has(.print-only) > *:not(.print-only) { display: none !important; }
   .print-only { display: block; color: #000; background: #fff; font-size: 12px; }
 }
+
+/* dekorativ vertikal matn (yon menyu) */
+@utility writing-vertical-rl {
+  writing-mode: vertical-rl;
+}

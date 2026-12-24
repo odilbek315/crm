@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCan } from '../frontend/hooks/useCan';
 import { Link, useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { Search, Plus, Loader2, X, History, MessageSquare, BarChart3, Kanban as KanbanIcon } from 'lucide-react';
 import { Card } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -168,7 +169,7 @@ export function SalesPage() {
 
       {creating && pipelineId && <CreateDeal pipelineId={pipelineId} onClose={() => setCreating(false)} />}
 
-      <aside className={`fixed top-0 right-0 h-full w-full sm:w-96 z-[56] bg-[#0d0d11]/95 border-l border-white/10 backdrop-blur-xl shadow-2xl transition-transform duration-300 flex flex-col ${selected ? 'translate-x-0' : 'translate-x-full'}`} aria-hidden={!selected} inert={!selected} aria-label={tr('sl.deal')}>
+      {createPortal(<aside className={`fixed top-0 right-0 h-full w-full sm:w-96 z-[56] bg-[#0d0d11]/95 border-l border-white/10 backdrop-blur-xl shadow-2xl transition-transform duration-300 flex flex-col ${selected ? 'translate-x-0' : 'translate-x-full'}`} aria-hidden={!selected} inert={!selected} aria-label={tr('sl.deal')}>
         <div className="p-6 border-b border-white/10 flex justify-between items-center shrink-0">
           <h2 className="text-lg font-bold text-white font-display">{tr('sl.deal')}</h2>
           <Button variant="ghost" size="icon" aria-label={tr('sl.close')} onClick={() => setSelectedId(null)} className="size-8 text-white/50 hover:text-white rounded-full bg-white/5"><X className="size-4" /></Button>
@@ -208,7 +209,7 @@ export function SalesPage() {
             </div>
           </div>
         )}
-      </aside>
+      </aside>, document.body)}
     </div>
   );
 }

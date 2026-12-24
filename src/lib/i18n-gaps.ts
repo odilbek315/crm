@@ -47,6 +47,8 @@ const G: Record<string, Row> = {
   "ch.loadOlder": ["Eskiroq xabarlarni yuklash", "Загрузить более ранние сообщения", "Load older messages"],
   "iv.title": ["Hisob-faktura № {n}", "Счёт-фактура № {n}", "Invoice No. {n}"],
   "iv.cancel": ["Bekor qilish", "Аннулировать", "Cancel invoice"],
+  "iv.cancelDo": ["Fakturani bekor qilish", "Аннулировать счёт", "Cancel invoice"],
+  "cf.back": ["Ortga", "Назад", "Back"],
   "iv.cancelConfirm": ["Hisob-faktura bekor qilinsinmi? Ombordan chiqarilgan tovarlar qoldiqqa qaytariladi. Bu amalni qaytarib bo'lmaydi.", "Аннулировать счёт? Списанные со склада товары вернутся в остаток. Действие необратимо.", "Cancel this invoice? Goods taken from stock will be returned. This cannot be undone."],
   "iv.cancelled": ["Hisob-faktura bekor qilindi", "Счёт аннулирован", "Invoice cancelled"],
   "iv.print": ["Chop etish / PDF", "Печать / PDF", "Print / PDF"],

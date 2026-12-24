@@ -148,7 +148,7 @@ export function FinancePage() {
     });
   };
   const handleCancelInvoice = async (id: string) => {
-    if (!(await confirm({ message: tr('iv.cancelConfirm'), danger: true, confirmLabel: tr('iv.cancel') }))) return;
+    if (!(await confirm({ message: tr('iv.cancelConfirm'), danger: true, confirmLabel: tr('iv.cancelDo'), cancelLabel: tr('cf.back') }))) return;
     cancelInvoiceMutation.mutate(id, {
       onSuccess: () => toast.success(tr('iv.cancelled')),
       onError: (err: unknown) => toast.error(apiErrorMessage(err)),

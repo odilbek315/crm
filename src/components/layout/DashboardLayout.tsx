@@ -283,7 +283,7 @@ export function DashboardLayout() {
               aria-label={t('search.label')}
               data-testid="global-search"
               placeholder={t('search.placeholder')} 
-              className="pl-9 bg-black/20 border-white/10 rounded-full text-sm text-white placeholder:text-white/30 h-9 backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.2)] focus-visible:ring-1 focus-visible:ring-white/20"
+              className="pl-9 md:pr-16 bg-black/20 border-white/10 rounded-full text-sm text-white placeholder:text-white/30 h-9 backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.2)] focus-visible:ring-1 focus-visible:ring-white/20"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -504,7 +504,7 @@ export function DashboardLayout() {
           )}
         >
           {/* Kanji Decoration */}
-          <div aria-hidden="true" className="absolute top-6 left-4 text-white/10 writing-vertical-rl text-xs tracking-[0.5em] font-serif select-none pointer-events-none z-0">
+          <div aria-hidden="true" className="hidden md:block absolute top-6 left-4 text-white/10 writing-vertical-rl text-xs tracking-[0.5em] font-serif select-none pointer-events-none z-0">
             改善
           </div>
 

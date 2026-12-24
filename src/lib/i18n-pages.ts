@@ -228,7 +228,7 @@ const P: Record<string, Row> = {
   'cu.title': ['Mijozlar', 'Клиенты', 'Customers'],
   'cu.sub': ["Faol mijozlar bazasini va segment profillarini boshqaring.", 'Управляйте базой активных клиентов и профилями сегментов.', 'Manage your active client base and segment profiles.'],
   'cu.new': ['Yangi mijoz', 'Новый клиент', 'New customer'],
-  'cu.search': ['Sahifadagi mijozlarni qidirish...', 'Поиск клиентов на странице...', 'Search customers on this page...'],
+  'cu.search': ['Ism, kompaniya, email yoki telefon bo\'yicha qidirish...', 'Поиск по имени, компании, email или телефону...', 'Search by name, company, email or phone...'],
   'cu.col.name': ['Kompaniya / Ism', 'Компания / Имя', 'Company / Name'],
   'cu.col.revenue': ['Tushum', 'Выручка', 'Revenue'],
   'cu.none': ['Bu sahifada mijoz topilmadi.', 'На этой странице клиентов нет.', 'No customers found on this page.'],
