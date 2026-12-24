@@ -7,7 +7,8 @@ public sealed record Field(string Name, string Column, FieldType Type, bool Requ
     string[]? Allowed = null, decimal? Min = null, decimal? Max = null,
     bool Create = true, bool Update = true, bool Filter = false, bool MemberRef = false, bool HttpUrl = false,
     int Digits = 0, // >0 — aniq shuncha raqam, <0 — 1..|Digits| raqam
-    bool CustomerRef = false); // mijoz havolasi: foydalanuvchi o'z ko'lamida ko'ra oladigan mijoz bo'lishi shart
+    bool CustomerRef = false, // mijoz havolasi: foydalanuvchi o'z ko'lamida ko'ra oladigan mijoz bo'lishi shart
+    bool DealRef = false); // bitim havolasi: xuddi shunday, deals.read ko'lamida
 
 /// <summary>Bitta resurs (jadval) ta'rifi. Umumiy qatlam shundan ro'yxat/yaratish/tahrirlash/o'chirish endpointlarini quradi.</summary>
 public sealed class ResourceDef

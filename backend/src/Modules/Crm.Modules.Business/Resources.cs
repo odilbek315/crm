@@ -98,7 +98,7 @@ public static class Resources
             new("dueDate", "due_date", FieldType.Timestamp),
             new("assigneeUserId", "assignee_user_id", FieldType.Guid, Filter: true, MemberRef: true),
             new("customerId", "customer_id", FieldType.Guid, Filter: true, CustomerRef: true),
-            new("dealId", "deal_id", FieldType.Guid, Filter: true),
+            new("dealId", "deal_id", FieldType.Guid, Filter: true, DealRef: true),
         ],
     };
 
@@ -166,7 +166,7 @@ public static class Resources
             new("url", "url", FieldType.Text, MaxLength: 2000, HttpUrl: true), // faqat http/https: javascript: kabi sxemalar XSS beradi
             new("status", "status", FieldType.Text, Allowed: ["Active", "Archived"], Filter: true),
             new("customerId", "customer_id", FieldType.Guid, Filter: true, CustomerRef: true),
-            new("dealId", "deal_id", FieldType.Guid, Filter: true),
+            new("dealId", "deal_id", FieldType.Guid, Filter: true, DealRef: true),
         ],
     };
 

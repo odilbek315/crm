@@ -119,6 +119,8 @@ public class DocumentsStorageTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         Assert.Contains("bad_reference", await bad.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload.Send(sales, "z.pdf", Upload.Pdf, fields: new() { ["dealId"] = notMine.ToString() })).StatusCode);
+        Assert.Contains("bad_reference", await (await sales.Post("/api/v1/tasks", new { title = "Begona bitim", dealId = notMine })).Content.ReadAsStringAsync());
+        Assert.Contains("bad_reference", await (await sales.Post("/api/v1/documents", new { title = "Begona bitim", type = "PDF", dealId = notMine })).Content.ReadAsStringAsync());
         var own = (await ApiClient.Json(await sales.Post("/api/v1/customers", new { name = "Mening mijozim", email = "m@doc.uz" }))).GetProperty("id").GetGuid();
         await Upload.Ok(sales, "ok.pdf", Upload.Pdf, new() { ["customerId"] = own.ToString() });
         // anonim

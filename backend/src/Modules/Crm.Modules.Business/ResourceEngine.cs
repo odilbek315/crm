@@ -277,6 +277,11 @@ public sealed class ResourceEngine(NpgsqlDataSource ds, IPlanService plans)
                 if (!await CustomerReadable(c, tx, a, (Guid)vals[i], ct)) return Problem(400, $"{f.Name}: mijoz topilmadi yoki sizga ko'rinmaydi", "bad_reference");
                 continue;
             }
+            if (f.DealRef)
+            {
+                if (!await DealReadable(c, tx, a, (Guid)vals[i], ct)) return Problem(400, $"{f.Name}: bitim topilmadi yoki sizga ko'rinmaydi", "bad_reference");
+                continue;
+            }
             if (!f.MemberRef) continue;
             await using var q = new NpgsqlCommand("select exists(select 1 from memberships where org_id=@o and user_id=@u and status='active')", c, tx);
             q.Parameters.AddWithValue("o", a.OrgId); q.Parameters.AddWithValue("u", (Guid)vals[i]);
