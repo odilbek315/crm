@@ -1334,6 +1334,7 @@ const P: Record<string, Row> = {
   "tel.rotateConfirm": ["Eski manzil va token darhol ishlamay qoladi. ATS va 3CX shablonini qayta sozlashingiz kerak bo'ladi. Davom etamizmi?", "Старые адрес и токен сразу перестанут работать. Потребуется заново настроить АТС и шаблон 3CX. Продолжить?", "The old URL and token stop working immediately. You will need to reconfigure the PBX and the 3CX template. Continue?"],
   "tel.rotated": ["Yangi manzil va token (faqat hozir ko'rsatiladi). ATS'da yangilang va 3CX shablonini qayta yuklab oling.", "Новый адрес и токен (показываются только сейчас). Обновите их в АТС и заново скачайте шаблон 3CX.", "New URL and token (shown only now). Update them in the PBX and re-download the 3CX template."],
   "tel.token": ["Token (X-Crm-Token sarlavhasi yoki ?token=)", "Токен (заголовок X-Crm-Token или ?token=)", "Token (X-Crm-Token header or ?token=)"],
+  "tel.tokenHint": ["ATS har bir so'rovda shu tokenni yuborishi shart — aks holda 401.", "АТС должна передавать этот токен в каждом запросе — иначе 401.", "The PBX must send this token with every request, otherwise 401."],
 };
 
 export const pagesUz: Record<string, string> = {};

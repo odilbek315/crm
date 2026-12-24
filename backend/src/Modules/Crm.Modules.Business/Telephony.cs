@@ -652,7 +652,10 @@ public sealed class TelephonyStore(NpgsqlDataSource ds, IConfiguration cfg, IPla
         await tx.CommitAsync(ct);
         // ATS ko'pincha ichki tarmoqda: tashqi manzil sozlanmagan bo'lsa, foydalanuvchi ochgan manzil asosida
         var baseUrl = cfg["Telephony:WebhookBaseUrl"]?.TrimEnd('/') ?? cfg["Public:ApiBaseUrl"]?.TrimEnd('/') ?? $"{h.Request.Scheme}://{h.Request.Host}";
-        return Results.Ok(new { webhookUrl = $"{baseUrl}{PublicLeadEndpoints.PublicPrefix}/pbx/{hook}" });
+        // Token o'rnatilgan bo'lsa (3CX shabloni yoki aylantirish) — webhook ham uni talab qiladi, shuning uchun ko'rsatiladi
+        var conn = await Integrations.Load(a.OrgId, a.UserId, ProviderId, ct);
+        string? token = conn is { } cn && cn.Secrets.TryGetValue("webhookToken", out var t) && t.Length > 0 ? t : null;
+        return Results.Ok(new { webhookUrl = $"{baseUrl}{PublicLeadEndpoints.PublicPrefix}/pbx/{hook}", token });
     }
 
     /// <summary>

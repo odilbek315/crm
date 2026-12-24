@@ -87,6 +87,8 @@ public class TelephonyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Contains($"{path}/3cx/lookup?token=tok-3cx-secret&number=", lookupUrl);
         Assert.Contains(scen.Single(x => (string?)x.Attribute("Id") == "ReportCall").Descendants("Value"), v => v.Value == "[CallType]");
         Assert.Contains(xml.Descendants("Output"), x => (string?)x.Attribute("Type") == "ContactUrl");
+        // Token o'rnatilgan: webhook manzili bilan birga ko'rsatiladi (oddiy webhook ham uni talab qiladi)
+        Assert.Equal("tok-3cx-secret", (await J(await o.Post("/api/v1/integrations/pbx/connect"))).GetProperty("token").GetString());
 
         var http = f.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"{path}/3cx/lookup?number=%2B998905554433")).StatusCode);

@@ -31,7 +31,11 @@ test("IP telefoniya: ATS ulash, ichki raqam, qo'ng'iroq popupi, javobsiz → vaz
   await expect(page.getByTestId('pbx-extensions').getByRole('row').filter({ hasText: 'E2E Owner' }).getByRole('textbox')).toHaveValue('7001');
 
   // 2) ATS hodisasi (tashqaridan, cookie'siz) → popup
-  const pbx = await playwright.request.newContext({ baseURL });
+  // 3CX shabloni token yaratadi → oddiy webhook ham uni talab qiladi (UI'da ko'rsatiladi)
+  await page.getByRole('button', { name: "Manzilni ko'rsatish" }).click();
+  const token = (await page.getByTestId('pbx-token').textContent())!.trim();
+  expect(token.length).toBeGreaterThan(10);
+  const pbx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'X-Crm-Token': token } });
   const path = new URL(url).pathname;
   const send = async (body: object) => expect((await pbx.post(path, { data: body })).status()).toBe(200);
   // Real vaqt ulanishi ochilgach hodisa yuboriladi: popup zaxira so'rovni (30 s) kutmasdan darhol chiqishi kerak

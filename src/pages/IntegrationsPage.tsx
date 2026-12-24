@@ -170,6 +170,10 @@ function PbxSetup() {
         <p className="text-xs text-white/50">{t('tel.webhookHint')}</p>
         <button type="button" className={btnGhost} disabled={connect.isPending} onClick={() => connect.mutate()}>{t('tel.getWebhook')}</button>
         {connect.data && !rotate.data && <code data-testid="pbx-webhook" className="block text-xs break-all bg-black/60 border border-white/10 rounded p-2 text-white/80">{connect.data.webhookUrl}</code>}
+        {connect.data?.token && !rotate.data && (
+          <p className="text-xs text-white/60">{t('tel.token')}: <code data-testid="pbx-token" className="break-all text-white/80">{connect.data.token}</code>
+            <span className="block text-white/40">{t('tel.tokenHint')}</span></p>
+        )}
         <button type="button" className={btnGhost} disabled={rotate.isPending} data-testid="pbx-rotate"
           onClick={() => confirm(t('tel.rotateConfirm')) && rotate.mutate()}>{t('tel.rotate')}</button>
         <Notice error={rotate.error} />

@@ -77,7 +77,7 @@ export function useSetExtension() {
 export function useConnectPbx() {
   const qc = useQueryClient(); const org = useOrg();
   return useMutation({
-    mutationFn: async () => (await api.post('/integrations/pbx/connect')).data as { webhookUrl: string },
+    mutationFn: async () => (await api.post('/integrations/pbx/connect')).data as { webhookUrl: string; token?: string | null },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['org', org, 'telephony-status'] }),
   });
 }
