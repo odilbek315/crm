@@ -12,6 +12,9 @@ public class ErrorTrackingRedactTests
     [InlineData("https://x.uz/hook?api_key=K1&Signature=abc", "K1")]
     [InlineData("https://x.uz/hook?api_key=K1&Signature=abcDEF", "abcDEF")]
     [InlineData("password=hunter2 rejected", "hunter2")]
+    [InlineData("POST https://crm.uz/public/pbx/hk_9f8e7d6c/3cx/journal failed", "hk_9f8e7d6c")]
+    [InlineData("GET /public/telegram/tgHook123?x=1", "tgHook123")]
+    [InlineData("POST /public/forms/formKeyABC", "formKeyABC")]
     public void Secrets_are_redacted(string input, string secret)
     {
         var r = ErrorTracking.Redact(input)!;
