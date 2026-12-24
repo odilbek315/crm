@@ -255,6 +255,16 @@ public sealed class ResourceEngine(NpgsqlDataSource ds, IPlanService plans)
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>Bitim chaqiruvchining ko'rish doirasida bormi (o'chirilmagan, deals.read qamrovi bo'yicha).</summary>
+    public static async Task<bool> DealReadable(NpgsqlConnection c, NpgsqlTransaction tx, EffectiveAccess a, Guid dealId, CancellationToken ct)
+    {
+        if (!a.Can("deals.read")) return false;
+        var g = a.Grant("deals.read");
+        await using var q = new NpgsqlCommand($"select exists(select 1 from deals t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(g, "t", Resources.Deals.ExtraOwn)})", c, tx);
+        q.Parameters.AddWithValue("id", dealId); ScopeFilter.Bind(q, g);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>MemberRef maydonlar: ko'rsatilgan foydalanuvchi shu korxonaning faol a'zosi bo'lishi shart.</summary>
     private static async Task<IResult?> CheckMembers(ResourceDef d, NpgsqlConnection c, NpgsqlTransaction tx, EffectiveAccess a, List<string> names, List<object> vals, CancellationToken ct)
     {

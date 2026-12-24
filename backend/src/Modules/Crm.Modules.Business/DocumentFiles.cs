@@ -247,6 +247,13 @@ public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, Sto
             await using var _ = c; await using var __ = tx;
             await using (var l = new NpgsqlCommand("select pg_advisory_xact_lock(hashtextextended(@o::text, 29))", c, tx))
             { l.Parameters.AddWithValue("o", a.OrgId.ToString()); await l.ExecuteNonQueryAsync(ct); }
+            // Bog'lanadigan mijoz/bitim chaqiruvchiga ko'rinishi shart (yo'q va ko'rinmaydigan — bir xil javob)
+            if ((customerId is { } cid && !await ResourceEngine.CustomerReadable(c, tx, a, cid, ct)) ||
+                (dealId is { } did && !await ResourceEngine.DealReadable(c, tx, a, did, ct)))
+            {
+                await storage.DeleteAsync(key, CancellationToken.None);
+                return Problem(400, "Bog'langan yozuv topilmadi yoki sizga ko'rinmaydi", "bad_reference");
+            }
             if (quota is { } q && await UsedBytes(c, tx, ct) + size > q)
             {
                 await storage.DeleteAsync(key, CancellationToken.None);

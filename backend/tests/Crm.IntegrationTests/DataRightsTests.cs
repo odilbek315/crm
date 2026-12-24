@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Crm.Modules.Business;
 using Crm.SharedKernel;
@@ -160,6 +161,14 @@ public class DataRightsTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var (o, email, org) = await IdentityTests.Onboard(f, org: "O'chiriladigan MChJ");
         var name = await OrgName(o);
         var (admin, _, _) = await AddMember(o, SystemRoles.Admin);
+        var formKey = (await ApiClient.Json(await o.Post("/api/v1/web-forms", new { name = "Sayt", fields = new[] { "name", "email" } }))).GetProperty("publicKey").GetString()!;
+        async Task<HttpStatusCode> SubmitForm()
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/public/forms/{formKey}") { Content = JsonContent.Create(new { name = "Mijoz", email = IdentityTests.Email() }) };
+            req.Headers.Add("Origin", "https://shop.example.uz");
+            return (await f.CreateClient().SendAsync(req)).StatusCode;
+        }
+        Assert.NotEqual(HttpStatusCode.NotFound, await SubmitForm());
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.Post("/api/v1/org/deletion", new { password = IdentityTests.Pw, confirmName = name })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await o.Post("/api/v1/org/deletion", new { password = IdentityTests.Pw, confirmName = "boshqa" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await o.Post("/api/v1/org/deletion", new { password = "noto'g'ri-parol", confirmName = name })).StatusCode);
@@ -170,6 +179,8 @@ public class DataRightsTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.InRange((purgeAfter - DateTimeOffset.UtcNow).TotalDays, 29.9, 30.1);
         Assert.Contains(f.Mail.All, m => m.To == email && m.Subject.Contains("o'chirishga"));
 
+        // tashqi aloqa to'xtaydi: ommaviy forma topilmaydi (V0030)
+        Assert.Equal(HttpStatusCode.NotFound, await SubmitForm());
         // darhol kirib bo'lmaydi (Owner ham, a'zolar ham)
         Assert.Equal(HttpStatusCode.Forbidden, (await o.Get("/api/v1/customers")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.Get("/api/v1/customers")).StatusCode);

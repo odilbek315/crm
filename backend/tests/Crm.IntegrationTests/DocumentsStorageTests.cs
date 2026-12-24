@@ -109,6 +109,18 @@ public class DocumentsStorageTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         // boshqa korxona mijoziga bog'lab bo'lmaydi
         var foreign = (await ApiClient.Json(await a.Post("/api/v1/customers", new { name = "A mijoz", email = "a@doc.uz" }))).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload.Send(b, "x.pdf", Upload.Pdf, fields: new() { ["customerId"] = foreign.ToString() })).StatusCode);
+        // o'z korxonasida ham — faqat o'ziga ko'rinadigan mijoz/bitimga (Sotuvchi: "own" qamrov)
+        var email = IdentityTests.Email();
+        Assert.Equal(HttpStatusCode.Accepted, (await a.Post("/api/v1/orgs/current/invites", new { email, roleId = Crm.SharedKernel.SystemRoles.Sales })).StatusCode);
+        var sales = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.OK, (await sales.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(email), name = "Sotuvchi", password = IdentityTests.Pw })).StatusCode);
+        var notMine = (await ApiClient.Json(await a.Post("/api/v1/deals", new { title = "Owner bitimi", customerId = foreign, value = 1 }))).GetProperty("id").GetGuid();
+        var bad = await Upload.Send(sales, "y.pdf", Upload.Pdf, fields: new() { ["customerId"] = foreign.ToString() });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Contains("bad_reference", await bad.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload.Send(sales, "z.pdf", Upload.Pdf, fields: new() { ["dealId"] = notMine.ToString() })).StatusCode);
+        var own = (await ApiClient.Json(await sales.Post("/api/v1/customers", new { name = "Mening mijozim", email = "m@doc.uz" }))).GetProperty("id").GetGuid();
+        await Upload.Ok(sales, "ok.pdf", Upload.Pdf, new() { ["customerId"] = own.ToString() });
         // anonim
         var anon = await ApiClient.Create(f);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anon.Get($"/api/v1/documents/{id}/file")).StatusCode);
