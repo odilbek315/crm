@@ -20,3 +20,4 @@ playwright-report/
 deploy/backups-prod/
 deploy/backup-offsite.env
 deploy/.prod-release*
+.claude/worktrees/
