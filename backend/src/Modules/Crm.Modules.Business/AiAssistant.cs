@@ -25,7 +25,7 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
     Microsoft.Extensions.Logging.ILogger<AiAssistant> log)
 {
     public static readonly string[] Modes = ["off", "read", "confirm"];
-    private const int MaxMessage = 4000, HistoryMessages = 20, MaxResult = 12000, MaxPendingPerTurn = 3, MaxToolCalls = 16, MaxTurnVolume = 60000;
+    private const int MaxMessage = 4000, HistoryMessages = 20, MaxResult = 12000, MaxPendingPerTurn = 3, MaxToolCalls = 16, MaxTurnVolume = 60000, MaxSummary = 2000; // MaxSummary = ai_actions.summary check
     private static readonly TimeSpan ActionTtl = TimeSpan.FromMinutes(30);
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     // Faqat modelga ketadigan vosita natijalari uchun (brauzerga emas): kirill/apostrof \uXXXX ga aylantirilmaydi
@@ -348,7 +348,7 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
         {
             await using var q = new NpgsqlCommand("insert into ai_actions(org_id, user_id, conversation_id, message_id, tool, args, summary) values (@o,@u,@c,@m,@t,@a::jsonb,@s)", c2, tx2);
             q.Parameters.AddWithValue("o", a.OrgId); q.Parameters.AddWithValue("u", a.UserId); q.Parameters.AddWithValue("c", convId); q.Parameters.AddWithValue("m", mid);
-            q.Parameters.AddWithValue("t", p.Tool); q.Parameters.AddWithValue("a", p.Args.GetRawText()); q.Parameters.AddWithValue("s", Clip(p.Summary, 1900));
+            q.Parameters.AddWithValue("t", p.Tool); q.Parameters.AddWithValue("a", p.Args.GetRawText()); q.Parameters.AddWithValue("s", p.Summary); // Describe() ≤ MaxSummary kafolatlaydi: kartada ko'rilgani aynan saqlanadi
             await q.ExecuteNonQueryAsync(ct);
         }
         await using (var q = new NpgsqlCommand("update ai_conversations set updated_at = now() where id=@id", c2, tx2))
@@ -536,12 +536,12 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
     {
         var lines = new List<string>();
         string? err = null;
-        string? Field(string name, string label, int max, bool required = false)
+        string? Field(string name, string label, int max, bool required = false, bool multiline = false)
         {
             var v = Str(args, name);
             if (v is null) { if (required) err ??= $"{name} majburiy"; return null; }
             if (v.Length > max) { err ??= $"{name} juda uzun (≤{max} belgi)"; return null; }
-            lines.Add($"{label}: {v}");
+            lines.Add($"{label}: {(multiline ? Block(v) : OneLine(v))}");
             return v;
         }
         async Task Ref(string name, string label, ResourceDef d, string field)
@@ -550,7 +550,7 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
             if (Id(args, name) is not { } id) { err ??= $"{name} noto'g'ri"; return; }
             var l = await Label(h, d, id, field, ct);
             if (l is null) { err ??= $"{label} topilmadi"; return; }
-            lines.Add($"{label}: «{Clip(l, 200)}»");
+            lines.Add($"{label}: «{OneLine(Clip(l, 200))}»");
         }
         string head;
         switch (tool)
@@ -558,7 +558,7 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
             case "create_task":
                 head = "Vazifa yaratish (mas'ul: siz)";
                 Field("title", "Nomi", 200, true);
-                Field("description", "Tavsif", 1000);
+                Field("description", "Tavsif", 1000, multiline: true);
                 if (Str(args, "priority") is { } pr)
                 {
                     if (Priority.TryGetValue(pr, out var prName)) lines.Add($"Muhimlik: {prName}");
@@ -574,7 +574,7 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
                     if (Id(args, "taskId") is not { } tid) return (null, "taskId noto'g'ri");
                     var status = Str(args, "status"); if (status is null || !TaskStatus.ContainsKey(status)) return (null, "status noto'g'ri");
                     var title = await Label(h, Resources.Tasks, tid, "title", ct); if (title is null) return (null, "Vazifa topilmadi");
-                    lines.Add($"Vazifa: «{Clip(title, 200)}»"); lines.Add($"Yangi holat: {TaskStatus[status]}");
+                    lines.Add($"Vazifa: «{OneLine(Clip(title, 200))}»"); lines.Add($"Yangi holat: {TaskStatus[status]}");
                     break;
                 }
             case "add_note":
@@ -587,9 +587,9 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
                     var d = entity == "customers" ? Resources.Customers : entity == "leads" ? Resources.Leads : Resources.Deals;
                     var label = await Label(h, d, eid, entity == "deals" ? "title" : "name", ct); if (label is null) return (null, "Yozuv topilmadi");
                     head = $"{KindNames[kind]} qo'shish";
-                    lines.Add($"Qayerga: «{Clip(label, 150)}»");
+                    lines.Add($"Qayerga: «{OneLine(Clip(label, 150))}»");
                     Field("title", "Sarlavha", 200);
-                    Field("body", "Matn", 1500, true);
+                    Field("body", "Matn", 1500, true, multiline: true);
                     break;
                 }
             case "move_deal_stage":
@@ -598,8 +598,8 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
                     if (Id(args, "dealId") is not { } did || Id(args, "stageId") is not { } sid) return (null, "dealId/stageId noto'g'ri");
                     var deal = await Label(h, Resources.Deals, did, "title", ct); if (deal is null) return (null, "Bitim topilmadi");
                     var stage = await StageName(h, sid, ct); if (stage is null) return (null, "Bosqich topilmadi");
-                    lines.Add($"Bitim: «{Clip(deal, 200)}»"); lines.Add($"Yangi bosqich: «{stage}»");
-                    Field("note", "Izoh", 500);
+                    lines.Add($"Bitim: «{OneLine(Clip(deal, 200))}»"); lines.Add($"Yangi bosqich: «{OneLine(stage)}»");
+                    Field("note", "Izoh", 500, multiline: true);
                     break;
                 }
             case "create_customer":
@@ -621,8 +621,8 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
                         lines.Add($"Summa: {v.GetDecimal().ToString("N2", CultureInfo.InvariantCulture)} {Str(args, "currency")?.ToUpperInvariant() ?? ""}".TrimEnd());
                     else if (Str(args, "currency") is { } cur) { if (cur.Length > 3) err ??= "currency noto'g'ri"; else lines.Add($"Valyuta: {cur.ToUpperInvariant()}"); }
                     await Ref("customerId", "Mijoz", Resources.Customers, "name");
-                    if (Id(args, "pipelineId") is { } pid) lines.Add($"Voronka: {await PipelineName(h, pid, ct) ?? "?"}");
-                    if (Id(args, "stageId") is { } sid) lines.Add($"Bosqich: «{await StageName(h, sid, ct) ?? "?"}»");
+                    if (Id(args, "pipelineId") is { } pid) lines.Add($"Voronka: {OneLine(await PipelineName(h, pid, ct) ?? "?")}");
+                    if (Id(args, "stageId") is { } sid) lines.Add($"Bosqich: «{OneLine(await StageName(h, sid, ct) ?? "?")}»");
                     Field("expectedClose", "Yopilish sanasi", 40);
                     break;
                 }
@@ -631,8 +631,16 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
         }
         if (err is not null) return (null, err);
         var summary = head + "\n" + string.Join("\n", lines.Select(l => "• " + l));
-        return summary.Length <= 2000 ? (summary, null) : (null, "Amal matni juda uzun — qisqartiring");
+        return summary.Length <= MaxSummary ? (summary, null) : (null, "Amal matni juda uzun — qisqartiring");
     }
+
+    /// <summary>Kartadagi qiymat soxta qator/belgi qo'sha olmasin: boshqaruv, qator ajratuvchi va bidi belgilari bo'shliqqa almashtiriladi.</summary>
+    private static string OneLine(string s) =>
+        new(s.Select(ch => char.IsControl(ch) || ch is '\u2028' or '\u2029' || (ch >= '\u200E' && ch <= '\u200F') || (ch >= '\u202A' && ch <= '\u202E') || (ch >= '\u2066' && ch <= '\u2069') ? ' ' : ch).ToArray());
+
+    /// <summary>Ko'p qatorli matn: har bir davom qatori «│» bilan surilgan — u alohida "• Maydon:" qatoriga o'xshay olmaydi.</summary>
+    private static string Block(string s) =>
+        string.Join("\n    │ ", s.Replace("\r\n", "\n").Split('\n').Select(OneLine));
 
     private async Task<string?> PipelineName(HttpContext h, Guid pipeline, CancellationToken ct)
     {

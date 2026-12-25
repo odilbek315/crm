@@ -147,49 +147,53 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStor
         if (!await AiEnabled(a.OrgId, ct)) return Problem(409, "AI bu korxonada o'chirilgan (Sozlamalar)", "ai_disabled");
         var prefix = kind == "deals" ? "deals" : "customers";
         var grant = a.Grant(prefix + ".read");
-        var (c, tx) = await Open(a, ct);
-        await using var _ = c; await using var __ = tx;
-        // O'z kaliti bo'lsa — platforma kvotasi qo'llanmaydi (xarajat korxonaniki)
-        // O'z kaliti faqat tarifda "ai_own_key" bo'lsa (tarif tushsa — platforma AI'si)
-        var own = (await plans.Get(a.OrgId, ct)).Has("ai_own_key") ? await OwnProvider(c, tx, ct) : null;
-        var adapter = own is null ? null : adapters.FirstOrDefault(x => x.Provider == own);
-        if (adapter is null && TakeQuota(a.OrgId, a.UserId) is { } which)
-            return Problem(429, which == "org" ? "Korxonaning AI so'rovlari soatlik chegaradan oshdi" : "AI so'rovlari soatlik chegaradan oshdi", which == "org" ? "ai_org_rate_limited" : "ai_rate_limited");
-        var sb = new StringBuilder();
-        if (kind == "deals")
+        // Ma'lumot o'qiladi va ulanish provayder chaqiruvidan OLDIN yopiladi (sekin AI javobi DB pulini band qilmasin)
+        string prompt; string? own; IAiAdapter? adapter;
         {
-            await using var q = new NpgsqlCommand($"""
+            var (c, tx) = await Open(a, ct);
+            await using var _ = c; await using var __ = tx;
+            // O'z kaliti bo'lsa — platforma kvotasi qo'llanmaydi (xarajat korxonaniki)
+            // O'z kaliti faqat tarifda "ai_own_key" bo'lsa (tarif tushsa — platforma AI'si)
+            own = (await plans.Get(a.OrgId, ct)).Has("ai_own_key") ? await OwnProvider(c, tx, ct) : null;
+            adapter = own is null ? null : adapters.FirstOrDefault(x => x.Provider == own);
+            if (adapter is null && TakeQuota(a.OrgId, a.UserId) is { } which)
+                return Problem(429, which == "org" ? "Korxonaning AI so'rovlari soatlik chegaradan oshdi" : "AI so'rovlari soatlik chegaradan oshdi", which == "org" ? "ai_org_rate_limited" : "ai_rate_limited");
+            var sb = new StringBuilder();
+            if (kind == "deals")
+            {
+                await using var q = new NpgsqlCommand($"""
                 select d.title, d.value, d.stage, d.outcome, d.expected_close, d.created_at, cu.name, lr.name, d.currency
                 from deals d left join customers cu on cu.id=d.customer_id and cu.org_id=d.org_id
                 left join loss_reasons lr on lr.id=d.lost_reason_id and lr.org_id=d.org_id
                 where d.id=@id and d.deleted_at is null and {ScopeFilter.Where(grant, "d")}
                 """, c, tx);
-            q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
-            await using var rd = await q.ExecuteReaderAsync(ct);
-            if (!await rd.ReadAsync(ct)) return Problem(404, "Topilmadi");
-            sb.AppendLine($"BITIM: {Clip(rd.GetString(0), 200)}; qiymat: {rd.GetDecimal(1)} {rd.GetString(8)}; bosqich: {rd.GetString(2)}; natija: {rd.GetString(3)}; kutilgan yopilish: {(rd.IsDBNull(4) ? "yo'q" : rd.GetDateTime(4).ToString("yyyy-MM-dd"))}; yaratilgan: {rd.GetDateTime(5):yyyy-MM-dd}");
-            if (!rd.IsDBNull(6)) sb.AppendLine($"Mijoz: {Clip(rd.GetString(6), 100)}");
-            if (!rd.IsDBNull(7)) sb.AppendLine($"Yo'qotish sababi: {rd.GetString(7)}");
-        }
-        else
-        {
-            await using var q = new NpgsqlCommand($"select t.name, t.company, t.status, t.created_at from customers t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")}", c, tx);
-            q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
-            await using var rd = await q.ExecuteReaderAsync(ct);
-            if (!await rd.ReadAsync(ct)) return Problem(404, "Topilmadi");
-            sb.AppendLine($"MIJOZ: {Clip(rd.GetString(0), 100)}; kompaniya: {(rd.IsDBNull(1) ? "—" : Clip(rd.GetString(1), 100))}; holat: {rd.GetString(2)}; qo'shilgan: {rd.GetDateTime(3):yyyy-MM-dd}");
-        }
-        // Faoliyat yozuvlari (aloqa ma'lumotlari — email/telefon — yuborilmaydi)
-        await using (var q = new NpgsqlCommand("""
+                q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+                await using var rd = await q.ExecuteReaderAsync(ct);
+                if (!await rd.ReadAsync(ct)) return Problem(404, "Topilmadi");
+                sb.AppendLine($"BITIM: {Clip(rd.GetString(0), 200)}; qiymat: {rd.GetDecimal(1)} {rd.GetString(8)}; bosqich: {rd.GetString(2)}; natija: {rd.GetString(3)}; kutilgan yopilish: {(rd.IsDBNull(4) ? "yo'q" : rd.GetDateTime(4).ToString("yyyy-MM-dd"))}; yaratilgan: {rd.GetDateTime(5):yyyy-MM-dd}");
+                if (!rd.IsDBNull(6)) sb.AppendLine($"Mijoz: {Clip(rd.GetString(6), 100)}");
+                if (!rd.IsDBNull(7)) sb.AppendLine($"Yo'qotish sababi: {rd.GetString(7)}");
+            }
+            else
+            {
+                await using var q = new NpgsqlCommand($"select t.name, t.company, t.status, t.created_at from customers t where t.id=@id and t.deleted_at is null and {ScopeFilter.Where(grant, "t")}", c, tx);
+                q.Parameters.AddWithValue("id", id); ScopeFilter.Bind(q, grant);
+                await using var rd = await q.ExecuteReaderAsync(ct);
+                if (!await rd.ReadAsync(ct)) return Problem(404, "Topilmadi");
+                sb.AppendLine($"MIJOZ: {Clip(rd.GetString(0), 100)}; kompaniya: {(rd.IsDBNull(1) ? "—" : Clip(rd.GetString(1), 100))}; holat: {rd.GetString(2)}; qo'shilgan: {rd.GetDateTime(3):yyyy-MM-dd}");
+            }
+            // Faoliyat yozuvlari (aloqa ma'lumotlari — email/telefon — yuborilmaydi)
+            await using (var q = new NpgsqlCommand("""
             select kind, occurred_at, title, body from activities where entity=@e and entity_id=@id and deleted_at is null order by occurred_at desc limit 15
             """, c, tx))
-        {
-            q.Parameters.AddWithValue("e", kind); q.Parameters.AddWithValue("id", id);
-            await using var rd = await q.ExecuteReaderAsync(ct);
-            sb.AppendLine("FAOLIYAT (yangidan eskisiga):");
-            while (await rd.ReadAsync(ct)) sb.AppendLine($"- [{rd.GetString(0)} {rd.GetDateTime(1):yyyy-MM-dd}] {Clip(rd.IsDBNull(2) ? null : rd.GetString(2), 200)} {Clip(rd.IsDBNull(3) ? null : rd.GetString(3), 600)}");
+            {
+                q.Parameters.AddWithValue("e", kind); q.Parameters.AddWithValue("id", id);
+                await using var rd = await q.ExecuteReaderAsync(ct);
+                sb.AppendLine("FAOLIYAT (yangidan eskisiga):");
+                while (await rd.ReadAsync(ct)) sb.AppendLine($"- [{rd.GetString(0)} {rd.GetDateTime(1):yyyy-MM-dd}] {Clip(rd.IsDBNull(2) ? null : rd.GetString(2), 200)} {Clip(rd.IsDBNull(3) ? null : rd.GetString(3), 600)}");
+            }
+            prompt = sb.ToString();
         }
-        var prompt = sb.ToString();
         var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(a.OrgId + kind + id + (own ?? "platform") + prompt)));
         if (cache.TryGet(key, out var cached)) return Results.Content(cached, "application/json; charset=utf-8");
         string raw;
@@ -220,8 +224,12 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStor
             result = new { summary = Clip(r.TryGetProperty("summary", out var s) ? s.GetString() : null, 1500), nextSteps = Arr(r, "nextSteps"), risks = Arr(r, "risks"), generatedAt = DateTime.UtcNow };
         }
         catch (JsonException) { result = new { summary = Clip(raw, 1500), nextSteps = Array.Empty<string>(), risks = Array.Empty<string>(), generatedAt = DateTime.UtcNow }; }
-        await AuditLog.Append(c, tx, "ai.insight", kind, id.ToString(), new { source = own ?? "platform" }, Ip(h), ct); // mazmun jurnalga yozilmaydi, faqat fakt
-        await tx.CommitAsync(ct);
+        {
+            var (c, tx) = await Open(a, ct);
+            await using var _ = c; await using var __ = tx;
+            await AuditLog.Append(c, tx, "ai.insight", kind, id.ToString(), new { source = own ?? "platform" }, Ip(h), ct); // mazmun jurnalga yozilmaydi, faqat fakt
+            await tx.CommitAsync(ct);
+        }
         var json = JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         cache.Set(key, json);
         return Results.Content(json, "application/json; charset=utf-8");

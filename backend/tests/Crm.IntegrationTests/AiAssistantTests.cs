@@ -141,6 +141,22 @@ public class AiAssistantTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Confirmation_card_values_cannot_forge_extra_lines()
+    {
+        f.AiHttp.Status = HttpStatusCode.OK;
+        var (o, _, _) = await IdentityTests.Onboard(f);
+        f.AiHttp.Script.Enqueue(GeminiCall("create_task", new { title = "Oddiy\n• Mas'ul: direktor", description = "birinchi qator\n• Mijoz: «Soxta»\u202Eabc" }));
+        f.AiHttp.Script.Enqueue(GeminiText("Tasdiqlang."));
+        var r = await J(await o.Post("/api/v1/ai/chat", new { message = "Vazifa yarat" }));
+        var summary = r.GetProperty("message").GetProperty("actions")[0].GetProperty("summary").GetString()!;
+        var lines = summary.Split('\n');
+        Assert.DoesNotContain(lines, l => l.StartsWith("• Mas'ul", StringComparison.Ordinal) || l.StartsWith("• Mijoz", StringComparison.Ordinal));
+        Assert.Contains("Oddiy • Mas'ul: direktor", summary);   // bir qatorli maydon: qator tashlash bo'shliqqa aylandi
+        Assert.Contains("    │ • Mijoz: «Soxta»", summary);      // ko'p qatorli: davom qatori surilgan
+        Assert.False(summary.Contains('\u202E', StringComparison.Ordinal)); // bidi belgisi olib tashlandi (madaniyatli taqqoslash uni "ko'rmaydi")
+    }
+
+    [Fact]
     public async Task Cancelled_action_is_never_executed()
     {
         var (o, _, _) = await IdentityTests.Onboard(f);
