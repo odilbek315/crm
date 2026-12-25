@@ -25,6 +25,7 @@ x-api-env: &api-env
   Email__Password: ${SMTP_PASSWORD:-}
   Email__From: ${SMTP_FROM:?}
   Ai__GeminiApiKey: ${GEMINI_API_KEY:-}
+  Ai__Model: ${AI_MODEL:-}
   Reports__TimeZone: ${TIME_ZONE:-Asia/Tashkent}
   Proxy__TrustedNetwork: ${CRM_EDGE_SUBNET:-172.31.78.0/24}
   Migrations__Dir: /app/db/migrations

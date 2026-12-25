@@ -64,7 +64,7 @@ internal static class AiHttp
 public sealed class GeminiAdapter(IHttpClientFactory f) : IAiAdapter
 {
     public string Provider => "ai_gemini";
-    public string DefaultModel => "gemini-2.5-flash";
+    public string DefaultModel => "gemini-3.5-flash";
     private const string Base = "https://generativelanguage.googleapis.com/v1beta/models";
 
     public async Task<string> GenerateJson(string apiKey, string? model, string system, string prompt, CancellationToken ct)

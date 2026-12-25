@@ -872,7 +872,7 @@ const P: Record<string, Row> = {
   "in.f.email": ["Login (email)", "Логин (email)", "Login (email)"],
   "in.f.password": ["Parol", "Пароль", "Password"],
   "in.f.from": ["Jo'natuvchi nomi (ixtiyoriy)", "Имя отправителя (необязательно)", "Sender name (optional)"],
-  "in.ph.ai_gemini.model": ["gemini-2.5-flash", "gemini-2.5-flash", "gemini-2.5-flash"],
+  "in.ph.ai_gemini.model": ["gemini-3.5-flash", "gemini-3.5-flash", "gemini-3.5-flash"],
   "in.ph.ai_openai.model": ["gpt-4o-mini", "gpt-4o-mini", "gpt-4o-mini"],
   "in.ph.ai_claude.model": ["claude-haiku-5-5", "claude-haiku-5-5", "claude-haiku-5-5"],
   "dv.sub": ["Tashqi dasturlar (ERP, sayt, ombor dasturi) CRM'ga API kalit orqali ulanadi; CRM esa hodisalarni webhook orqali yuboradi.", "Внешние программы (ERP, сайт, склад) подключаются к CRM по API-ключу; CRM отправляет события через вебхуки.", "External software (ERP, website, warehouse) connects to the CRM with an API key; the CRM sends events via webhooks."],

@@ -20,6 +20,7 @@ KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 RETRY="${BACKUP_RETRY_SECONDS:-3600}"
 PG_WAIT="${BACKUP_PG_WAIT_SECONDS:-300}"
 SKIP_H="${BACKUP_SKIP_HOURS:-20}"
+SLOT_SKIP_H="${BACKUP_SLOT_SKIP_HOURS:-2}"   # rejali vaqtda faqat juda yangi zaxira bo'lsa o'tkaziladi (aks holda 26 soatlik health buziladi)
 MAX_AGE_H="${BACKUP_MAX_AGE_HOURS:-26}"
 export TZ="${TZ:-Asia/Tashkent}"
 
@@ -118,8 +119,8 @@ while [ "$stop" = 0 ]; do
     sleep "$wait_s" & sleeper=$!; wait "$sleeper" || true; sleeper=
     continue
   fi
-  if [ $(( now - $(last_success) )) -lt $(( SKIP_H * 3600 )) ]; then
-    log "so'nggi ${SKIP_H} soatda zaxira bor — o'tkazildi"
+  if [ $(( now - $(last_success) )) -lt $(( SLOT_SKIP_H * 3600 )) ]; then
+    log "so'nggi ${SLOT_SKIP_H} soatda zaxira bor — o'tkazildi"
     next=$(next_slot)
   elif do_backup; then
     next=$(next_slot)
