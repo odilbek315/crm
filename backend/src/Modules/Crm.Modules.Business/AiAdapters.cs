@@ -44,7 +44,7 @@ internal static class AiHttp
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct); cts.CancelAfter(Timeout);
         HttpResponseMessage res;
         try { res = await http.SendAsync(req, cts.Token); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new AiUnavailableException("AI xizmatiga ulanib bo'lmadi"); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new AiUnavailableException("AI xizmatiga ulanib bo'lmadi", e); }
         using (res)
         {
             if (!res.IsSuccessStatusCode) throw new AiUnavailableException(Describe(res.StatusCode));
@@ -64,7 +64,7 @@ internal static class AiHttp
 public sealed class GeminiAdapter(IHttpClientFactory f) : IAiAdapter
 {
     public string Provider => "ai_gemini";
-    public string DefaultModel => "gemini-3.5-flash";
+    public string DefaultModel => "gemini-3.5-flash-lite"; // bepul tarifda flash ≈20 so'rov/kun; lite ancha ko'p va tezroq
     private const string Base = "https://generativelanguage.googleapis.com/v1beta/models";
 
     public async Task<string> GenerateJson(string apiKey, string? model, string system, string prompt, CancellationToken ct)

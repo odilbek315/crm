@@ -11,7 +11,7 @@ using Npgsql;
 
 namespace Crm.Modules.Business;
 
-public sealed class AiUnavailableException(string message) : Exception(message);
+public sealed class AiUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Tashqi LLM provayderi adapteri: provayderni almashtirish bitta sinfni almashtirish bilan hal bo'ladi.</summary>
 public interface IAiProvider

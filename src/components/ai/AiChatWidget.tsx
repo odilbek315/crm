@@ -152,7 +152,7 @@ export function AiChatWidget() {
         <div ref={panelRef} id="ai-chat-panel" role="dialog" aria-modal={narrow} aria-labelledby={titleId} tabIndex={-1} data-testid="ai-panel"
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
           className={cn('fixed z-[56] flex flex-col overflow-hidden outline-none print:hidden bg-[#0a0a0f]/95 backdrop-blur-2xl border-white/10 shadow-2xl',
-            narrow ? 'inset-0 h-[100dvh]' : cn('right-4 w-[400px] h-[600px] rounded-2xl border', onChatPage ? 'bottom-40 max-h-[calc(100dvh-15rem)]' : 'bottom-20 max-h-[calc(100dvh-10rem)]'))}>
+            narrow ? 'inset-x-0 bottom-0 top-16' /* ilova sarlavhasi (h-16) ostida: u main'dan yuqori qatlamda */ : cn('right-4 w-[400px] h-[600px] rounded-2xl border', onChatPage ? 'bottom-40 max-h-[calc(100dvh-15rem)]' : 'bottom-20 max-h-[calc(100dvh-10rem)]'))}>
           {/* Sarlavha */}
           <div className="flex items-center gap-2 px-4 h-14 shrink-0 border-b border-white/10 bg-gradient-to-r from-sky-500/10 to-transparent">
             <Sparkles className="size-4 text-sky-300 shrink-0" aria-hidden="true" />

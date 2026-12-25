@@ -8,6 +8,9 @@ using Anthropic.Models.Messages;
 namespace Crm.Modules.Business;
 
 /// <summary>Chat vositasi (function calling): nomi, tavsifi va JSON Schema ko'rinishidagi parametrlari.</summary>
+/// <summary>Platforma AI kvotasi tugadi (code: ai_rate_limited | ai_org_rate_limited).</summary>
+public sealed class AiQuotaException(string message, string code) : Exception(message) { public string Code { get; } = code; }
+
 public sealed record AiChatTool(string Name, string Description, JsonElement Parameters);
 
 /// <summary>Suhbat tarixidagi bitta xabar: role = user | assistant.</summary>
@@ -24,7 +27,8 @@ public interface IAiChat
 {
     string Provider { get; }
     string DefaultModel { get; }
-    Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, CancellationToken ct);
+    /// <param name="beforeRequest">Har bir provayder so'rovidan oldin chaqiriladi (masalan platforma kvotasi; rad etsa istisno tashlaydi).</param>
+    Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, Action? beforeRequest, CancellationToken ct);
 }
 
 internal static class AiChatLimits
@@ -39,10 +43,10 @@ internal static class AiChatLimits
 public sealed class GeminiChat(IHttpClientFactory f) : IAiChat
 {
     public string Provider => "ai_gemini";
-    public string DefaultModel => "gemini-3.5-flash";
+    public string DefaultModel => "gemini-3.5-flash-lite"; // bepul tarifda flash ≈20 so'rov/kun; lite ancha ko'p va tezroq
     private const string Base = "https://generativelanguage.googleapis.com/v1beta/models";
 
-    public async Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, CancellationToken ct)
+    public async Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, Action? beforeRequest, CancellationToken ct)
     {
         var contents = new JsonArray();
         foreach (var m in history)
@@ -53,6 +57,7 @@ public sealed class GeminiChat(IHttpClientFactory f) : IAiChat
         var http = f.CreateClient(AiHttp.Client);
         for (var step = 0; step < AiChatLimits.MaxSteps; step++)
         {
+            beforeRequest?.Invoke();
             var body = new JsonObject
             {
                 ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) },
@@ -100,7 +105,7 @@ public sealed class OpenAiChat(IHttpClientFactory f) : IAiChat
     public string DefaultModel => "gpt-5-mini";
     private const string Base = "https://api.openai.com/v1";
 
-    public async Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, CancellationToken ct)
+    public async Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, Action? beforeRequest, CancellationToken ct)
     {
         var messages = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = system });
         foreach (var m in history) messages.Add(new JsonObject { ["role"] = m.Role == "assistant" ? "assistant" : "user", ["content"] = m.Text });
@@ -110,6 +115,7 @@ public sealed class OpenAiChat(IHttpClientFactory f) : IAiChat
         var http = f.CreateClient(AiHttp.Client);
         for (var step = 0; step < AiChatLimits.MaxSteps; step++)
         {
+            beforeRequest?.Invoke();
             var body = new JsonObject { ["model"] = model ?? DefaultModel, ["messages"] = messages.DeepClone(), ["max_completion_tokens"] = 4096 };
             if (fns.Count > 0) body["tools"] = fns.DeepClone();
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{Base}/chat/completions");
@@ -142,7 +148,7 @@ public sealed class ClaudeChat(IHttpClientFactory f) : IAiChat
     public string Provider => "ai_claude";
     public string DefaultModel => "claude-opus-5-5";
 
-    public async Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, CancellationToken ct)
+    public async Task<string> Run(string apiKey, string? model, string system, IReadOnlyList<AiChatMessage> history, IReadOnlyList<AiChatTool> tools, AiToolExecutor exec, Action? beforeRequest, CancellationToken ct)
     {
         var client = new AnthropicClient { ApiKey = apiKey, HttpClient = f.CreateClient(AiHttp.Client), Timeout = AiHttp.Timeout, MaxRetries = 1 };
         List<MessageParam> messages = [];
@@ -158,6 +164,7 @@ public sealed class ClaudeChat(IHttpClientFactory f) : IAiChat
         }
         for (var step = 0; step < AiChatLimits.MaxSteps; step++)
         {
+            beforeRequest?.Invoke();
             Message res;
             try
             {

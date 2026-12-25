@@ -21,10 +21,11 @@ public sealed record AiAssistantSettings(string? Mode);
 /// Rejim korxona sozlamasida: off | read | confirm (standart).
 /// </summary>
 public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStore integrations, IEnumerable<IAiChat> chats, IPlanService plans,
-    IConfiguration cfg, ResourceEngine engine, PipelineStore pipelines, ActivityStore activities, BusinessStore business)
+    IConfiguration cfg, ResourceEngine engine, PipelineStore pipelines, ActivityStore activities, BusinessStore business,
+    Microsoft.Extensions.Logging.ILogger<AiAssistant> log)
 {
     public static readonly string[] Modes = ["off", "read", "confirm"];
-    private const int MaxMessage = 4000, HistoryMessages = 20, MaxResult = 12000, MaxPendingPerTurn = 3;
+    private const int MaxMessage = 4000, HistoryMessages = 20, MaxResult = 12000, MaxPendingPerTurn = 3, MaxToolCalls = 16, MaxTurnVolume = 60000;
     private static readonly TimeSpan ActionTtl = TimeSpan.FromMinutes(30);
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     // Faqat modelga ketadigan vosita natijalari uchun (brauzerga emas): kirill/apostrof \uXXXX ga aylantirilmaydi
@@ -261,8 +262,6 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
         if (mode == "off") return Problem(409, "AI chat korxona sozlamasida o'chirilgan", "ai_chat_off");
         var (eng, err) = await Resolve(a, ct);
         if (eng is null) return Problem(503, err ?? "AI sozlanmagan", "ai_unavailable");
-        if (eng.Source == "platform" && ai.TakeQuota(a.OrgId, a.UserId) is { } which)
-            return Problem(429, which == "org" ? "Korxonaning AI so'rovlari soatlik chegaradan oshdi" : "AI so'rovlari soatlik chegaradan oshdi", which == "org" ? "ai_org_rate_limited" : "ai_rate_limited");
 
         Guid convId; List<AiChatMessage> history; string orgName, userName;
         {
@@ -291,11 +290,28 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
         string answer;
         try
         {
+            // Platforma kaliti: kvota har bir provayder so'rovi uchun (bitta xabar bir necha qadam bo'lishi mumkin)
+            Action? quota = eng.Source != "platform" ? null : () =>
+            {
+                if (ai.TakeQuota(a.OrgId, a.UserId) is { } which)
+                    throw new AiQuotaException(which == "org" ? "Korxonaning AI so'rovlari soatlik chegaradan oshdi" : "AI so'rovlari soatlik chegaradan oshdi",
+                        which == "org" ? "ai_org_rate_limited" : "ai_rate_limited");
+            };
+            int calls = 0, volume = 0;
             answer = await eng.Chat.Run(eng.Key, eng.Model, SystemPrompt(Clip(orgName, 100), Clip(userName, 100), mode, today), history,
-                tools.Select(t => t.Chat).ToList(), (name, args, tct) => Exec(h, a, tools, name, args, pending, tct), ct);
+                tools.Select(t => t.Chat).ToList(), async (name, args, tct) =>
+                {
+                    if (++calls > MaxToolCalls || volume > MaxTurnVolume) return Fail("Bitta xabar uchun vositalar chegarasi tugadi — savolni toraytiring");
+                    var res = await Exec(h, a, tools, name, args, pending, tct);
+                    volume += res.Length;
+                    return res;
+                }, quota, ct);
         }
+        catch (AiQuotaException e) { return Problem(429, e.Message, e.Code); }
         catch (AiUnavailableException e)
         {
+            // Matn/kalit yozilmaydi: faqat provayder, model va ichki xato turi (tashxis uchun)
+            Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(log, e.InnerException, "AI chat xatosi: {Provider} {Model} {Error}", eng.Chat.Provider, eng.Model ?? eng.Chat.DefaultModel, e.Message);
             if (eng.Source != "platform")
             {
                 await integrations.SetStatus(a.OrgId, a.UserId, eng.Source, e.Message, ct);
@@ -406,6 +422,17 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
         return Out(new { count = items.Count, more = body.TryGetProperty("nextCursor", out var n) && n.ValueKind == JsonValueKind.String, items });
     }
 
+    private static readonly System.Text.RegularExpressions.Regex Contacts = new(
+        @"[\w.+-]+@[\w-]+(\.[\w-]+)+|https?://\S+|www\.\S+|\+?\d[\d\s().-]{5,}\d", System.Text.RegularExpressions.RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
+
+    /// <summary>Erkin matndagi email, telefon raqami va havolalar modelga yuborilmaydi (qo'ng'iroq yozuvlari raqam saqlashi mumkin).</summary>
+    internal static string? Redact(string? s)
+    {
+        if (s is null) return null;
+        try { return Contacts.Replace(s, "[yashirildi]"); }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return "[yashirildi]"; }
+    }
+
     private async Task<string> OneWithTimeline(HttpContext h, ResourceDef d, string kind, Guid? id, CancellationToken ct)
     {
         if (id is null) return Fail("id noto'g'ri");
@@ -421,8 +448,8 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
                     kind = e.TryGetProperty("kind", out var k) ? k.GetString() : null,
                     at = e.TryGetProperty("at", out var at) ? at.ToString() : null,
                     by = e.TryGetProperty("actorName", out var by) && by.ValueKind == JsonValueKind.String ? by.GetString() : null,
-                    title = e.TryGetProperty("title", out var ti) && ti.ValueKind == JsonValueKind.String ? Clip(ti.GetString(), 200) : null,
-                    body = e.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? Clip(b.GetString(), 500) : null,
+                    title = e.TryGetProperty("title", out var ti) && ti.ValueKind == JsonValueKind.String ? Clip(Redact(ti.GetString()), 200) : null,
+                    body = e.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? Clip(Redact(b.GetString()), 500) : null,
                 });
         return Out(new { record = Shape(kind, body), timeline = events });
     }
@@ -498,73 +525,123 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
     }
 
     private static readonly Dictionary<string, string> KindNames = new() { ["note"] = "Izoh", ["call"] = "Qo'ng'iroq", ["meeting"] = "Uchrashuv", ["email"] = "Email" };
+    private static readonly Dictionary<string, string> Priority = new() { ["LOW"] = "Past", ["MEDIUM"] = "O'rta", ["HIGH"] = "Yuqori" };
     private static readonly Dictionary<string, string> TaskStatus = new() { ["TODO"] = "Bajarilishi kerak", ["IN_PROGRESS"] = "Jarayonda", ["REVIEW"] = "Tekshiruvda", ["DONE"] = "Bajarildi" };
 
-    /// <summary>Tasdiqlash kartasidagi matn serverda yasaladi (model matniga ishonilmaydi); havola qilingan yozuvlar ko'rinishi shu yerda tekshiriladi.</summary>
+    /// <summary>
+    /// Tasdiqlash kartasidagi matn serverda yasaladi (model matniga ishonilmaydi). Run() ishlatadigan HAR BIR maydon
+    /// kartada to'liq ko'rinadi: uzun qiymat qisqartirilmaydi, rad etiladi — foydalanuvchi ko'rmagan narsa bajarilmaydi.
+    /// </summary>
     private async Task<(string? Summary, string? Error)> Describe(HttpContext h, EffectiveAccess a, string tool, JsonElement args, CancellationToken ct)
     {
+        var lines = new List<string>();
+        string? err = null;
+        string? Field(string name, string label, int max, bool required = false)
+        {
+            var v = Str(args, name);
+            if (v is null) { if (required) err ??= $"{name} majburiy"; return null; }
+            if (v.Length > max) { err ??= $"{name} juda uzun (≤{max} belgi)"; return null; }
+            lines.Add($"{label}: {v}");
+            return v;
+        }
+        async Task Ref(string name, string label, ResourceDef d, string field)
+        {
+            if (!args.TryGetProperty(name, out var raw) || raw.ValueKind == JsonValueKind.Null) return;
+            if (Id(args, name) is not { } id) { err ??= $"{name} noto'g'ri"; return; }
+            var l = await Label(h, d, id, field, ct);
+            if (l is null) { err ??= $"{label} topilmadi"; return; }
+            lines.Add($"{label}: «{Clip(l, 200)}»");
+        }
+        string head;
         switch (tool)
         {
             case "create_task":
+                head = "Vazifa yaratish (mas'ul: siz)";
+                Field("title", "Nomi", 200, true);
+                Field("description", "Tavsif", 1000);
+                if (Str(args, "priority") is { } pr)
                 {
-                    var title = Str(args, "title"); if (title is null) return (null, "title majburiy");
-                    var sb = new StringBuilder($"Vazifa yaratish: «{Clip(title, 200)}»");
-                    if (Str(args, "dueDate") is { } due) { if (DueDate(due) is null) return (null, "dueDate noto'g'ri (YYYY-MM-DD)"); sb.Append($", muddat: {due}"); }
-                    if (Str(args, "priority") is { } pr) sb.Append($", muhimlik: {pr}");
-                    if (Id(args, "dealId") is { } did) sb.Append($", bitim: «{await Label(h, Resources.Deals, did, "title", ct) ?? "?"}»");
-                    if (Id(args, "customerId") is { } cid) sb.Append($", mijoz: «{await Label(h, Resources.Customers, cid, "name", ct) ?? "?"}»");
-                    return (sb.ToString(), null);
+                    if (Priority.TryGetValue(pr, out var prName)) lines.Add($"Muhimlik: {prName}");
+                    else err ??= "priority noto'g'ri";
                 }
+                if (Field("dueDate", "Muddat", 40) is { } due && DueDate(due) is null) err ??= "dueDate noto'g'ri (YYYY-MM-DD)";
+                await Ref("dealId", "Bitim", Resources.Deals, "title");
+                await Ref("customerId", "Mijoz", Resources.Customers, "name");
+                break;
             case "update_task_status":
                 {
+                    head = "Vazifa holatini o'zgartirish";
                     if (Id(args, "taskId") is not { } tid) return (null, "taskId noto'g'ri");
                     var status = Str(args, "status"); if (status is null || !TaskStatus.ContainsKey(status)) return (null, "status noto'g'ri");
                     var title = await Label(h, Resources.Tasks, tid, "title", ct); if (title is null) return (null, "Vazifa topilmadi");
-                    return ($"Vazifa «{Clip(title, 200)}» holati → {TaskStatus[status]}", null);
+                    lines.Add($"Vazifa: «{Clip(title, 200)}»"); lines.Add($"Yangi holat: {TaskStatus[status]}");
+                    break;
                 }
             case "add_note":
                 {
-                    var entity = Str(args, "entity"); var kind = Str(args, "kind"); var body = Str(args, "body");
+                    var entity = Str(args, "entity"); var kind = Str(args, "kind");
                     if (entity is not ("customers" or "leads" or "deals")) return (null, "entity noto'g'ri");
                     if (kind is null || !KindNames.ContainsKey(kind)) return (null, "kind noto'g'ri");
-                    if (body is null) return (null, "body majburiy");
                     if (!a.Can(entity + ".write")) return (null, "Ruxsat yo'q");
                     if (Id(args, "entityId") is not { } eid) return (null, "entityId noto'g'ri");
                     var d = entity == "customers" ? Resources.Customers : entity == "leads" ? Resources.Leads : Resources.Deals;
                     var label = await Label(h, d, eid, entity == "deals" ? "title" : "name", ct); if (label is null) return (null, "Yozuv topilmadi");
-                    return ($"{KindNames[kind]} qo'shish — «{Clip(label, 150)}»: {Clip(body, 300)}", null);
+                    head = $"{KindNames[kind]} qo'shish";
+                    lines.Add($"Qayerga: «{Clip(label, 150)}»");
+                    Field("title", "Sarlavha", 200);
+                    Field("body", "Matn", 1500, true);
+                    break;
                 }
             case "move_deal_stage":
                 {
+                    head = "Bitim bosqichini o'zgartirish";
                     if (Id(args, "dealId") is not { } did || Id(args, "stageId") is not { } sid) return (null, "dealId/stageId noto'g'ri");
                     var deal = await Label(h, Resources.Deals, did, "title", ct); if (deal is null) return (null, "Bitim topilmadi");
                     var stage = await StageName(h, sid, ct); if (stage is null) return (null, "Bosqich topilmadi");
-                    return ($"Bitim «{Clip(deal, 200)}» → bosqich «{stage}»" + (Str(args, "note") is { } n ? $" (izoh: {Clip(n, 200)})" : ""), null);
+                    lines.Add($"Bitim: «{Clip(deal, 200)}»"); lines.Add($"Yangi bosqich: «{stage}»");
+                    Field("note", "Izoh", 500);
+                    break;
                 }
             case "create_customer":
-                {
-                    var n = Str(args, "name"); var e = Str(args, "email");
-                    if (n is null || e is null) return (null, "name va email majburiy");
-                    return ($"Yangi mijoz: {Clip(n, 200)} ({Clip(e, 254)})" + (Str(args, "company") is { } co ? $", kompaniya: {Clip(co, 200)}" : ""), null);
-                }
+                head = "Yangi mijoz";
+                Field("name", "Ism", 200, true); Field("email", "Email", 254, true); Field("phone", "Telefon", 40); Field("company", "Kompaniya", 200);
+                break;
             case "create_lead":
-                {
-                    var n = Str(args, "name"); if (n is null) return (null, "name majburiy");
-                    if (Str(args, "email") is null && Str(args, "phone") is null) return (null, "email yoki telefon kerak");
-                    return ($"Yangi lid: {Clip(n, 200)}" + (Str(args, "company") is { } co ? $", kompaniya: {Clip(co, 200)}" : "") + (Str(args, "source") is { } so ? $", manba: {Clip(so, 100)}" : ""), null);
-                }
+                head = "Yangi lid";
+                Field("name", "Ism", 200, true);
+                var em = Field("email", "Email", 254); var ph = Field("phone", "Telefon", 40);
+                if (em is null && ph is null) err ??= "email yoki telefon kerak";
+                Field("company", "Kompaniya", 200); Field("source", "Manba", 100);
+                break;
             case "create_deal":
                 {
-                    var t = Str(args, "title"); if (t is null) return (null, "title majburiy");
-                    var sb = new StringBuilder($"Yangi bitim: «{Clip(t, 200)}»");
-                    if (args.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number) sb.Append($", summa: {v.GetDecimal().ToString("N0", CultureInfo.InvariantCulture)} {Str(args, "currency") ?? ""}".TrimEnd());
-                    if (Id(args, "customerId") is { } cid) sb.Append($", mijoz: «{await Label(h, Resources.Customers, cid, "name", ct) ?? "?"}»");
-                    if (Id(args, "stageId") is { } sid) sb.Append($", bosqich: «{await StageName(h, sid, ct) ?? "?"}»");
-                    if (Str(args, "expectedClose") is { } ec) sb.Append($", yopilish: {ec}");
-                    return (sb.ToString(), null);
+                    head = "Yangi bitim";
+                    Field("title", "Nomi", 200, true);
+                    if (args.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number)
+                        lines.Add($"Summa: {v.GetDecimal().ToString("N2", CultureInfo.InvariantCulture)} {Str(args, "currency")?.ToUpperInvariant() ?? ""}".TrimEnd());
+                    else if (Str(args, "currency") is { } cur) { if (cur.Length > 3) err ??= "currency noto'g'ri"; else lines.Add($"Valyuta: {cur.ToUpperInvariant()}"); }
+                    await Ref("customerId", "Mijoz", Resources.Customers, "name");
+                    if (Id(args, "pipelineId") is { } pid) lines.Add($"Voronka: {await PipelineName(h, pid, ct) ?? "?"}");
+                    if (Id(args, "stageId") is { } sid) lines.Add($"Bosqich: «{await StageName(h, sid, ct) ?? "?"}»");
+                    Field("expectedClose", "Yopilish sanasi", 40);
+                    break;
                 }
+            default:
+                return (null, "Bunday amal yo'q");
         }
-        return (null, "Bunday amal yo'q");
+        if (err is not null) return (null, err);
+        var summary = head + "\n" + string.Join("\n", lines.Select(l => "• " + l));
+        return summary.Length <= 2000 ? (summary, null) : (null, "Amal matni juda uzun — qisqartiring");
+    }
+
+    private async Task<string?> PipelineName(HttpContext h, Guid pipeline, CancellationToken ct)
+    {
+        var (st, body) = await Call(h, s => pipelines.List(s, ct), ct);
+        if (st >= 400 || body.ValueKind != JsonValueKind.Array) return null;
+        foreach (var p in body.EnumerateArray())
+            if (p.TryGetProperty("id", out var id) && id.GetString() == pipeline.ToString())
+                return p.TryGetProperty("name", out var n) ? n.GetString() : null;
+        return null;
     }
 
     private static string? DueDate(string s) =>
