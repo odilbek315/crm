@@ -12,7 +12,7 @@ export function CallPopup() {
   const { data: calls = [] } = useActiveCalls(on);
   if (!on || calls.length === 0) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-50 space-y-2 w-80" aria-live="polite">
+    <div className="fixed bottom-20 right-4 z-50 space-y-2 w-[min(20rem,calc(100vw-2rem))]" aria-live="polite">
       {calls.slice(0, 3).map((c) => {
         const Icon = c.direction === 'in' ? PhoneIncoming : PhoneOutgoing;
         const href = c.customerId ? `/customers/${c.customerId}` : c.leadId ? `/leads/${c.leadId}` : null;

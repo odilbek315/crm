@@ -8,6 +8,7 @@ import { useTenant } from '../../lib/core/tenant/TenantContext';
 import { FxWarning } from '../FxWarning';
 import { PlanBanner } from '../PlanBanner';
 import { CallPopup } from '../CallPopup';
+import { AiChatWidget } from '../ai/AiChatWidget';
 import { 
   Home,
   Users, 
@@ -81,6 +82,7 @@ const navGroups = [
       { icon: Activity, labelKey: 'nav.activity', href: '/activity' },
       { icon: MessageSquare, labelKey: 'nav.chat', href: '/chat' },
       { icon: CheckCircle, labelKey: 'nav.approvals', href: '/approvals' },
+      { icon: Sparkles, labelKey: 'nav.ai', href: '/ai' },
     ]
   },
   {
@@ -572,10 +574,12 @@ export function DashboardLayout() {
 
         {/* Main Content Area */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-          <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 relative custom-scrollbar">
+          <div className={cn("flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 relative custom-scrollbar", section !== 'chat' && "pb-20 sm:pb-20 md:pb-20")}>
             {removed ? <NoMembership /> : denied ? <NoAccess /> : <><PlanBanner /><FxWarning /><Outlet /></>}
             {!removed && <CallPopup />}
           </div>
+          {/* O'ng pastki burchakdagi AI tugmasi (sahifa oxiri tugma ostida qolmasin — yuqorida pb-20; chatda balandlik qat'iy) */}
+          {!removed && <AiChatWidget />}
         </main>
       </div>
     </div>

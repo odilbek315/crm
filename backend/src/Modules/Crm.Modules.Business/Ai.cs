@@ -51,7 +51,7 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStor
         Usage.AddOrUpdate(key, _ => (now, 1), (_, v) => now - v.Window > TimeSpan.FromHours(1) ? (now, 1) : (v.Window, v.Count + 1));
 
     /// <summary>Foydalanuvchi va korxona kvotasi birga tekshiriladi va birga sarflanadi. null — ruxsat, aks holda qaysi chegara.</summary>
-    private string? TakeQuota(Guid org, Guid user)
+    internal string? TakeQuota(Guid org, Guid user)
     {
         var now = DateTime.UtcNow;
         lock (QuotaLock)
@@ -63,7 +63,7 @@ public sealed class AiStore(NpgsqlDataSource ds, IAiProvider ai, IntegrationStor
         }
     }
 
-    private async Task<bool> AiEnabled(Guid org, CancellationToken ct)
+    internal async Task<bool> AiEnabled(Guid org, CancellationToken ct)
     {
         await using var c = await ds.OpenConnectionAsync(ct);
         await using var q = new NpgsqlCommand("select coalesce((settings->>'ai_enabled')::boolean, true) from organizations where id=@o", c);

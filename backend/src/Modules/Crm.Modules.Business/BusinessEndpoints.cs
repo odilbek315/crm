@@ -50,6 +50,10 @@ public static class BusinessServiceExtensions
             s.AddSingleton(sp => (IIntegrationTester)sp.GetRequiredService(t));
         }
         s.AddSingleton<IAiProvider, PlatformAiProvider>();
+        s.AddSingleton<IAiChat, GeminiChat>();
+        s.AddSingleton<IAiChat, OpenAiChat>();
+        s.AddSingleton<IAiChat, ClaudeChat>();
+        s.AddSingleton<AiAssistant>();
         return s;
     }
 }
@@ -109,6 +113,15 @@ public static class BusinessEndpoints
         api.MapGet("/ai/deals/{id:guid}/score", (Guid id, HttpContext h, AiStore s, CancellationToken ct) => s.DealScore(id, h, ct)).RequirePermission("deals.read");
         api.MapPost("/ai/deals/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("deals", id, h, c, ct)).RequirePermission("deals.read").RequireFeature("ai");
         api.MapPost("/ai/customers/{id:guid}/insight", (Guid id, HttpContext h, AiStore s, AiCache c, CancellationToken ct) => s.Insight("customers", id, h, c, ct)).RequirePermission("customers.read").RequireFeature("ai");
+        // AI yordamchi (chat): vositalar foydalanuvchi huquqi bilan; o'zgartirishlar faqat tasdiqdan keyin
+        api.MapGet("/ai/assistant", (HttpContext h, AiAssistant s, CancellationToken ct) => s.Status(h, ct)).RequireMember();
+        api.MapPut("/ai/assistant/settings", (AiAssistantSettings r, HttpContext h, AiAssistant s, CancellationToken ct) => s.SetSettings(r, h, ct)).RequirePermission("org.settings");
+        api.MapGet("/ai/conversations", (HttpContext h, AiAssistant s, CancellationToken ct) => s.Conversations(h, ct)).RequireMember();
+        api.MapGet("/ai/conversations/{id:guid}", (Guid id, HttpContext h, AiAssistant s, CancellationToken ct) => s.Conversation(id, h, ct)).RequireMember();
+        api.MapDelete("/ai/conversations/{id:guid}", (Guid id, HttpContext h, AiAssistant s, CancellationToken ct) => s.DeleteConversation(id, h, ct)).RequireMember();
+        api.MapPost("/ai/chat", (AiChatRequest r, HttpContext h, AiAssistant s, CancellationToken ct) => s.Chat(r, h, ct)).RequireMember().RequireFeature("ai");
+        api.MapPost("/ai/actions/{id:guid}/confirm", (Guid id, HttpContext h, AiAssistant s, CancellationToken ct) => s.Confirm(id, h, ct)).RequireMember().RequireFeature("ai");
+        api.MapPost("/ai/actions/{id:guid}/cancel", (Guid id, HttpContext h, AiAssistant s, CancellationToken ct) => s.Cancel(id, h, ct)).RequireMember();
         api.MapGet("/analytics/funnel", (Guid? pipelineId, int? days, HttpContext h, PipelineStore s, CancellationToken ct) => s.Funnel(pipelineId, days, h, ct)).RequirePermission("deals.read");
 
         // Barcha korxonalardagi menga berilgan vazifalar

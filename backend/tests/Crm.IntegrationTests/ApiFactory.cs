@@ -96,6 +96,7 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseSetting("Payments:Click:MerchantId", "222");
         b.UseSetting("Payments:Click:SecretKey", "click-secret");
         b.UseSetting("Eskiz:ApiBase", "https://eskiz.test/api");
+        b.UseSetting("Ai:GeminiApiKey", "platform-test-key"); // AI chat platforma Gemini'si (HTTP soxta ishlovchiga boradi)
         b.UseSetting("Auth:AllowedOrigins:0", ApiClient.Origin);
         b.UseSetting("Public:ApiBaseUrl", "https://crm.example.test");
         b.UseSetting("PublicForms:RateLimitPerMinute", "1000");
@@ -185,6 +186,8 @@ public sealed class FakeAiHttp : HttpMessageHandler
     public List<Req> All { get { lock (_all) return [.. _all]; } }
     public HttpStatusCode Status = HttpStatusCode.OK;
     public string Json = "{\"summary\":\"Mijoz kaliti xulosasi\",\"nextSteps\":[\"Taklif yuboring\"],\"risks\":[]}";
+    /// <summary>AI provayderlariga keyingi POST javoblari (navbat bo'yicha); bo'sh bo'lsa — odatiy javob.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentQueue<string> Script = new();
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
     {
@@ -195,6 +198,8 @@ public sealed class FakeAiHttp : HttpMessageHandler
             return new HttpResponseMessage(Status) { Content = new StringContent("{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"bad\"}}", System.Text.Encoding.UTF8, "application/json") };
         var text = System.Text.Json.JsonSerializer.Serialize(Json);
         var host = r.RequestUri.Host; var path = r.RequestUri.AbsolutePath;
+        if (r.Method == HttpMethod.Post && host is "generativelanguage.googleapis.com" or "api.openai.com" or "api.anthropic.com" && Script.TryDequeue(out var scripted))
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(scripted, System.Text.Encoding.UTF8, "application/json") };
         var json = (host, r.Method.Method) switch
         {
             ("generativelanguage.googleapis.com", "POST") => $"{{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":{text}}}]}}}}]}}",
