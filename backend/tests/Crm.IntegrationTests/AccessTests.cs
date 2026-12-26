@@ -247,6 +247,41 @@ public class AccessTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Ownership_transfer_wrong_password_attempts_lock_the_account()
+    {
+        var (owner, email, _) = await IdentityTests.Onboard(f);
+        var (_, _, adminId) = await AddMember(owner, SystemRoles.Admin);
+        for (var i = 0; i < 5; i++)
+        {
+            var r = await owner.Post("/api/v1/org/transfer-ownership", new { userId = adminId, password = "noto'g'ri-parol-1" });
+            Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+            Assert.Equal("reauth_failed", (await ApiClient.Json(r)).GetProperty("code").GetString());
+        }
+        Assert.NotNull(await f.Scalar($"select locked_until from users where email='{email}' and locked_until > now()"));
+        // bloklangan hisob: to'g'ri parol bilan ham topshirib bo'lmaydi, kirib ham bo'lmaydi
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.Post("/api/v1/org/transfer-ownership", new { userId = adminId, password = IdentityTests.Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await ApiClient.Create(f)).Post("/api/v1/auth/login", new { email, password = IdentityTests.Pw })).StatusCode);
+        var members = await ApiClient.Json(await owner.Get("/api/v1/members"));
+        Assert.NotEqual(adminId, members.EnumerateArray().Single(m => m.GetProperty("isOwner").GetBoolean()).GetProperty("userId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Ownership_transfer_requires_second_factor_when_mfa_enabled()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var (_, _, adminId) = await AddMember(owner, SystemRoles.Admin);
+        var setup = await ApiClient.Json(await owner.Post("/api/v1/auth/mfa/setup"));
+        var secret = FromBase32(setup.GetProperty("secret").GetString()!);
+        var en = await owner.Post("/api/v1/auth/mfa/enable", new { code = Crm.Modules.Identity.Totp.Code(secret, Crm.Modules.Identity.Totp.CurrentStep(DateTimeOffset.UtcNow)) });
+        Assert.Equal(HttpStatusCode.OK, en.StatusCode);
+        var recovery = (await ApiClient.Json(en)).GetProperty("recoveryCodes")[0].GetString()!;
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.Post("/api/v1/org/transfer-ownership", new { userId = adminId, password = IdentityTests.Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.Post("/api/v1/org/transfer-ownership", new { userId = adminId, password = IdentityTests.Pw, code = "000000" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.Post("/api/v1/org/transfer-ownership", new { userId = adminId, password = IdentityTests.Pw, code = recovery })).StatusCode);
+    }
+
+    [Fact]
     public async Task Owner_cannot_leave_but_member_can()
     {
         var (owner, _, _) = await IdentityTests.Onboard(f);

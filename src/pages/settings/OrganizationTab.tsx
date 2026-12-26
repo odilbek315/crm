@@ -65,7 +65,9 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
   const patch = useOrgMutation(activeOrgId, async (body: object) => api.patch('/org/settings', body), ['settings', 'access']);
   const [target, setTarget] = useState('');
   const [password, setPassword] = useState('');
-  const transfer = useOrgMutation(activeOrgId, async () => api.post('/org/transfer-ownership', { userId: target, password }), ['members', 'access']);
+  const [code, setCode] = useState('');
+  const mfa = !!user?.mfaEnabled;
+  const transfer = useOrgMutation(activeOrgId, async () => api.post('/org/transfer-ownership', { userId: target, password, ...(mfa ? { code: code.trim() } : {}) }), ['members', 'access']);
   const leave = useOrgMutation(activeOrgId, async () => api.post('/org/leave'), []);
 
   return (
@@ -106,9 +108,13 @@ export function OrganizationTab({ access }: { access: MyAccess }) {
               <option value="">{tr('org.pickMember')}</option>
               {members.filter((m) => m.userId !== user?.id).map((m) => <option key={m.userId} value={m.userId}>{m.name} ({m.email})</option>)}
             </select>
-            <input className={inputClass} type="password" placeholder={tr('org.yourPassword')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <button className={btnDanger} disabled={!target || !password || transfer.isPending}
-              onClick={() => void askConfirm({ message: tr('org.transferConfirm'), danger: true }).then((ok) => ok && transfer.mutate(undefined as never, { onSuccess: () => { setPassword(''); refreshMe(); } }))}>{tr('org.transferBtn')}</button>
+            <input className={inputClass} type="password" placeholder={tr('org.yourPassword')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label={tr('org.yourPassword')} data-testid="transfer-password" />
+            {mfa && (
+              <input className={`${inputClass} w-44`} inputMode="numeric" autoComplete="one-time-code" placeholder={tr('dr.code')} aria-label={tr('dr.code')}
+                value={code} onChange={(e) => setCode(e.target.value)} data-testid="transfer-code" />
+            )}
+            <button className={btnDanger} disabled={!target || !password || (mfa && !code.trim()) || transfer.isPending}
+              onClick={() => void askConfirm({ message: tr('org.transferConfirm'), danger: true }).then((ok) => ok && transfer.mutate(undefined as never, { onSuccess: () => { setPassword(''); setCode(''); refreshMe(); } }))}>{tr('org.transferBtn')}</button>
           </div>
         </Section>
       ) : (

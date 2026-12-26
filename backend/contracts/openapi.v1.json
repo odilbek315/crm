@@ -6647,7 +6647,8 @@
       "TransferRequest": {
         "required": [
           "userId",
-          "password"
+          "password",
+          "code"
         ],
         "type": "object",
         "properties": {
@@ -6656,7 +6657,16 @@
             "format": "uuid"
           },
           "password": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false

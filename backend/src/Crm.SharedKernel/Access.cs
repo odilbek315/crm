@@ -53,14 +53,8 @@ public interface IAccessService
     Task<bool> CanAssignRole(EffectiveAccess actor, Guid roleId, CancellationToken ct = default);
 }
 
-/// <summary>Xavfli amallarda (ownerlikni topshirish) parolni qayta tasdiqlash. Identity moduli amalga oshiradi.</summary>
-public interface IPasswordVerifier
-{
-    Task<bool> Verify(Guid userId, string password, CancellationToken ct = default);
-}
-
 /// <summary>
-/// Qaytarib bo'lmaydigan amallar (korxonani o'chirish, hisobni o'chirish) oldidan qayta tasdiqlash: parol va, 2FA yoqilgan
+/// Qaytarib bo'lmaydigan amallar (korxonani o'chirish, hisobni o'chirish, ownerlikni topshirish) oldidan qayta tasdiqlash: parol va, 2FA yoqilgan
 /// bo'lsa, autentifikator yoki tiklash kodi. Noto'g'ri urinish bloklash hisoblagichiga qo'shiladi. Identity moduli amalga oshiradi.
 /// </summary>
 public interface IReauthVerifier

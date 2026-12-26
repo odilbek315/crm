@@ -13,7 +13,7 @@ public sealed record TeamRequest(string Name, string Kind, Guid? ParentId);
 public sealed record TeamPatch(string? Name, Guid? ParentId, bool? MoveToRoot);
 public sealed record SettingsPatch(bool? MfaRequired, bool? CrossOrgTasksEnabled, bool? TeamScopeIncludesChildren, bool? AiEnabled = null, bool? NotificationEmails = null, string? Currency = null, string? VatMode = null, decimal? VatRate = null, bool? CbuRates = null,
     int? SmsDailyLimit = null, int? SmsDailyLimitPerNumber = null, string? SmsPublicPlaceholders = null);
-public sealed record TransferRequest(Guid UserId, string Password);
+public sealed record TransferRequest(Guid UserId, string? Password, string? Code);
 
 public static class PermissionExtensions
 {
@@ -100,7 +100,7 @@ public static class AccessEndpoints
         api.MapGet("/orgs/current/invites", async (HttpContext h, AccessStore s, CancellationToken ct) =>
             Results.Ok(await s.PendingInvites(h.Access().OrgId, h.Access().UserId, ct))).RequirePermission("members.invite");
         api.MapDelete("/orgs/current/invites/{id:guid}", RevokeInvite).RequirePermission("members.invite");
-        api.MapPost("/org/transfer-ownership", Transfer).RequirePermission("org.transfer");
+        api.MapPost("/org/transfer-ownership", Transfer).RequirePermission("org.transfer").RequireRateLimiting("auth");
 
         api.MapGet("/teams", async (HttpContext h, AccessStore s, CancellationToken ct) =>
             Results.Ok(await s.Teams(h.Access().OrgId, h.Access().UserId, ct))).RequirePermission("members.read");
@@ -231,11 +231,13 @@ public static class AccessEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> Transfer(TransferRequest req, HttpContext h, AccessStore s, IAccessService acl, IPasswordVerifier pw, CancellationToken ct)
+    private static async Task<IResult> Transfer(TransferRequest req, HttpContext h, AccessStore s, IAccessService acl, IReauthVerifier reauth, CancellationToken ct)
     {
         var a = h.Access();
         if (req.UserId == a.UserId) return Problem(400, "O'zingizga topshira olmaysiz");
-        if (!await pw.Verify(a.UserId, req.Password ?? "", ct)) return Problem(403, "Parol noto'g'ri");
+        // Qayta tasdiqlash: parol + (2FA bo'lsa) kod; xato urinish hisoblanadi va hisobni bloklaydi, bloklangan hisob o'tmaydi
+        if (!await reauth.Verify(a.UserId, req.Password, req.Code, ct))
+            return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
         var target = await s.LoadAccess(a.OrgId, req.UserId, ct);
         if (target is null) return Problem(404, "A'zo topilmadi");
         var (result, limit) = await s.TransferOwnership(a.OrgId, a.UserId, req.UserId, Ip(h), ct);

@@ -35,7 +35,6 @@ public static class IdentityServiceExtensions
         s.AddSingleton<PasswordHasher>();
         s.AddSingleton<TokenService>();
         s.AddSingleton<IdentityStore>();
-        s.AddSingleton<IPasswordVerifier, IdentityPasswordVerifier>();
         s.AddSingleton<IReauthVerifier, IdentityReauthVerifier>();
         s.AddSingleton<ISessionValidator, IdentitySessionValidator>();
         s.AddSingleton<LoginThrottle>();
