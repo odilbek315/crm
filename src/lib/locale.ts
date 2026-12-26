@@ -20,3 +20,10 @@ export function setAppLocale(lang: string) {
 
 /** Sana-vaqtni ilova tilida qisqa ko'rinishda. */
 export const formatDateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—');
+/** Faqat sana. "YYYY-MM-DD" mahalliy sana sifatida o'qiladi (UTC emas) — vaqt mintaqasi tufayli bir kun siljimaydi. */
+export const formatDate = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { dateStyle: 'short' });
+};

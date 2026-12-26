@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Shield, Users, KeyRound, Network, Building, Filter, Palette, CreditCard, Workflow, Bell, Database } from 'lucide-react';
 import { AutomationTab } from './settings/AutomationTab';
@@ -23,6 +23,9 @@ export function SettingsPage() {
   const { t: tr } = useI18n();
   const [params] = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'security');
+  // Sozlamalar ochiq turganda ?tab= havolasi bosilsa (masalan, "Kurs kiritish") — shu bo'limga o'tadi
+  const urlTab = params.get('tab');
+  useEffect(() => { if (urlTab) setTab(urlTab); }, [urlTab]);
   const orgName = organizations.find((o) => o.id === activeOrgId)?.name;
 
   const tabs = [
@@ -50,10 +53,18 @@ export function SettingsPage() {
       {access?.mfaBlocked && <p className="text-amber-300 text-sm">{tr('st.mfaBlocked')}</p>}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <nav className="xl:col-span-3 space-y-1 self-start rounded-xl border border-white/10 bg-black/70 backdrop-blur-xl p-2" aria-label={tr('st.navAria')}>
+        {/* Telefonda: ixcham tanlash ro'yxati (uzun menyu kontentni pastga surmaydi) */}
+        <label className="md:hidden block">
+          <span className="sr-only">{tr('st.navAria')}</span>
+          <select value={tab} onChange={(e) => setTab(e.target.value)} data-testid="settings-nav-select"
+            className="w-full h-11 rounded-xl border border-white/10 bg-black/70 backdrop-blur-xl px-3 text-sm font-medium text-white">
+            {tabs.map((t) => <option key={t.id} value={t.id} className="bg-surface">{t.label}</option>)}
+          </select>
+        </label>
+        <nav className="hidden md:flex md:flex-wrap xl:block xl:col-span-3 gap-1 xl:space-y-1 self-start rounded-xl border border-white/10 bg-black/70 backdrop-blur-xl p-2" aria-label={tr('st.navAria')}>
           {tabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${tab === t.id ? 'bg-white/10 text-white border border-white/10' : 'text-white/50 hover:bg-white/5 hover:text-white'}`}>
+            <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
+              className={`xl:w-full flex items-center gap-2 xl:gap-3 px-3 py-2 xl:py-2.5 rounded-lg text-sm font-medium transition-all ${tab === t.id ? 'bg-white/10 text-white border border-white/10' : 'text-white/50 border border-transparent hover:bg-white/5 hover:text-white'}`}>
               <t.icon className="size-4" />{t.label}
             </button>
           ))}

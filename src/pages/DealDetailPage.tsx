@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { dataLabel } from '../lib/i18n-util';
+import { formatDate } from '../lib/locale';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FormModal, toBody, type FormValues } from '../components/FormModal';
@@ -84,20 +85,24 @@ export function DealDetailPage() {
 
   return (
     <div className="space-y-6 flex flex-col h-full">
-      <div className="flex flex-wrap items-center gap-4 shrink-0 mb-2">
-        <Link to="/sales" aria-label={tr('dd.backSales')} className="inline-flex size-9 items-center justify-center text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5">
+      <div className="flex flex-wrap items-start sm:items-center gap-3 sm:gap-4 shrink-0 mb-2">
+        <Link to="/sales" aria-label={tr('dd.backSales')} className="shrink-0 inline-flex size-9 items-center justify-center text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5">
           <ChevronLeft className="size-5" />
         </Link>
         <div className="min-w-0 flex-1">
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{deal.title}</h1>
-          <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Building2 className="size-4" /> {customer?.name || tr('sl.noCustomer')} • {tr('dd.expected')}: {deal.expectedClose ? new Date(deal.expectedClose).toLocaleDateString() : '—'}
+          <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white glow-text break-words">{deal.title}</h1>
+          <p className="text-white/60 mt-1 text-sm flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="inline-flex items-center gap-2 min-w-0"><Building2 className="size-4 shrink-0" /> {customer?.name || tr('sl.noCustomer')}</span>
+            <span aria-hidden="true">•</span>
+            <span>{tr('dd.expected')}: {deal.expectedClose ? formatDate(deal.expectedClose) : '—'}</span>
           </p>
         </div>
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
         <OwnerSelect resource="deals" id={deal.id} ownerUserId={deal.ownerUserId} />
         <div className="flex gap-2">
           {can('deals.write') && <Button variant="outline" onClick={() => setEditing(true)} className="bg-transparent border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
           {can('deals.delete') && <Button variant="outline" onClick={removeDeal} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
+        </div>
         </div>
       </div>
 
@@ -124,7 +129,7 @@ export function DealDetailPage() {
                         ? 'bg-emerald-500 border-black shadow-[0_0_10px_rgba(16,185,129,0.5)]' 
                         : 'bg-black border-white/20'
                     }`} />
-                    <span className={`text-[10px] font-medium text-center ${idx <= currentStageIndex ? 'text-white' : 'text-white/40'}`}>
+                    <span className={`hidden sm:block text-[11px] leading-tight font-medium text-center ${idx <= currentStageIndex ? 'text-white' : 'text-white/40'}`}>
                       {dataLabel(tr, stage.name)}
                     </span>
                   </button>
@@ -135,7 +140,7 @@ export function DealDetailPage() {
 
         <Card className="glass-card border-white/10 p-6 flex flex-col justify-center items-center text-center">
            <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">{tr('dd.value')}</p>
-           <p className="text-4xl font-display font-bold text-white glow-text">{money(deal.value, (deal as any).currency)}</p>
+           <p className="text-3xl sm:text-4xl font-display font-bold text-white glow-text break-all">{money(deal.value, (deal as any).currency)}</p>
         </Card>
       </div>
 
@@ -144,7 +149,7 @@ export function DealDetailPage() {
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 rounded-t-lg transition-colors text-sm font-medium border-b-2 ${
+            className={`shrink-0 whitespace-nowrap px-3 sm:px-4 py-2 rounded-t-lg transition-colors text-sm font-medium border-b-2 ${
               activeTab === tab 
                 ? 'text-white border-emerald-500 bg-emerald-500/10' 
                 : 'text-white/50 border-transparent hover:text-white hover:bg-white/5'

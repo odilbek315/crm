@@ -47,18 +47,18 @@ export function CustomerDetailPage() {
 
   return (
     <div className="space-y-6 flex flex-col h-full">
-      <div className="flex items-center gap-4 shrink-0 mb-2">
+      <div className="flex flex-wrap items-start sm:items-center gap-3 sm:gap-4 shrink-0 mb-2">
         <Link to="/customers" aria-label={tr('c.backTo', { name: tr('nav.customers') })}
-          className="inline-flex size-10 items-center justify-center text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60">
+          className="shrink-0 inline-flex size-10 items-center justify-center text-white/50 hover:text-white rounded-full bg-black/40 border border-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60">
           <ChevronLeft className="size-5" aria-hidden="true" />
         </Link>
-        <div>
-          <h1 className="text-3xl font-display font-bold tracking-tight text-white glow-text">{customer.name}</h1>
-          <p className="text-white/60 mt-1 text-sm flex items-center gap-2">
-            <Building2 className="size-4" /> {customer.company || '—'} • ID: {customer.id}
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-white glow-text break-words">{customer.name}</h1>
+          <p className="text-white/60 mt-1 text-sm flex items-center gap-2 min-w-0">
+            <Building2 className="size-4 shrink-0" /> <span className="truncate">{customer.company || '—'}</span>
           </p>
         </div>
-        <OwnerSelect resource="customers" id={customer.id} ownerUserId={customer.ownerUserId} />
+        <div className="w-full sm:w-auto flex justify-end"><OwnerSelect resource="customers" id={customer.id} ownerUserId={customer.ownerUserId} /></div>
       </div>
 
       <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-2 shrink-0 border-b border-white/10">
@@ -66,7 +66,7 @@ export function CustomerDetailPage() {
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 rounded-t-lg transition-colors text-sm font-medium border-b-2 ${
+            className={`shrink-0 whitespace-nowrap px-3 sm:px-4 py-2 rounded-t-lg transition-colors text-sm font-medium border-b-2 ${
               activeTab === tab 
                 ? 'text-white border-sky-500 bg-sky-500/10' 
                 : 'text-white/50 border-transparent hover:text-white hover:bg-white/5'

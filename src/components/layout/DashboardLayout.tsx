@@ -287,7 +287,7 @@ export function DashboardLayout() {
               aria-label={t('search.label')}
               data-testid="global-search"
               placeholder={t('search.placeholder')} 
-              className="pl-9 md:pr-16 bg-black/20 border-white/10 rounded-full text-sm text-white placeholder:text-white/30 h-9 backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.2)] focus-visible:ring-1 focus-visible:ring-white/20"
+              className="pl-9 lg:pr-16 bg-black/20 border-white/10 rounded-full text-sm text-white placeholder:text-white/30 h-9 backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.2)] focus-visible:ring-1 focus-visible:ring-white/20"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -296,7 +296,7 @@ export function DashboardLayout() {
               onFocus={() => setShowSearch(true)}
             />
             <div className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:flex items-center gap-1 pointer-events-none">
-              <kbd className="inline-flex h-5 items-center gap-1 rounded border border-white/10 bg-white/5 px-1.5 font-mono text-[10px] font-medium text-white/50">
+              <kbd className="hidden lg:inline-flex h-5 items-center gap-1 rounded border border-white/10 bg-white/5 px-1.5 font-mono text-[10px] font-medium text-white/50">
                 {isMac ? <span className="text-xs">⌘</span> : 'Ctrl+'}K
               </kbd>
             </div>
@@ -304,7 +304,7 @@ export function DashboardLayout() {
 
             {/* Global Search Center Dropdown */}
             {showSearch && (
-              <div className="absolute top-full left-3 right-3 md:left-0 md:right-0 mt-2 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-50 flex flex-col max-h-[80vh]">
+              <div className="absolute top-full left-3 right-3 md:left-0 md:right-0 mt-2 bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-50 flex flex-col max-h-[80vh]">
                 {!searchQuery && (
                    <div className="p-3 border-b border-white/10">
                      <p className="text-[10px] flex gap-2 font-medium text-white/40 uppercase tracking-widest px-2 mb-2">{t('search.quickActions')}</p>
@@ -377,7 +377,7 @@ export function DashboardLayout() {
             </button>
 
             {showLanguage && (
-              <div className="absolute right-0 mt-2 w-44 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden p-1.5 z-50">
+              <div className="absolute right-0 mt-2 w-44 bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden p-1.5 z-50">
                 <div className="px-2 py-1.5 text-[10px] uppercase tracking-wider text-white/40 font-semibold">
                   {t('language.label')}
                 </div>
@@ -411,10 +411,10 @@ export function DashboardLayout() {
             </Button>
             
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-2 z-50">
-                <div className="px-4 py-3 border-b border-white/10 flex justify-between items-center bg-white/5">
+              <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-2 z-50">
+                <div className="px-4 py-3 border-b border-white/10 flex justify-between items-center gap-3 bg-white/5">
                   <span className="font-semibold text-white text-sm">{t('notifications.title')}</span>
-                  <button onClick={() => markAll.mutate()} disabled={unreadCount === 0} className="text-[10px] text-white/50 hover:text-white transition-colors uppercase tracking-wider font-semibold disabled:opacity-40">{t('nt.markAll')}</button>
+                  <button onClick={() => markAll.mutate()} disabled={unreadCount === 0} className="text-xs text-sky-400 hover:text-sky-300 transition-colors font-medium text-right disabled:text-white/30">{t('nt.markAll')}</button>
                 </div>
                 <div className="max-h-[350px] overflow-y-auto custom-scrollbar">
                    {(notif?.items ?? []).length === 0 && <p className="p-6 text-center text-xs text-white/40">{t('nav.noNotif')}</p>}
@@ -444,7 +444,7 @@ export function DashboardLayout() {
             </button>
 
             {showProfile && (
-              <div className="absolute right-0 top-full mt-2 w-64 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-1 z-50">
+              <div className="absolute right-0 top-full mt-2 w-64 bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-1 z-50">
                 <div className="px-4 py-4 border-b border-white/10 bg-gradient-to-br from-indigo-500/10 to-transparent">
                   <p className="text-sm font-medium text-white">{displayName}</p>
                   <p className="text-xs text-white/50 mt-1">{user?.email}</p>
