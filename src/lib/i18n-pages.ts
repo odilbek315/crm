@@ -166,6 +166,7 @@ const P: Record<string, Row> = {
   'chg.v.own_key': ["o'z kaliti", 'свой ключ', 'own key'],
   'chg.v.confirm': ['tasdiqlash bilan', 'с подтверждением', 'with confirmation'],
   'chg.v.read_only': ["faqat o'qish", 'только чтение', 'read only'],
+  'chg.v.false': ["yo'q", 'нет', 'no'],
   'chg.v.off': ["o'chiq", 'выкл.', 'off'],
   'chg.v.done': ['bajarildi', 'выполнено', 'done'],
   'chg.v.cancelled': ['bekor qilindi', 'отменено', 'cancelled'],

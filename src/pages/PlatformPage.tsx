@@ -38,7 +38,7 @@ function SubscriptionEditor({ org, plans, onDone }: { org: OrgRow; plans: PlanRo
     } catch (e) { setError(e); }
   };
   return (
-    <div className="flex flex-wrap gap-2 items-end p-3 bg-sky-500/5 border border-sky-500/20 rounded" data-testid="sub-editor">
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="flex flex-wrap gap-2 items-end p-3 bg-sky-500/5 border border-sky-500/20 rounded" data-testid="sub-editor">
       <Notice error={error} />
       <label className="text-xs text-white/60">{t('pf.plan')}<select className={`${selectClass} block`} value={v.plan} onChange={(e) => setV({ ...v, plan: e.target.value })}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
       <label className="text-xs text-white/60">{t('pf.status')}<select className={`${selectClass} block`} value={v.status} onChange={(e) => setV({ ...v, status: e.target.value })}>{['trial', 'active', 'canceled'].map((s) => <option key={s} value={s}>{t(`pf.st.${s}`)}</option>)}</select></label>
@@ -46,8 +46,8 @@ function SubscriptionEditor({ org, plans, onDone }: { org: OrgRow; plans: PlanRo
       <label className="text-xs text-white/60">{t('pf.paidUntil')}<DateInput className={`${inputClass} w-36`} value={v.paidUntil} onChange={(d) => setV({ ...v, paidUntil: d })} /></label>
       <label className="text-xs text-white/60 flex-1 min-w-40">{t('pf.note')}<input className={`${inputClass} block w-full`} maxLength={500} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></label>
       <button type="button" className={btnGhost} onClick={onDone}>{t('c.cancel')}</button>
-      <button type="button" className={btnPrimary} onClick={save}>{t('c.save')}</button>
-    </div>
+      <button type="submit" className={btnPrimary}>{t('c.save')}</button>
+    </form>
   );
 }
 

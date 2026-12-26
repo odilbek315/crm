@@ -21,11 +21,13 @@ export function SettingsPage() {
   const { activeOrgId, organizations } = useAuth();
   const { data: access, isLoading } = useMyAccess(activeOrgId);
   const { t: tr } = useI18n();
-  const [params] = useSearchParams();
-  const [tab, setTab] = useState(params.get('tab') ?? 'security');
+  const [params, setParams] = useSearchParams();
+  const [tab, setTabState] = useState(params.get('tab') ?? 'security');
+  // Bo'lim manzilda ham saqlanadi: ?tab= havolasi har doim ishlaydi, sahifa yangilansa bo'lim saqlanadi
+  const setTab = (id: string) => { setTabState(id); setParams((p) => { const n = new URLSearchParams(p); n.set('tab', id); return n; }, { replace: true }); };
   // Sozlamalar ochiq turganda ?tab= havolasi bosilsa (masalan, "Kurs kiritish") — shu bo'limga o'tadi
   const urlTab = params.get('tab');
-  useEffect(() => { if (urlTab) setTab(urlTab); }, [urlTab]);
+  useEffect(() => { if (urlTab) setTabState(urlTab); }, [urlTab]);
   const orgName = organizations.find((o) => o.id === activeOrgId)?.name;
 
   const tabs = [

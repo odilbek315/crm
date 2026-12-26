@@ -22,4 +22,12 @@ describe('DateInput helpers', () => {
     expect(maskDmy('27.12.2026999')).toBe('27.12.2026');
     expect(maskDmy('ab2')).toBe('2');
   });
+  it('keeps user-typed dots and pads single digits', () => {
+    expect(maskDmy('1.5.2026')).toBe('01.05.2026');
+    expect(maskDmy('27.')).toBe('27.');
+    expect(maskDmy('27.1')).toBe('27.1');
+    expect(maskDmy('27.122')).toBe('27.12.2');
+    expect(maskDmy('2.12.2026')).toBe('02.12.2026');
+    expect(maskDmy('27.12.')).toBe('27.12.');
+  });
 });

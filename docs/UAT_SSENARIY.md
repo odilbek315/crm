@@ -281,6 +281,69 @@ Oldin OWN Ombor bo'limida narxi 100 000 UZS mahsulot qo'shsin (N1).
 | W6 | OWN | Biznes → Bepul (W4 orqali), webhook bor korxonada yangi lid | Webhook yuborilmaydi; qayta Biznes — yana yuboriladi | |
 | W7 | S1 | `/platform` | "Ruxsat yo'q" | |
 
+## X. Interfeys yangilanishi (2026-12-27, `feat/frontend-polish`)
+
+Har bir qadamni **yorug'** va **qorong'i** mavzuda, kompyuterda va telefonda (yoki brauzer oynasini 390px gacha toraytirib) tekshiring.
+Mavzu: Sozlamalar → Ko'rinish. Til: yuqoridagi UZ/RU/EN.
+
+**Yorug' mavzu va o'qilishi**
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| X1 | OWN | Yorug' mavzuda barcha bo'limlarni aylanib chiqing (modal oynalar, AI paneli, menyular ham) | Qora "yamoqlar" yo'q; barcha matn o'qiladi | |
+| X2 | OWN | Qorong'i mavzuda Faollik, Lidlar, Vazifalar (bo'sh ustun), Sozlamalar | Kulrang (ikkinchi darajali) matnlar ham aniq o'qiladi; 11px dan kichik yozuv yo'q | |
+| X3 | OWN | Bitim sahifasi, rasmli fonda: tablar, "Tahrirlash"/"O'chirish", valyuta ogohlantirishi | Fon rasmi ustida ham o'qiladi | |
+
+**Kirish va ro'yxatdan o'tish**
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| X4 | yangi | Ro'yxatdan o'tish: parol va "Parolni takrorlang" har xil | Shu maydon ostida o'zbekcha xato; forma yuborilmaydi | |
+| X5 | yangi | Ko'z belgisi bilan parolni ko'rsating/yashiring | Ishlaydi; namuna matnlar o'zbekcha | |
+| X6 | — | Taklif havolasini oching (hali kirmasdan) | Qaysi korxona taklif qilgani va email (yashirilgan) ko'rinadi | |
+| X7 | OWN | Sozlamalar → Xavfsizlik: parolni almashtiring (2FA yoqilgan bo'lsa kod ham so'raladi) | Boshqa qurilmalardagi sessiyalar yopiladi, xat keladi | |
+| X8 | — | Kirish sahifasida bir daqiqa ichida 11 marta urinish (har safar boshqa, mavjud bo'lmagan email bilan) | Tanlangan tilda "juda ko'p urinish" xabari (inglizcha "Too Many Requests" emas) | |
+
+**O'z korxonasini ochish**
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| X9 | S1 | Foydalanuvchi menyusi → "Yangi korxona yaratish" | Yangi korxona ochiladi, S1 uning egasi; Bepul tarif | |
+| X10 | S1 | Yangi korxonada mijoz qo'shing, keyin eski korxonaga o'ting | Eski korxonada bu mijoz ko'rinmaydi va aksincha | |
+| X11 | S1 | Yana 2 ta korxona oching (jami o'zi egasi bo'lgan 3 ta), keyin 4-sini | 4-si: "Korxonalar soni chegarasi to'lgan" | |
+| X12 | OWN | S1 ga korxona egaligini o'tkazishga urining (S1 da allaqachon 3 ta) | Rad etiladi: chegara to'lgan | |
+| X13 | Admin | Platforma → Sozlamalar: chegarani 4 qiling | S1 endi 4-korxonani ocha oladi | |
+| X14 | — | Korxona almashtirilganda ochiq sahifa | Eski korxona ma'lumoti bir lahza ham ko'rinmaydi | |
+
+**Mazmun**
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| X15 | OWN | Faollik markazi va Audit jurnali | Tafsilot matn bilan: "Maydonlar: Sarlavha, Muhimlik…", "Muzokara → Yutildi"; xom JSON va ID yo'q | |
+| X16 | KUZ | Faollik (a'zolarni ko'rish huquqi yo'q) | Sahifa ishlaydi, xato chiqmaydi | |
+| X17 | OWN | Bosh sahifa: "AI yordamchi" kartasi → "AI bilan gaplashish" | AI oynasi ochiladi; karta o'ng pastdagi AI tugmasini to'smaydi; "NAMUNA" yozuvi yo'q | |
+| X18 | OWN | Tilni RU/EN ga almashtiring: Savdo (bosqichlar), AI markazi (imkoniyatlar), Sozlamalar → A'zolar (rollar) | Standart nomlar shu tilda ("Переговоры", "Владелец"); o'zingiz o'zgartirgan nomlar o'zgarishsiz | |
+| X19 | OWN | Ctrl+K | "Lid qo'shish" (Lead emas) | |
+
+**Telefon**
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| X20 | OWN | Kursi kiritilmagan valyuta bor holatda Savdo va Faollik | Ogohlantirish faqat pul ko'rsatiladigan sahifalarda; ✕ bilan yopiladi va sahifa almashsa qaytib chiqmaydi | |
+| X21 | OWN | Bitim sahifasi (telefon) | Sarlavha ixcham; bosqich nomlari ustma-ust tushmaydi; tablar bir qatorda, yon tomonga suriladi | |
+| X22 | OWN | Mijoz sahifasi (telefon) | Uzun ID ko'rinmaydi | |
+| X23 | OWN | Sozlamalar (telefon) | Uzun menyu o'rniga bitta tanlash ro'yxati; planshetda — ixcham tugmalar | |
+| X24 | OWN | Bildirishnomalar (qo'ng'iroqcha) | Oyna to'q, orqasidagi matn ko'rinmaydi | |
+
+**Sana**
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| X25 | OWN | Bitimni tahrirlash → sana maydoniga `15012027` yozing | O'zi `15.01.2027` bo'ladi; saqlangach sarlavhada 15.01.2027 | |
+| X26 | OWN | Sana maydoniga `31.02.2027` | Qizil chegara, "Saqlash" rad etiladi va sabab ko'rsatiladi | |
+| X27 | OWN | Kalendar belgisi | Brauzer kalendari ochiladi, tanlangan sana `kk.oo.yyyy` ko'rinishida tushadi | |
+| X28 | OWN | EN tilida Faollik va Qo'ng'iroqlar filtri | Sanalar ham `dd.mm.yyyy` (masalan, 27.12.2026, 14:15) | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.
@@ -297,5 +360,6 @@ Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, v
 - D, E, I, J bo'limlaridagi huquq sinovlari to'liq o'tgan.
 - H va N bo'limlari o'tgan.
 - O, P, T (T1–T5, T8, T9), U (U1–U4), V va W (W1–W4, W6, W7) o'tgan; **[tashqi]** qadamlar hisob paydo bo'lganda alohida.
+- X bo'limi (interfeys yangilanishi) to'liq o'tgan.
 
 Sinovchi: ______________  Sana: ______________  Qaror: ☐ qabul qilindi ☐ qayta sinov

@@ -7,7 +7,9 @@ let patched = false;
 export const appLocale = () => MAP[current] ?? 'uz';
 
 /** Raqamli sana hamma tilda kk.oo.yyyy ko'rinishida (sana maydoni bilan bir xil): "15/01/2027" → "15.01.2027". */
-export const dotted = (s: string) => s.replace(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g, '$1.$2.$3');
+export const dotted = (s: string) => s
+  .replace(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g, '$1.$2.$3')
+  .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3.$2.$1'); // Chrome "uz": 2027-01-15
 // Intl'ga tayanilmaydi: Chrome'ning "uz" ma'lumotlari raqamli sanani "2027-01-15" ko'rinishida beradi.
 const pad = (n: number) => String(n).padStart(2, '0');
 const dmy = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;

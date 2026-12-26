@@ -3,7 +3,7 @@ import { describeChanges, fieldLabel } from './i18n-util';
 
 const dict: Record<string, string> = {
   'f.title': 'Sarlavha', 'f.priority': 'Muhimlik', 'f.due_date': 'Muddat', 'f.customer_id': 'Mijoz', 'f.email': 'Email',
-  'f.role_id': 'Rol', 'f.rate': 'Kurs', 'chg.fields': 'Maydonlar: {list}', 'chg.role.a4': 'Sotuvchi', 'chg.v.own-org': "o'z korxonasi",
+  'f.role_id': 'Rol', 'f.rate': 'Kurs', 'chg.fields': 'Maydonlar: {list}', 'chg.role.a4': 'Sotuvchi', 'chg.v.own-org': "o'z korxonasi", 'chg.v.all': 'hammasi', 'chg.v.own': "o'ziniki", 'chg.v.false': "yo'q", 'f.enabled': 'Yoqilgan',
 };
 const t = (k: string, p?: Record<string, string | number>) => (dict[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => String(p?.[n] ?? ''));
 
@@ -30,6 +30,14 @@ describe('describeChanges', () => {
   it('never emits raw JSON for nested objects', () => {
     const s = describeChanges(t, { name: 'X', permissions: { 'customers.read': 'own' } });
     expect(s).not.toMatch(/[{}"]/);
+  });
+  it('translates system values only, keeps user-entered text as typed', () => {
+    expect(describeChanges(t, { name: 'all' })).toBe('name: all');
+    expect(describeChanges(t, { scopes: ['all'] })).toBe('scopes: hammasi');
+    expect(describeChanges(t, { permissions: { 'deals.read': 'own' } })).toContain("o'ziniki");
+  });
+  it('shows false explicitly', () => {
+    expect(describeChanges(t, { enabled: false })).toBe("Yoqilgan: yo'q");
   });
   it('fieldLabel humanizes unknown keys', () => {
     expect(fieldLabel(t, 'pipelineId')).toBe('pipeline');

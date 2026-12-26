@@ -102,7 +102,7 @@ export function EInvoiceModal({ invoiceId, canWrite, onClose }: { invoiceId: str
               )}
 
               {canWrite && editable && (
-                <div className="grid sm:grid-cols-3 gap-2 border-t border-white/10 pt-4">
+                <form onSubmit={(e) => { e.preventDefault(); create(); }} className="grid sm:grid-cols-3 gap-2 border-t border-white/10 pt-4">
                   <label className="text-xs text-white/60 space-y-1"><span>{t('ef.docNumber')}</span>
                     <input className={`${inputClass} w-full`} maxLength={50} placeholder={data.preview?.facturaDoc.number} value={form.docNumber} onChange={(e) => setForm({ ...form, docNumber: e.target.value })} /></label>
                   <label className="text-xs text-white/60 space-y-1"><span>{t('ef.contractNumber')}</span>
@@ -110,9 +110,9 @@ export function EInvoiceModal({ invoiceId, canWrite, onClose }: { invoiceId: str
                   <label className="text-xs text-white/60 space-y-1"><span>{t('ef.contractDate')}</span>
                     <DateInput className={`${inputClass} w-full`} value={form.contractDate} onChange={(v) => setForm({ ...form, contractDate: v })} /></label>
                   <div className="sm:col-span-3 flex justify-end">
-                    <button type="button" className={btnPrimary} disabled={busy || !data.check.ready} onClick={create}>{doc?.status === 'draft' ? t('ef.regenerate') : t('ef.create')}</button>
+                    <button type="submit" className={btnPrimary} disabled={busy || !data.check.ready}>{doc?.status === 'draft' ? t('ef.regenerate') : t('ef.create')}</button>
                   </div>
-                </div>
+                </form>
               )}
 
               {canWrite && doc && NEXT[doc.status].length > 0 && (

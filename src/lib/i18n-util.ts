@@ -36,22 +36,30 @@ export function fieldLabel(t: T, key: string): string {
  * ma'lum bo'lsa — nomi). Misol: {"fields":["title","priority"]} → "Maydonlar: Sarlavha, Muhimlik";
  * {"from":"Muzokara","to":"Yutildi"} → "Muzokara → Yutildi".
  */
+/** Qiymati tizim kodi bo'lgan kalitlar (tarjima qilinadi); `from`/`to` — bosqich yoki holat o'tishi. */
+const ENUM_KEYS = new Set(['from', 'to', 'status', 'statuses', 'kind', 'type', 'outcome', 'priority', 'direction', 'mode', 'ai_chat_mode', 'aiChatMode',
+  'stage', 'source', 'plan', 'scopes', 'permissions', 'channel', 'entity', 'resource', 'scope', 'action', 'trigger', 'event', 'events', 'currency', 'role', 'state', 'reason']);
+
 export function describeChanges(t: T, data: unknown, person?: (id: string) => string | undefined): string {
   if (data === null || data === undefined) return '';
   if (typeof data !== 'object') return String(data);
   if (Array.isArray(data)) return data.map((x) => describeChanges(t, x, person)).filter(Boolean).join(', ');
   const value = (v: unknown, key?: string): string | null => {
-    if (v === null || v === undefined || v === '' || v === false) return null;
+    // Massiv elementlari ota kalit bilan baholanadi (masalan, statuses: ["won","lost"])
+    if (v === null || v === undefined || v === '') return null;
     if (v === true) return '';
+    if (v === false) return t('chg.v.false');
     if (typeof v === 'string') {
       const role = SYSTEM_ROLE.exec(v);
       if (role) return t(`chg.role.${role[1].toLowerCase()}`);
       if (UUID.test(v)) return person?.(v) ?? null;
       if (key === 'tool') return tv(t, 'ai.tool.', v);
-      return dataLabel(t, tv(t, 'chg.v.', v));
+      // Faqat holat/tur kabi tizim qiymatlari tarjima qilinadi; foydalanuvchi kiritgan matn (nom, izoh) o'zgarishsiz
+      if (key && (ENUM_KEYS.has(key) || key.includes('.'))) return dataLabel(t, tv(t, 'chg.v.', v));
+      return v;
     }
     if (typeof v === 'number') return v.toLocaleString();
-    if (Array.isArray(v)) return v.map((x) => value(x)).filter((x): x is string => !!x).join(', ') || null;
+    if (Array.isArray(v)) return v.map((x) => value(x, key)).filter((x): x is string => !!x).join(', ') || null;
     if (typeof v === 'object') return describeChanges(t, v, person) || null;
     return String(v);
   };

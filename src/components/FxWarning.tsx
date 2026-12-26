@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AlertTriangle, X } from 'lucide-react';
 import { useCurrencies } from '../frontend/hooks/useCurrencies';
 import { useI18n } from '../lib/i18n';
+import { useAuth } from '../lib/core/auth/AuthContext';
 
 /** Summa (jami) ko'rsatiladigan sahifalar — ogohlantirish faqat shu yerda kerak. */
 const MONEY_ROUTES = [/^\/$/, /^\/analytics/, /^\/sales/, /^\/deals\//, /^\/customers/, /^\/leads/, /^\/lead-sources/, /^\/finance/, /^\/reports/, /^\/warehouse/, /^\/approvals/];
@@ -18,10 +19,12 @@ export function FxWarning() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const { data } = useCurrencies();
+  const { activeOrgId } = useAuth();
   const list = data?.missing.join(', ') ?? '';
+  const stamp = `${activeOrgId ?? ''}|${list}`; // korxona bo'yicha alohida
   const [dismissed, setDismissed] = useState<string | null>(() => { try { return sessionStorage.getItem(KEY); } catch { return null; } });
-  if (!data?.missing.length || !isMoneyRoute(pathname) || dismissed === list) return null;
-  const dismiss = () => { try { sessionStorage.setItem(KEY, list); } catch { /* saqlab bo'lmasa ham yopiladi */ } setDismissed(list); };
+  if (!data?.missing.length || !isMoneyRoute(pathname) || dismissed === stamp) return null;
+  const dismiss = () => { try { sessionStorage.setItem(KEY, stamp); } catch { /* saqlab bo'lmasa ham yopiladi */ } setDismissed(stamp); };
   return (
     <div role="alert" data-testid="fx-warning" className="mb-4 flex items-start sm:items-center gap-3 rounded-lg border border-amber-500/30 bg-surface bg-[linear-gradient(rgb(245_158_11/0.14),rgb(245_158_11/0.14))] px-3 sm:px-4 py-2 text-sm text-amber-200">
       <AlertTriangle className="size-4 shrink-0 mt-0.5 sm:mt-0" />
