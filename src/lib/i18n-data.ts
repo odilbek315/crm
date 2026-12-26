@@ -76,6 +76,10 @@ const P: Record<string, Row> = {
   'dr.acc.button': ["Hisobimni o'chirish", 'Удалить мой аккаунт', 'Delete my account'],
   // ---------- platforma ----------
   'bl.limit.storage_mb': ['Fayl joyi (MB)', 'Хранилище (МБ)', 'File storage (MB)'],
+  'pf.tab.settings': ['Sozlamalar', 'Настройки', 'Settings'],
+  'pf.set.hint': ["Butun platforma uchun. O'zgarish darhol kuchga kiradi va auditga yoziladi.", 'Для всей платформы. Изменение действует сразу и пишется в аудит.', 'Platform-wide. Takes effect immediately and is audited.'],
+  'pf.set.maxOrgs': ["Bir foydalanuvchi ochishi mumkin bo'lgan korxonalar", 'Компаний на одного пользователя', 'Companies one user can own'],
+  'pf.set.range': ["1 dan 50 gacha butun son kiriting", 'Введите целое число от 1 до 50', 'Enter a whole number from 1 to 50'],
   'pf.tab.deletions': ["O'chirishlar", 'Удаления', 'Deletions'],
   'pf.del.title': ["O'chirish kutilayotgan va tozalangan korxonalar", 'Компании на удалении и удалённые', 'Companies pending deletion and purged'],
   'pf.del.requestedBy': ["So'ragan", 'Запросил', 'Requested by'],

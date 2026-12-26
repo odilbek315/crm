@@ -131,6 +131,8 @@ const CODE: Record<string, [string, string, string]> = {
   weak_password: ["Parol kamida 10 belgidan iborat bo'lishi kerak", 'Пароль должен содержать не менее 10 символов', 'Password must be at least 10 characters'],
   same_password: ['Yangi parol joriy paroldan farq qilishi kerak', 'Новый пароль должен отличаться от текущего', 'The new password must differ from the current one'],
   invalid_credentials: ["Email yoki parol noto'g'ri", 'Неверный email или пароль', 'Incorrect email or password'],
+  org_limit: ["Korxonalar soni chegarasiga yetdingiz", 'Достигнут лимит числа компаний', 'You have reached the company limit'],
+  registration_closed: ["Yangi korxona yaratish hozir yopiq", 'Создание новых компаний сейчас закрыто', 'Creating new companies is closed right now'],
   mfa_required: ['Ikki bosqichli kod kerak', 'Нужен код двухэтапной проверки', 'A two-step code is required'],
   mfa_invalid: ["Kod noto'g'ri", 'Неверный код', 'Incorrect code'],
   reauth_failed: ["Parol yoki kod noto'g'ri", 'Неверный пароль или код', 'Incorrect password or code'],

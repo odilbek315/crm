@@ -5,6 +5,7 @@ import { useMyAccess } from '../../frontend/hooks/useOrgAdmin';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { useTenant } from '../../lib/core/tenant/TenantContext';
+import { CreateOrgModal } from '../CreateOrgModal';
 import { FxWarning } from '../FxWarning';
 import { PlanBanner } from '../PlanBanner';
 import { CallPopup } from '../CallPopup';
@@ -159,6 +160,7 @@ export function DashboardLayout() {
   const location = useLocation();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [creatingOrg, setCreatingOrg] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showLanguage, setShowLanguage] = useState(false);
   const [showSoon, setShowSoon] = useState(false);
@@ -451,7 +453,7 @@ export function DashboardLayout() {
                   </div>
                 </div>
 
-                {/* Simulated Tenant Switcher */}
+                {/* Korxonalar: almashtirish va o'z korxonasini yaratish */}
                 <div className="px-3 py-2 border-b border-white/10 bg-black/40">
                    <p className="text-xs text-white/40 uppercase tracking-wider mb-2 px-1">{t('profile.organizationScope')}</p>
                    {availableTenants.map((t: any) => (
@@ -467,6 +469,10 @@ export function DashboardLayout() {
                          {currentTenant?.id === t.id && <CheckCircle className="size-3 text-sky-400" />}
                       </button>
                    ))}
+                   <button type="button" data-testid="create-org" onClick={() => { setShowProfile(false); setCreatingOrg(true); }}
+                     className="mt-1 w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm text-sky-400 hover:bg-white/5">
+                     <Plus className="size-3.5" /> {t('org.new.title')}
+                   </button>
                 </div>
 
                 <div className="p-1.5 border-b border-white/10">
@@ -487,6 +493,7 @@ export function DashboardLayout() {
           </div>
         </div>
       </header>
+      {creatingOrg && <CreateOrgModal onClose={() => setCreatingOrg(false)} />}
 
       {/* Main Container */}
       <div className="flex w-full h-full pt-16 z-10 relative">
@@ -575,7 +582,7 @@ export function DashboardLayout() {
         {/* Main Content Area */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           <div className={cn("flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 relative custom-scrollbar", section !== 'chat' && "pb-20 sm:pb-20 md:pb-20")}>
-            {removed ? <NoMembership /> : denied ? <NoAccess /> : <><PlanBanner /><FxWarning /><Outlet /></>}
+            {removed ? <NoMembership /> : denied ? <NoAccess /> : <React.Fragment key={activeOrgId ?? "none"}><PlanBanner /><FxWarning /><Outlet /></React.Fragment>}
             {!removed && <CallPopup />}
           </div>
           {/* O'ng pastki burchakdagi AI tugmasi (sahifa oxiri tugma ostida qolmasin — yuqorida pb-20; chatda balandlik qat'iy) */}

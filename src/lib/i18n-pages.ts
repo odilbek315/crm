@@ -76,7 +76,7 @@ const P: Record<string, Row> = {
   'au.inv.for': ['{org} sizni jamoaga taklif qildi', '{org} приглашает вас в команду', '{org} has invited you to the team'],
   'au.inv.email': ['Taklif {email} manzili uchun yuborilgan.', 'Приглашение отправлено на {email}.', 'The invitation was sent to {email}.'],
   'au.inv.hasAccount': ["Bu email bilan hisobingiz bor. Avval tizimga kiring, so'ng shu havolani qayta oching — taklif hisobingizga qo'shiladi.", 'У вас уже есть аккаунт с этим email. Сначала войдите, затем снова откройте эту ссылку — приглашение добавится к аккаунту.', 'You already have an account with this email. Sign in first, then open this link again — the invitation will be added to your account.'],
-  'au.inv.ownOrg': ["Qabul qilgach, xohlasangiz o'z korxonangizni ham yaratishingiz mumkin.", 'После принятия вы также сможете создать свою организацию.', 'After accepting, you can also create your own organisation.'],
+  'au.inv.ownOrg': ["Qabul qilgach, xohlasangiz o'z korxonangizni ham yaratishingiz mumkin.", 'После принятия вы также сможете создать свою компанию.', 'After accepting, you can also create your own company.'],
 
   // ── Sozlamalar ──
   'st.title': ['Sozlamalar', 'Настройки', 'Settings'],
@@ -123,6 +123,10 @@ const P: Record<string, Row> = {
   'sec.pw.submit': ['Parolni almashtirish', 'Сменить пароль', 'Change password'],
   'sec.pw.done': ["Parol almashtirildi. Boshqa qurilmalardan chiqarildingiz.", 'Пароль изменён. Вы вышли на других устройствах.', 'Password changed. You were signed out on other devices.'],
   'sec.pw.wrongCurrent': ["Joriy parol noto'g'ri", 'Неверный текущий пароль', 'The current password is incorrect'],
+  'org.new.title': ['Yangi korxona yaratish', 'Создать новую компанию', 'Create a new company'],
+  'org.new.name': ['Korxona nomi', 'Название компании', 'Company name'],
+  'org.new.hint': ["Siz egasi bo'lasiz. Korxona bepul tarifda boshlanadi, keyin tarifni almashtirish mumkin.", 'Вы станете владельцем. Компания начнёт с бесплатного тарифа, его можно сменить позже.', 'You will be the owner. The company starts on the free plan; you can change it later.'],
+  'org.new.submit': ['Yaratish', 'Создать', 'Create'],
   'sec.pw.wrongCurrentOrCode': ["Joriy parol yoki ikki bosqichli kod noto'g'ri", 'Неверный текущий пароль или код', 'The current password or code is incorrect'],
   'sec.pw.same': ['Yangi parol joriy paroldan farq qilishi kerak', 'Новый пароль должен отличаться от текущего', 'The new password must differ from the current one'],
   'sec.mfa': ['Ikki bosqichli kirish (TOTP)', 'Двухэтапный вход (TOTP)', 'Two-step sign-in (TOTP)'],

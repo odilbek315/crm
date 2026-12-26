@@ -139,6 +139,9 @@ public class DbApiFactory : TestingFactory, IAsyncLifetime
     private string _appCs = "";
 
     /// <summary>Test uchun superuser orqali to'g'ridan-to'g'ri SQL (siyosatni chetlab o'tadi).</summary>
+    /// <summary>Superuser ulanishi (poyga testlari uchun — tranzaksiyani ochiq ushlab turish).</summary>
+    public NpgsqlConnection AdminConnection() => new(_pg.GetConnectionString());
+
     public async Task<object?> Scalar(string sql)
     {
         await using var c = new NpgsqlConnection(_pg.GetConnectionString());

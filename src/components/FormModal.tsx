@@ -44,10 +44,13 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
   const [values, setValues] = useState<FormValues>(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? ''])));
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const set = (name: string, v: string) => setValues((s) => ({ ...s, [name]: v }));
+  const set = (name: string, v: string) => { setValues((s) => ({ ...s, [name]: v })); setError((e: unknown) => (typeof e === 'string' ? null : e)); };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Faqat probeldan iborat majburiy matn — bo'sh deb hisoblanadi (brauzer `required` buni o'tkazib yuboradi)
+    const blank = fields.find((f) => f.required && !f.disabled && f.type !== 'select' && (values[f.name] ?? '').trim() === '');
+    if (blank) { setError(t('au.v.required')); document.getElementById(`fm-${blank.name}`)?.focus(); return; }
     setBusy(true); setError(null);
     try { await onSubmit(values); onClose(); }
     catch (err) { setError(err); setBusy(false); }
@@ -85,7 +88,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
               </div>
             );
           })}
-          {error ? <p role="alert" className="text-sm text-red-400">{apiErrorMessage(error)}</p> : null}
+          {error ? <p role="alert" className="text-sm text-red-400">{typeof error === 'string' ? error : apiErrorMessage(error)}</p> : null}
           <div className="flex justify-end gap-2 pt-2">
             {extraAction && <Button type="button" variant="ghost" onClick={extraAction.onClick} className="mr-auto text-red-400 hover:bg-red-500/10">{extraAction.label}</Button>}
             <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/5">{t('c.cancel')}</Button>

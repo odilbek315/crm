@@ -31,6 +31,8 @@ interface AuthContextType {
   register: (name: string, email: string, password: string, organizationName: string, captchaToken?: string | null) => Promise<void>;
   logout: () => Promise<void>;
   switchOrg: (orgId: string) => Promise<void>;
+  /** O'z korxonasini yaratish (Owner, bepul tarif); sessiya yangi korxonaga o'tadi */
+  createOrg: (name: string) => Promise<void>;
   refreshMe: () => Promise<void>;
 }
 
@@ -92,8 +94,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshMe();
   };
 
+  const createOrg = async (name: string) => {
+    await api.post('/orgs', { name });
+    queryClient.clear();
+    await refreshMe();
+  };
+
   return (
-    <AuthContext.Provider value={{ user, organizations, activeOrgId, isAuthenticated: !!user, isLoading, login, register, logout, switchOrg, refreshMe }}>
+    <AuthContext.Provider value={{ user, organizations, activeOrgId, isAuthenticated: !!user, isLoading, login, register, logout, switchOrg, createOrg, refreshMe }}>
       {children}
     </AuthContext.Provider>
   );

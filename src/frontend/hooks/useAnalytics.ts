@@ -1,3 +1,5 @@
+import { useAuth } from '../../lib/core/auth/AuthContext';
+import { useMyAccess } from './useOrgAdmin';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -28,14 +30,20 @@ async function part<T>(p: Promise<T>, fallback: T): Promise<{ data: T; failed: b
 }
 
 export function useDashboardSummary() {
+  // Huquqi yo'q bo'limlar umuman so'ralmaydi (konsolda 403 bo'lmasin); server baribir tekshiradi, part() 403 ni ham bo'sh deb oladi
+  const { activeOrgId } = useAuth();
+  const { data: access, isError: accessFailed } = useMyAccess(activeOrgId);
+  const can = (p: string) => !!access && p in access.permissions;
+  const skip = <T,>(fallback: T) => Promise.resolve({ data: fallback, failed: false });
   return useQuery<DashboardSummaryResponse>({
-    queryKey: ['analytics', 'dashboard-summary'],
+    queryKey: ['analytics', 'dashboard-summary', activeOrgId, can('approvals.read'), can('tasks.read'), can('audit.read')],
+    enabled: !!access || accessFailed, // huquqlar olinmasa ham asosiy xulosa ko'rinadi (bo'limlar so'ralmaydi)
     queryFn: async () => {
       const [sum, ap, tk, au] = await Promise.all([
         api.get('/analytics/dashboard-summary').then((r) => r.data),
-        part(api.get('/approvals', { params: { status: 'Pending', limit: 5 } }).then((r) => r.data.items as any[]), []),
-        part(api.get('/tasks', { params: { limit: 50 } }).then((r) => r.data.items as any[]), []),
-        part(api.get('/audit-logs', { params: { limit: 10 } }).then((r) => r.data as any[]), []),
+        can('approvals.read') ? part(api.get('/approvals', { params: { status: 'Pending', limit: 5 } }).then((r) => r.data.items as any[]), []) : skip<any[]>([]),
+        can('tasks.read') ? part(api.get('/tasks', { params: { limit: 50 } }).then((r) => r.data.items as any[]), []) : skip<any[]>([]),
+        can('audit.read') ? part(api.get('/audit-logs', { params: { limit: 10 } }).then((r) => r.data as any[]), []) : skip<any[]>([]),
       ]);
       const [approvals, tasks, audit] = [ap.data, tk.data, au.data];
       const leads = sum.leads;

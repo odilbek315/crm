@@ -455,6 +455,38 @@ public class IdentityTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Login_and_refresh_racing_an_uncommitted_password_change_get_no_session()
+    {
+        var (c, email, _) = await Onboard(f);
+        // Parol almashtirish tranzaksiyasi: users yangilangan, lekin hali commit qilinmagan (sessiyalar ham hali bekor qilinmagan)
+        await using var tx = f.AdminConnection();
+        await tx.OpenAsync();
+        await using (var b = new Npgsql.NpgsqlCommand("begin; update users set credentials_changed_at=clock_timestamp() where email=@e", tx))
+        { b.Parameters.AddWithValue("e", email); await b.ExecuteNonQueryAsync(); }
+
+        var login = (await ApiClient.Create(f)).Post("/api/v1/auth/login", new { email, password = Pw }); // eski parol bilan
+        var refresh = c.Post("/api/v1/auth/refresh");                                                   // eski refresh token bilan
+        await Task.Delay(1500); // ikkalasi ham users qatorini kutib turibdi
+        Assert.False(login.IsCompleted); Assert.False(refresh.IsCompleted);
+        await using (var cm = new Npgsql.NpgsqlCommand("commit", tx)) await cm.ExecuteNonQueryAsync();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await login).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await refresh).StatusCode);
+        Assert.Equal(0L, await f.Scalar($"select count(*) from sessions s join users u on u.id=s.user_id where u.email='{email}' and s.created_at > u.credentials_changed_at"));
+        // keyin oddiy kirish ishlaydi
+        Assert.Equal(HttpStatusCode.OK, (await (await ApiClient.Create(f)).Post("/api/v1/auth/login", new { email, password = Pw })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_token_issued_before_a_committed_password_change_is_rejected()
+    {
+        // Sessiya parol almashgandan oldin yaratilgan, revoke esa (poyga natijasida) uni chetlab o'tgan holat
+        var (c, email, _) = await Onboard(f);
+        await f.Sql($"update users set credentials_changed_at = clock_timestamp() where email='{email}'");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.Post("/api/v1/auth/refresh")).StatusCode);
+    }
+
+    [Fact]
     public async Task Change_password_requires_csrf_and_second_factor_when_enabled()
     {
         var (c, _, _) = await Onboard(f);

@@ -76,6 +76,7 @@ export default function AcceptInvitePage() {
             {t('au.inv.for', { org: preview.data.orgName })}
           </p>
           <p className="text-xs text-white/60">{t('au.inv.email', { email: preview.data.email })}</p>
+          <p className="text-xs text-white/60">{t('au.inv.ownOrg')}</p>
         </div>
       )}
       {error && <AuthMessage kind="error">{error}{loginRequired && <> {loginLink}</>}</AuthMessage>}

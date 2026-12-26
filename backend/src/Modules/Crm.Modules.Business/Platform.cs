@@ -13,6 +13,7 @@ using Npgsql;
 namespace Crm.Modules.Business;
 
 public sealed record SubscriptionSet(string Plan, string Status, DateTimeOffset? TrialEndsAt, DateTimeOffset? PaidUntil, string? Note);
+public sealed record SettingUpdate(JsonElement Value);
 public sealed record PlanUpdate(string? Name, JsonElement? Limits, string[]? Features, decimal? PriceMonthlyUzs, bool? IsPublic);
 
 /// <summary>
@@ -129,6 +130,34 @@ public sealed class PlatformStore(NpgsqlDataSource ds, IConfiguration cfg, IPlan
         return Results.NoContent();
     }
 
+    /// <summary>Platforma sozlamalari: faqat ma'lum kalitlar, har biri o'z chegarasi bilan.</summary>
+    internal static readonly Dictionary<string, (int Min, int Max)> SettingRanges = new()
+    {
+        ["orgs.max_per_user"] = (1, 50), // bir foydalanuvchi egalik qila oladigan korxonalar soni
+    };
+
+    public async Task<IResult> Settings(CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("select coalesce(jsonb_agg(jsonb_build_object('key', key, 'value', value, 'updatedAt', updated_at) order by key), '[]')::text from platform_settings_list()", c);
+        return Content(await Json(cmd, ct));
+    }
+
+    public async Task<IResult> SetSetting(string key, SettingUpdate r, HttpContext h, Guid admin, CancellationToken ct)
+    {
+        if (!SettingRanges.TryGetValue(key, out var range)) return Problem(404, "Sozlama topilmadi");
+        if (r.Value.ValueKind != JsonValueKind.Number || !r.Value.TryGetInt32(out var v) || v < range.Min || v > range.Max)
+            return Problem(400, $"Qiymat {range.Min}–{range.Max} oralig'idagi butun son bo'lishi kerak");
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("select platform_set_setting(@a, @k, @v::jsonb, @ip)", c);
+        cmd.Parameters.AddWithValue("a", admin); cmd.Parameters.AddWithValue("k", key);
+        cmd.Parameters.AddWithValue("v", v.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("ip", NpgsqlTypes.NpgsqlDbType.Text, (object?)Ip(h) ?? DBNull.Value);
+        try { await cmd.ExecuteNonQueryAsync(ct); }
+        catch (PostgresException e) when (e.SqlState == "22023") { return Problem(404, "Sozlama topilmadi"); }
+        return Results.NoContent();
+    }
+
     public async Task<IResult> Health(BillingPayments pay, CancellationToken ct)
     {
         await using var c = await ds.OpenConnectionAsync(ct);
@@ -200,5 +229,7 @@ public static class PlatformEndpoints
         g.MapGet("/health", (PlatformStore s, BillingPayments p, CancellationToken ct) => s.Health(p, ct));
         g.MapGet("/audit", (PlatformStore s, CancellationToken ct) => s.Audit(ct));
         g.MapGet("/org-deletions", (PlatformStore s, CancellationToken ct) => s.OrgDeletions(ct));
+        g.MapGet("/settings", (PlatformStore s, CancellationToken ct) => s.Settings(ct));
+        g.MapPut("/settings/{key}", (string key, SettingUpdate r, HttpContext h, PlatformStore s, CancellationToken ct) => s.SetSetting(key, r, h, Admin(h), ct));
     }
 }

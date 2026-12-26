@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Layers, Activity, ScrollText, ShieldAlert, Trash2 } from 'lucide-react';
+import { Building2, Layers, Activity, ScrollText, ShieldAlert, Trash2, SlidersHorizontal } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
@@ -215,10 +215,46 @@ function DeletionsTab() {
 }
 
 /** Platforma administratori: barcha korxonalar, tariflar, tizim holati, admin jurnali. */
+/** Platforma sozlamalari: hozircha bitta — bir foydalanuvchi egalik qila oladigan korxonalar soni (1–50). */
+function SettingsTab() {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const { data = [] } = useQuery<{ key: string; value: unknown; updatedAt: string }[]>({
+    queryKey: ['platform', 'settings'], queryFn: async () => (await api.get('/platform/settings')).data,
+  });
+  const current = data.find((x) => x.key === 'orgs.max_per_user');
+  const [value, setValue] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const shown = value ?? (current ? String(current.value) : '');
+  const save = async () => {
+    setError(null); setOk(null);
+    const n = Number(shown);
+    if (!Number.isInteger(n) || n < 1 || n > 50) { setError(t('pf.set.range')); return; }
+    try {
+      await api.put('/platform/settings/orgs.max_per_user', { value: n });
+      setOk(t('c.saved')); setValue(null);
+      await qc.invalidateQueries({ queryKey: ['platform', 'settings'] });
+    } catch (e) { setError(e); }
+  };
+  return (
+    <Section title={t('pf.tab.settings')} hint={t('pf.set.hint')}>
+      <div className="flex flex-wrap items-end gap-3" data-testid="platform-settings">
+        <label className="text-xs text-white/60">{t('pf.set.maxOrgs')}
+          <input className={`${inputClass} block w-28`} type="number" min={1} max={50} inputMode="numeric" value={shown} onChange={(e) => setValue(e.target.value)} />
+        </label>
+        <button type="button" className={btnPrimary} onClick={save}>{t('c.save')}</button>
+        {current && <span className="text-xs text-white/40">{formatDateTime(current.updatedAt)}</span>}
+      </div>
+      <Notice error={error} ok={ok} />
+    </Section>
+  );
+}
+
 export function PlatformPage() {
   const { t } = useI18n();
   const { data: me, isLoading } = usePlatformMe();
-  const [tab, setTab] = useState<'orgs' | 'plans' | 'health' | 'audit' | 'deletions'>('orgs');
+  const [tab, setTab] = useState<'orgs' | 'plans' | 'health' | 'audit' | 'deletions' | 'settings'>('orgs');
   const ready = !!me?.admin && !me.mfaRequired;
   const { data: plans = [] } = useQuery<PlanRow[]>({ queryKey: ['platform', 'plans'], queryFn: async () => (await api.get('/platform/plans')).data, enabled: ready });
   if (isLoading) return null;
@@ -231,7 +267,7 @@ export function PlatformPage() {
   const tabs = [
     { id: 'orgs', icon: Building2, label: t('pf.tab.orgs') }, { id: 'plans', icon: Layers, label: t('pf.tab.plans') },
     { id: 'health', icon: Activity, label: t('pf.tab.health') }, { id: 'audit', icon: ScrollText, label: t('pf.tab.audit') },
-    { id: 'deletions', icon: Trash2, label: t('pf.tab.deletions') },
+    { id: 'deletions', icon: Trash2, label: t('pf.tab.deletions') }, { id: 'settings', icon: SlidersHorizontal, label: t('pf.tab.settings') },
   ] as const;
   return (
     <div className="space-y-6">
@@ -252,6 +288,7 @@ export function PlatformPage() {
       {tab === 'health' && <HealthTab />}
       {tab === 'audit' && <AuditTab />}
       {tab === 'deletions' && <DeletionsTab />}
+      {tab === 'settings' && <SettingsTab />}
     </div>
   );
 }

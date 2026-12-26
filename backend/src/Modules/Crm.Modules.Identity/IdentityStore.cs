@@ -5,19 +5,20 @@ using Npgsql;
 namespace Crm.Modules.Identity;
 
 public sealed record UserRow(Guid Id, string Email, string Name, string PasswordHash, string Status, DateTimeOffset? LockedUntil,
-    bool EmailVerified, bool TotpEnabled);
+    bool EmailVerified, bool TotpEnabled, DateTimeOffset? CredentialsChangedAt = null);
 public sealed record MembershipRow(Guid OrgId, string OrgName, string Role, bool MfaRequired);
-public sealed record SessionRow(Guid Id, Guid UserId, Guid FamilyId, Guid? OrgId);
+public sealed record SessionRow(Guid Id, Guid UserId, Guid FamilyId, Guid? OrgId, DateTimeOffset CreatedAt = default);
 public sealed record SessionInfo(Guid Id, string? Ip, string? UserAgent, DateTimeOffset LastActive, DateTimeOffset ExpiresAt);
 public sealed record InviteRow(Guid Id, Guid OrgId, string Email, Guid RoleId, Guid? TeamId, Guid InvitedBy);
 public sealed record InvitePreviewRow(string OrgName, string Email, DateTimeOffset ExpiresAt, bool HasAccount);
 public enum RotateStatus { Ok, Invalid, Reuse }
+public enum CreateOrgStatus { Ok, LimitReached, Inactive }
 public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, AlreadyMember, PlanLimit, InviterRevoked }
 
 public sealed class IdentityStore(NpgsqlDataSource ds)
 {
     private static NpgsqlCommand Cmd(string sql, NpgsqlConnection c, NpgsqlTransaction? t = null) => new(sql, c, t);
-    private const string UserCols = "id,email,name,password_hash,status,locked_until,email_verified_at is not null,totp_enabled";
+    private const string UserCols = "id,email,name,password_hash,status,locked_until,email_verified_at is not null,totp_enabled,credentials_changed_at";
 
     // ---------- foydalanuvchi ----------
     public async Task<UserRow?> FindUserByEmail(string email, CancellationToken ct)
@@ -40,7 +41,44 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
 
     private static UserRow ReadUser(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-            r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetBoolean(6), r.GetBoolean(7));
+            r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetBoolean(6), r.GetBoolean(7),
+            r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
+
+    /// <summary>
+    /// Tizimga kirgan foydalanuvchi o'z korxonasini yaratadi: Owner bo'ladi, korxona darhol bepul tarifda (sinovsiz).
+    /// Limit — foydalanuvchi egalik qiladigan korxonalar soni (o'chirish kutilayotganlari ham — bekor qilinsa qaytadi; faqat purged hisoblanmaydi), platforma sozlamasi orgs.max_per_user.
+    /// Bir foydalanuvchining parallel so'rovlari advisory lock bilan navbatga qo'yiladi (limitni chetlab o'tib bo'lmaydi).
+    /// </summary>
+    public async Task<(CreateOrgStatus Status, Guid OrgId, int Limit)> CreateOwnedOrg(Guid userId, string orgName, string? ip, CancellationToken ct)
+    {
+        var orgId = Guid.NewGuid();
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, userId), ct);
+        await using var _ = conn; await using var __ = tx;
+        await using (var l = Cmd("select pg_advisory_xact_lock(hashtextextended('own-org:' || @u::text, 0))", conn, tx))
+        { l.Parameters.AddWithValue("u", userId); await l.ExecuteNonQueryAsync(ct); }
+        // Hisob shu tranzaksiya davomida faol qoladi (parallel hisob o'chirish bilan tartiblanadi)
+        await using (var a = Cmd("select 1 from users where id=@u and status='active' for share", conn, tx))
+        { a.Parameters.AddWithValue("u", userId); if (await a.ExecuteScalarAsync(ct) is null) return (CreateOrgStatus.Inactive, Guid.Empty, 0); }
+        int limit;
+        await using (var q = Cmd("select coalesce((platform_setting('orgs.max_per_user'))::int, 3)", conn, tx))
+            limit = Convert.ToInt32(await q.ExecuteScalarAsync(ct));
+        long owned;
+        await using (var q = Cmd("""
+            select count(*) from memberships m join organizations o on o.id=m.org_id
+            where m.user_id=@u and m.is_owner and o.status <> 'purged'
+            """, conn, tx))
+        { q.Parameters.AddWithValue("u", userId); owned = (long)(await q.ExecuteScalarAsync(ct))!; }
+        if (owned >= limit) return (CreateOrgStatus.LimitReached, Guid.Empty, limit);
+
+        await using (var s = Cmd("select set_config('app.new_org_plan', 'free', true)", conn, tx)) await s.ExecuteNonQueryAsync(ct);
+        await using (var o = Cmd("insert into organizations(id,name) values (@i,@n)", conn, tx))
+        { o.Parameters.AddWithValue("i", orgId); o.Parameters.AddWithValue("n", orgName); await o.ExecuteNonQueryAsync(ct); }
+        await using (var m = Cmd("insert into memberships(org_id,user_id,role_id,is_owner) values (@o,@u,'00000000-0000-0000-0000-0000000000a1',true)", conn, tx))
+        { m.Parameters.AddWithValue("o", orgId); m.Parameters.AddWithValue("u", userId); await m.ExecuteNonQueryAsync(ct); }
+        await AuditLog.Append(conn, tx, "org.created", "organization", orgId.ToString(), new { name = orgName, source = "own-org" }, ip, ct);
+        await tx.CommitAsync(ct);
+        return (CreateOrgStatus.Ok, orgId, limit);
+    }
 
     /// <summary>Korxona + foydalanuvchi + Owner a'zoligi bitta tranzaksiyada. Email band bo'lsa null.</summary>
     public async Task<(Guid UserId, Guid OrgId)?> Register(string email, string name, string hash, string orgName, CancellationToken ct)
@@ -93,14 +131,6 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task SetPassword(Guid userId, string hash, CancellationToken ct)
-    {
-        await using var c = await ds.OpenConnectionAsync(ct);
-        await using var cmd = Cmd("update users set password_hash=@h, failed_logins=0, locked_until=null where id=@i", c);
-        cmd.Parameters.AddWithValue("h", hash); cmd.Parameters.AddWithValue("i", userId);
-        await cmd.ExecuteNonQueryAsync(ct);
-    }
-
     /// <summary>
     /// Parolni almashtirish bitta tranzaksiyada: yangi xesh, barcha sessiyalar bekor, ishlatilmagan tiklash havolalari bekor
     /// (eski havola bilan qayta egallab bo'lmaydi), faol korxona bo'lsa — audit yozuvi. Bekor qilinmaydi (CancellationToken.None):
@@ -111,7 +141,7 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         var ct = CancellationToken.None;
         var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(auditOrg, userId), ct);
         await using var _ = conn; await using var __ = tx;
-        await using (var u = Cmd("update users set password_hash=@h, failed_logins=0, locked_until=null where id=@i", conn, tx))
+        await using (var u = Cmd("update users set password_hash=@h, failed_logins=0, locked_until=null, credentials_changed_at=clock_timestamp() where id=@i", conn, tx))
         { u.Parameters.AddWithValue("h", hash); u.Parameters.AddWithValue("i", userId); await u.ExecuteNonQueryAsync(ct); }
         await using (var s = Cmd("update sessions set revoked_at=now() where user_id=@u and revoked_at is null", conn, tx))
         { s.Parameters.AddWithValue("u", userId); await s.ExecuteNonQueryAsync(ct); }
@@ -212,19 +242,31 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
     }
 
     // ---------- sessiyalar ----------
-    public async Task<Guid> CreateSession(Guid userId, Guid familyId, Guid? orgId, byte[] refreshHash, int days, string? ip, string? ua, CancellationToken ct)
+    /// <summary>
+    /// Sessiya yozadi. <paramref name="checkCredentials"/> (login/refresh): parol tekshirilganda o'qilgan credentials_changed_at
+    /// (<paramref name="seenCredentials"/>) hali o'zgarmagan va hisob faol bo'lsagina yoziladi, aks holda null. users qatori
+    /// FOR SHARE bilan o'qiladi: parallel parol almashtirish tugashini kutadi va yangi qiymatni ko'radi (vaqt emas — versiya
+    /// solishtiriladi, shuning uchun ilova va DB soatlari farqi ta'sir qilmaydi).
+    /// </summary>
+    public async Task<Guid?> CreateSession(Guid userId, Guid familyId, Guid? orgId, byte[] refreshHash, int days, string? ip, string? ua,
+        bool checkCredentials, DateTimeOffset? seenCredentials, CancellationToken ct)
     {
         await using var c = await ds.OpenConnectionAsync(ct);
         await using var cmd = Cmd("""
+            with u as (select credentials_changed_at as cc, status from users where id=@u for share)
             insert into sessions(user_id,family_id,org_id,refresh_hash,expires_at,ip,user_agent)
-            values (@u,@f,@o,@h, now() + make_interval(days => @d), @ip::inet, @ua) returning id
+            select @u,@f,@o,@h, now() + make_interval(days => @d), @ip::inet, @ua from u
+            where not @chk or (u.status='active' and u.cc is not distinct from @seen)
+            returning id
             """, c);
         cmd.Parameters.AddWithValue("u", userId); cmd.Parameters.AddWithValue("f", familyId);
         cmd.Parameters.AddWithValue("o", (object?)orgId ?? DBNull.Value); cmd.Parameters.AddWithValue("h", refreshHash);
         cmd.Parameters.AddWithValue("d", days);
         cmd.Parameters.AddWithValue("ip", (object?)ip ?? DBNull.Value);
         cmd.Parameters.AddWithValue("ua", (object?)(ua is { Length: > 300 } ? ua[..300] : ua) ?? DBNull.Value);
-        return (Guid)(await cmd.ExecuteScalarAsync(ct))!;
+        cmd.Parameters.AddWithValue("chk", checkCredentials);
+        cmd.Parameters.Add(new NpgsqlParameter("seen", NpgsqlTypes.NpgsqlDbType.TimestampTz) { Value = (object?)seenCredentials ?? DBNull.Value });
+        return (Guid?)await cmd.ExecuteScalarAsync(ct);
     }
 
     /// <summary>Refresh tokenni bir martalik ishlatish. Allaqachon ishlatilgan token qayta kelsa, butun oila bekor qilinadi.</summary>
@@ -233,13 +275,13 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         await using var c = await ds.OpenConnectionAsync(ct);
         await using (var upd = Cmd("""
             update sessions set revoked_at=now() where refresh_hash=@h and revoked_at is null and expires_at>now()
-            returning id,user_id,family_id,org_id
+            returning id,user_id,family_id,org_id,created_at
             """, c))
         {
             upd.Parameters.AddWithValue("h", hash);
             await using var r = await upd.ExecuteReaderAsync(ct);
             if (await r.ReadAsync(ct))
-                return (RotateStatus.Ok, new SessionRow(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.IsDBNull(3) ? null : r.GetGuid(3)));
+                return (RotateStatus.Ok, new SessionRow(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.GetFieldValue<DateTimeOffset>(4)));
         }
         await using var sel = Cmd("select family_id, revoked_at is not null from sessions where refresh_hash=@h", c);
         sel.Parameters.AddWithValue("h", hash);

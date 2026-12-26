@@ -100,7 +100,7 @@ export function DashboardPage() {
   const [activeIndex, setActiveIndex] = useState(2); // Center on 'leads'
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
 
-  const { data: summary, isLoading, error: summaryError, refetch } = useDashboardSummary();
+  const { data: summary, isPending: isLoading, error: summaryError, refetch } = useDashboardSummary(); // huquqlar yuklanguncha ham skelet
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);

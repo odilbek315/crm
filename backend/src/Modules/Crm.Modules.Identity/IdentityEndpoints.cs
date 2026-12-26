@@ -20,6 +20,7 @@ public sealed record DisableMfaRequest(string Password, string Code);
 public sealed record InviteRequest(string Email, Guid RoleId);
 public sealed record AcceptInviteRequest(string Token, string? Name, string? Password);
 public sealed record DeleteAccountRequest(string? Password, string? Code);
+public sealed record CreateOrgRequest(string? Name);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword, string? Code = null);
 
 public sealed record CaptchaView(string Provider, string SiteKey, bool Register, bool ForgotPassword, bool WebForms);
@@ -65,6 +66,7 @@ public static class IdentityEndpoints
         g.MapPost("/delete-account", DeleteAccount).RequireAuthorization().RequireRateLimiting("auth");
 
         api.MapPost("/orgs/current/invites", CreateInvite).RequireAuthorization();
+        api.MapPost("/orgs", CreateOrg).RequireAuthorization().RequireRateLimiting("auth");
     }
 
     // ---------- yordamchilar ----------
@@ -82,15 +84,21 @@ public static class IdentityEndpoints
         ctx.Response.Cookies.Append(Cookies.Access, access, new CookieOptions
         { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/", MaxAge = TimeSpan.FromMinutes(o.AccessMinutes) });
 
-    private static async Task IssueSession(HttpContext ctx, IdentityStore store, TokenService tokens, AuthOptions o,
-        Guid userId, Guid? orgId, Guid? family, CancellationToken ct)
+    /// <summary>
+    /// Sessiya + cookie'lar. <paramref name="seen"/> berilsa (login/refresh): parol tekshirilgan paytdagi credentials versiyasi —
+    /// o'shandan beri parol almashgan yoki hisob o'chirilgan bo'lsa sessiya berilmaydi (false).
+    /// </summary>
+    private static async Task<bool> IssueSession(HttpContext ctx, IdentityStore store, TokenService tokens, AuthOptions o,
+        Guid userId, Guid? orgId, Guid? family, CancellationToken ct, UserRow? seen = null)
     {
         var (rt, rtHash) = TokenService.NewRefreshToken();
-        var sid = await store.CreateSession(userId, family ?? Guid.NewGuid(), orgId, rtHash, o.RefreshDays,
-            ctx.Connection.RemoteIpAddress?.ToString(), ctx.Request.Headers.UserAgent.ToString(), ct);
+        var created = await store.CreateSession(userId, family ?? Guid.NewGuid(), orgId, rtHash, o.RefreshDays,
+            ctx.Connection.RemoteIpAddress?.ToString(), ctx.Request.Headers.UserAgent.ToString(), seen is not null, seen?.CredentialsChangedAt, ct);
+        if (created is not { } sid) { ClearCookies(ctx); return false; }
         SetAccessCookie(ctx, o, tokens.CreateAccessToken(userId, sid, orgId));
         ctx.Response.Cookies.Append(Cookies.Refresh, rt, new CookieOptions
         { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = Cookies.RefreshPath, MaxAge = TimeSpan.FromDays(o.RefreshDays) });
+        return true;
     }
 
     private static void ClearCookies(HttpContext ctx)
@@ -187,9 +195,9 @@ public static class IdentityEndpoints
         if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Havola yaroqsiz", "invalid_link");
         var uid = await store.ConsumeEmailToken(TokenService.Hash(req.Token), "reset", ct);
         if (uid is null) return Problem(400, "Havola yaroqsiz yoki muddati tugagan", "invalid_link");
-        await store.SetPassword(uid.Value, hasher.Hash(req.Password), ct);
+        // Bitta tranzaksiya: yangi xesh + barcha sessiyalar va boshqa tiklash havolalari bekor (barcha qurilmalardan chiqariladi)
+        await store.ChangePassword(uid.Value, hasher.Hash(req.Password), null, null);
         await store.MarkEmailVerified(uid.Value, ct); // havola emailga kelgan: egalik isbotlangan
-        await store.RevokeAllForUser(uid.Value, ct);  // parol o'zgardi: barcha qurilmalardan chiqariladi
         return Results.NoContent();
     }
 
@@ -248,7 +256,8 @@ public static class IdentityEndpoints
         var orgs = await store.Memberships(user.Id, ct);
         // MFA majburiy korxonaga MFAsiz foydalanuvchi o'z-o'zidan tushmaydi (siyosat faqat o'sha korxonaga tegishli)
         var first = orgs.FirstOrDefault(m => !m.MfaRequired || user.TotpEnabled);
-        await IssueSession(ctx, store, tokens, o, user.Id, first?.OrgId, null, ct);
+        if (!await IssueSession(ctx, store, tokens, o, user.Id, first?.OrgId, null, ct, seen: user))
+            return (Problem(401, "Email yoki parol noto'g'ri", "invalid_credentials"), false);
         return (Results.Ok(new { userId = user.Id }), false);
     }
 
@@ -264,9 +273,11 @@ public static class IdentityEndpoints
         }
         var user = await store.GetUser(old.UserId, ct);
         if (user is null || user.Status != "active") { await store.RevokeFamily(old.FamilyId, ct); ClearCookies(ctx); return Problem(401, "Sessiya yaroqsiz"); }
+        // Parol almashgandan oldin yaratilgan sessiya (revoke'dan oldin iste'mol qilingan bo'lsa ham) yangilanmaydi
+        if (user.CredentialsChangedAt is { } cc && old.CreatedAt <= cc) { await store.RevokeFamily(old.FamilyId, ct); ClearCookies(ctx); return Problem(401, "Sessiya yaroqsiz"); }
         // A'zolik va MFA siyosati hali amalda ekanini qayta tekshiramiz
         var orgId = old.OrgId is { } oid && (await store.Memberships(user.Id, ct)).Any(m => m.OrgId == oid && (!m.MfaRequired || user.TotpEnabled)) ? oid : (Guid?)null;
-        await IssueSession(ctx, store, tokens, o, user.Id, orgId, old.FamilyId, ct);
+        if (!await IssueSession(ctx, store, tokens, o, user.Id, orgId, old.FamilyId, ct, seen: user)) return Problem(401, "Sessiya yaroqsiz");
         return Results.Ok(new { userId = user.Id });
     }
 
@@ -424,6 +435,33 @@ public static class IdentityEndpoints
         if (at <= 0) return "*****";
         var keep = at <= 2 ? 1 : 2;
         return email[..keep] + "*****" + email[at..];
+    }
+
+    // ---------- o'z korxonasini yaratish ----------
+    /// <summary>
+    /// Taklif orqali kelgan (yoki allaqachon korxonasi bor) foydalanuvchi o'z biznesini yuritishi uchun yangi korxona yaratadi:
+    /// Owner bo'ladi, korxona bepul tarifda boshlanadi, sessiya darhol yangi korxonaga o'tadi. Ro'yxatdan o'tish "closed" bo'lsa —
+    /// yopiq (platforma o'z-o'ziga xizmatni butunlay o'chirgan). Limit: platforma sozlamasi (standart 3).
+    /// </summary>
+    private static async Task<IResult> CreateOrg(CreateOrgRequest req, ClaimsPrincipal u, HttpContext ctx, IdentityStore store,
+        TokenService tokens, AuthOptions o, IAccessService acl, CancellationToken ct)
+    {
+        var uid = Claim(u, "sub"); var sid = Claim(u, "sid");
+        if (uid is null || sid is null) return Problem(401, "Autentifikatsiya kerak");
+        var user = await store.GetUser(uid.Value, ct);
+        if (user is null || user.Status != "active") return Problem(401, "Autentifikatsiya kerak");
+        if (o.RegistrationMode == "closed") return Problem(403, "Yangi korxona yaratish yopiq", "registration_closed");
+        var name = (req.Name ?? "").Trim();
+        if (name.Length is < 1 or > 100) return Problem(400, "Korxona nomi 1–100 belgi bo'lishi kerak", "invalid_input");
+
+        var (status, orgId, limit) = await store.CreateOwnedOrg(user.Id, name, Ip(ctx), ct);
+        if (status == CreateOrgStatus.Inactive) return Problem(401, "Autentifikatsiya kerak");
+        if (status == CreateOrgStatus.LimitReached)
+            return Results.Json(new { title = $"Siz ko'pi bilan {limit} ta korxonaga egalik qila olasiz", status = 409, code = "org_limit", limit }, statusCode: 409);
+        acl.InvalidateUser(user.Id);
+        await store.SetSessionOrg(sid.Value, orgId, ct);
+        SetAccessCookie(ctx, o, tokens.CreateAccessToken(user.Id, sid.Value, orgId));
+        return Results.Created($"/api/v1/orgs/{orgId}", new { orgId, name });
     }
 
     // ---------- parolni o'zgartirish (tizimga kirgan foydalanuvchi) ----------
