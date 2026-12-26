@@ -40,6 +40,7 @@ export async function registerAndVerify(page: Page, org: string, name: string, e
   await page.getByLabel('Ismingiz').fill(name);
   await page.getByLabel('Elektron Pochta').fill(email);
   await page.getByLabel('Parol (kamida 10 belgi)').fill(password);
+  await page.getByLabel('Parolni takrorlang').fill(password);
   await page.getByRole('button', { name: /Ro'yxatdan o'tish|Hisob yaratish/ }).click();
   const token = await mailToken(email);
   await page.goto(`/auth/verify-email?token=${token}`);

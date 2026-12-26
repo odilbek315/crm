@@ -17,7 +17,9 @@ test('Owner sotuvchini taklif qiladi; sotuvchi taqiqlangan bo\'limda "ruxsat yo\
   const sp = await seller.newPage();
   await sp.goto(`/auth/accept-invite?token=${token}`);
   await sp.getByLabel('Ismingiz').fill('E2E Sotuvchi');
-  await sp.getByLabel('Parol (kamida 10 belgi)').fill(randomPassword());
+  const sellerPw = randomPassword();
+  await sp.getByLabel('Parol (kamida 10 belgi)').fill(sellerPw);
+  await sp.getByLabel('Parolni takrorlang').fill(sellerPw);
   await sp.getByRole('button', { name: 'Qabul qilish' }).click();
   await expect(sp).toHaveURL(/\/$/);
 

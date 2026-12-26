@@ -56,13 +56,12 @@ export function SettingsPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Telefonda: ixcham tanlash ro'yxati (uzun menyu kontentni pastga surmaydi) */}
-        <label className="md:hidden block">
-          <span className="sr-only">{tr('st.navAria')}</span>
-          <select value={tab} onChange={(e) => setTab(e.target.value)} data-testid="settings-nav-select"
+        <div className="md:hidden">
+          <select aria-label={tr('st.navAria')} value={tab} onChange={(e) => setTab(e.target.value)} data-testid="settings-nav-select"
             className="w-full h-11 rounded-xl border border-white/10 bg-black/70 backdrop-blur-xl px-3 text-sm font-medium text-white">
             {tabs.map((t) => <option key={t.id} value={t.id} className="bg-surface">{t.label}</option>)}
           </select>
-        </label>
+        </div>
         <nav className="hidden md:flex md:flex-wrap xl:block xl:col-span-3 gap-1 xl:space-y-1 self-start rounded-xl border border-white/10 bg-black/70 backdrop-blur-xl p-2" aria-label={tr('st.navAria')}>
           {tabs.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}

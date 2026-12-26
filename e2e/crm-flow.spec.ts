@@ -81,7 +81,7 @@ test('ombor va moliya: mahsulot, faktura chiqarish va to\'lash', async ({ page }
   await page.getByRole('button', { name: 'Faktura chiqarish' }).click();
   const inv = page.getByRole('dialog', { name: 'Yangi hisob-faktura yaratish' });
   await pickRemote(inv.getByLabel('Mijoz'), customer);
-  await inv.getByLabel("To'lov muddati").fill('2030-01-31');
+  await inv.getByLabel("To'lov muddati").fill('31.01.2030');
   await selectByText(inv.getByLabel('Mahsulotni tanlang... 1'), product);
   await inv.getByLabel('Soni 1').fill('2');
   await inv.getByRole('button', { name: 'Faktura chiqarish' }).click();

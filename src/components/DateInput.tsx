@@ -88,6 +88,7 @@ export function DateInput({ value, onChange, min, max, id, name, required, disab
     const el = e.target;
     // Oxiriga yozilayotganda — avtomatik nuqtalar; o'rtadan tahrirlanganda — faqat ruxsat etilgan belgilar (kursor joyida qoladi)
     const atEnd = el.selectionStart === null || el.selectionStart >= el.value.length;
+    if (/^\s*\d{4}-\d{2}-\d{2}\s*$/.test(el.value)) { apply(isoToDmy(el.value.trim())); return; } // joylashtirilgan ISO sana
     apply(atEnd ? maskDmy(el.value) : el.value.replace(/[^\d.]/g, '').slice(0, 10));
   };
   const onBlur = () => {
@@ -104,7 +105,7 @@ export function DateInput({ value, onChange, min, max, id, name, required, disab
   return (
     <div className={cn('relative flex items-center', className?.includes('w-full') && 'w-full')}>
       <input ref={textRef} id={id} name={name} type="text" inputMode="numeric" autoComplete="off" placeholder={t('date.ph')}
-        value={text} required={required} disabled={disabled} maxLength={10} aria-label={rest['aria-label']} data-testid={rest['data-testid']}
+        value={text} required={required} disabled={disabled} aria-label={rest['aria-label']} data-testid={rest['data-testid']}
         onChange={onType} onBlur={onBlur}
         aria-invalid={msg ? true : undefined} title={msg || undefined}
         className={cn(className, 'pr-9 tabular-nums aria-[invalid=true]:border-red-500/60')} />
