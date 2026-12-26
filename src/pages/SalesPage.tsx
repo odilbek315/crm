@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { dataLabel } from '../lib/i18n-util';
 import { useCan } from '../frontend/hooks/useCan';
 import { Link, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
@@ -88,7 +89,7 @@ export function SalesPage() {
 
       <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center shrink-0">
         <select aria-label={tr('sl.pipeline')} value={pipelineId ?? ''} onChange={(e) => setPipelineId(e.target.value)} className="bg-black/40 border border-white/10 text-white text-sm rounded-md px-3 py-2">
-          {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}{p.isDefault ? ' ★' : ''}</option>)}
+          {pipelines.map((p) => <option key={p.id} value={p.id}>{dataLabel(tr, p.name)}{p.isDefault ? ' ★' : ''}</option>)}
         </select>
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-white/40" />
@@ -126,7 +127,7 @@ export function SalesPage() {
                   <div className="flex flex-col gap-1 px-2 mb-2 pb-3 border-b border-white/10" style={{ borderBottomColor: stage.color + '66' }}>
                     <div className="flex items-center justify-between">
                       <h3 className="font-semibold text-sm tracking-wide text-white/90 flex items-center gap-2">
-                        <span className="size-2.5 rounded-full" style={{ background: stage.color }} />{stage.name}
+                        <span className="size-2.5 rounded-full" style={{ background: stage.color }} />{dataLabel(tr, stage.name)}
                       </h3>
                       <span className="text-xs text-white/50">{stage.count}</span>
                     </div>

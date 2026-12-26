@@ -6,10 +6,13 @@ import { Shield, Search, Filter, Download, Loader2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { useI18n } from '../lib/i18n';
-import { actionLabel, actionTone, tv } from '../lib/i18n-util';
+import { formatDateTime } from '../lib/locale';
+import { usePersonName } from '../frontend/hooks/usePersonName';
+import { actionLabel, actionTone, tv, describeChanges } from '../lib/i18n-util';
 
 export function AuditLogPage() {
   const { t: tr } = useI18n();
+  const person = usePersonName();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch logs
@@ -71,11 +74,11 @@ export function AuditLogPage() {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {filteredLogs.map(log => {
-                  const detailsText = log.changes ? (typeof log.changes === 'object' ? JSON.stringify(log.changes) : String(log.changes)) : '';
+                  const detailsText = describeChanges(tr, log.changes, person);
                   return (
                     <tr key={log.id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="px-6 py-4 whitespace-nowrap text-white/50 font-mono text-xs">
-                        {new Date(log.timestamp).toLocaleString()}
+                        {formatDateTime(log.timestamp)}
                       </td>
                       <td className="px-6 py-4 text-white font-medium text-xs font-mono">
                         {log.userId}
@@ -96,7 +99,7 @@ export function AuditLogPage() {
                           <span className="text-white/40 font-mono text-[10px]">ID: {log.entityId}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-white/60 font-mono text-xs max-w-xs truncate">
+                      <td className="px-6 py-4 text-white/70 text-xs max-w-sm break-words" title={log.changes ? JSON.stringify(log.changes) : undefined}>
                         {detailsText}
                       </td>
                     </tr>

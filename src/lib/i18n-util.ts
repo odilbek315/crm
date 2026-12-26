@@ -19,3 +19,68 @@ export function actionTone(action: string): 'create' | 'update' | 'delete' | 'ot
   if (/(deleted|archived|removed|left)$/.test(action)) return 'delete';
   return 'other';
 }
+
+type T = (k: string, p?: Record<string, string | number>) => string;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SYSTEM_ROLE = /^0{8}-0{4}-0{4}-0{4}-0{10}(a[1-6])$/i;
+
+/** "dueDate" / "due_date" → "Muddat" (f.* lug'ati); noma'lum bo'lsa "due date". */
+export function fieldLabel(t: T, key: string): string {
+  const snake = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+  const r = tv(t, 'f.', snake);
+  return r === snake ? snake.replace(/_id$/, '').replace(/_/g, ' ') : r;
+}
+
+/**
+ * Audit yozuvi tafsiloti (JSON) → odam o'qiydigan qisqa matn. Ichki ID'lar ko'rsatilmaydi (odam nomi yoki tizim roli
+ * ma'lum bo'lsa — nomi). Misol: {"fields":["title","priority"]} → "Maydonlar: Sarlavha, Muhimlik";
+ * {"from":"Muzokara","to":"Yutildi"} → "Muzokara → Yutildi".
+ */
+export function describeChanges(t: T, data: unknown, person?: (id: string) => string | undefined): string {
+  if (data === null || data === undefined) return '';
+  if (typeof data !== 'object') return String(data);
+  if (Array.isArray(data)) return data.map((x) => describeChanges(t, x, person)).filter(Boolean).join(', ');
+  const value = (v: unknown, key?: string): string | null => {
+    if (v === null || v === undefined || v === '' || v === false) return null;
+    if (v === true) return '';
+    if (typeof v === 'string') {
+      const role = SYSTEM_ROLE.exec(v);
+      if (role) return t(`chg.role.${role[1].toLowerCase()}`);
+      if (UUID.test(v)) return person?.(v) ?? null;
+      if (key === 'tool') return tv(t, 'ai.tool.', v);
+      return dataLabel(t, tv(t, 'chg.v.', v));
+    }
+    if (typeof v === 'number') return v.toLocaleString();
+    if (Array.isArray(v)) return v.map((x) => value(x)).filter((x): x is string => !!x).join(', ') || null;
+    if (typeof v === 'object') return describeChanges(t, v, person) || null;
+    return String(v);
+  };
+  const o = data as Record<string, unknown>;
+  const parts: string[] = [];
+  if (Array.isArray(o.fields) && o.fields.length) parts.push(t('chg.fields', { list: o.fields.map((f) => fieldLabel(t, String(f))).join(', ') }));
+  if ('from' in o || 'to' in o) {
+    const [from, to] = [value(o.from, 'from'), value(o.to, 'to')];
+    if (from || to) parts.push(`${from || '—'} → ${to || '—'}`);
+  }
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'fields' || k === 'from' || k === 'to') continue;
+    const s = value(v, k);
+    if (s === null) continue;
+    parts.push(s === '' ? fieldLabel(t, k) : `${fieldLabel(t, k)}: ${s}`);
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * Korxonaga avtomatik yaratiladigan standart nomlar (voronka, bosqichlar, yo'qotish sabablari) — joriy tilda.
+ * Foydalanuvchi nomni o'zgartirsa, u o'zgarishsiz ko'rsatiladi (faqat aynan standart nom tarjima qilinadi).
+ */
+export function dataLabel(t: T, name: string | null | undefined): string {
+  return name ? tv(t, 'dflt.', name) : '';
+}
+
+/** Tizim rollari (ID bo'yicha) joriy tilda; maxsus rollar — o'z nomi bilan. */
+export function roleLabel(t: T, id: string | null | undefined, name: string): string {
+  const m = id ? SYSTEM_ROLE.exec(id) : null;
+  return m ? t(`chg.role.${m[1].toLowerCase()}`) : name;
+}

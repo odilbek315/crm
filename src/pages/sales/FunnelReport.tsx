@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { dataLabel } from '../../lib/i18n-util';
 import { Loader2 } from 'lucide-react';
 import { apiErrorMessage } from '../../lib/api';
 import { useFunnel } from '../../frontend/hooks/usePipelines';
@@ -55,7 +56,7 @@ export function FunnelReport({ pipelineId }: { pipelineId: string | null }) {
         <div className="space-y-3">
           {open.map((s) => (
             <div key={s.id} className="grid grid-cols-12 items-center gap-3 text-sm">
-              <div className="col-span-3 text-white/80 truncate">{s.name}</div>
+              <div className="col-span-3 text-white/80 truncate">{dataLabel(tr, s.name)}</div>
               <div className="col-span-6 h-7 bg-white/5 rounded-md overflow-hidden">
                 <div className="h-full rounded-md flex items-center px-2 text-xs text-[#0a0a0a] font-semibold" style={{ width: `${Math.max(4, (s.entered / max) * 100)}%`, background: s.color }}>{s.entered}</div>
               </div>

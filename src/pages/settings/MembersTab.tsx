@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { roleLabel } from '../../lib/i18n-util';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
@@ -35,7 +36,7 @@ export function MembersTab({ access }: { access: MyAccess }) {
             <input className={inputClass} type="email" required aria-label={tr('c.email')} placeholder="email@kompaniya.uz" value={email} onChange={(e) => setEmail(e.target.value)} />
             <select className={selectClass} aria-label={tr('mem.role')} value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
               <option value="">{tr('mem.pickRole')}</option>
-              {assignable.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              {assignable.map((r) => <option key={r.id} value={r.id}>{roleLabel(tr, r.id, r.name)}</option>)}
             </select>
             <button className={btnPrimary} type="submit" disabled={!email || !inviteRole || invite.isPending}>{tr('c.send')}</button>
           </form>
@@ -52,7 +53,7 @@ export function MembersTab({ access }: { access: MyAccess }) {
                 {invites.map((i) => (
                   <tr key={i.id}>
                     <td className="py-2 text-white">{i.email}</td>
-                    <td className="text-white/80">{i.roleName}</td>
+                    <td className="text-white/80">{roleLabel(tr, i.roleId, i.roleName)}</td>
                     <td className="text-white/60">{i.invitedByName ?? '—'}</td>
                     <td className="text-white/60">{fmtDate(i.expiresAt)}</td>
                     <td className="text-right">
@@ -80,10 +81,10 @@ export function MembersTab({ access }: { access: MyAccess }) {
                     <td>
                       {editable ? (
                         <select className={selectClass} value={m.roleId} onChange={(e) => patch.mutate({ id: m.userId, body: { roleId: e.target.value } })}>
-                          {!assignable.some((r) => r.id === m.roleId) && <option value={m.roleId}>{m.roleName}</option>}
-                          {assignable.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                          {!assignable.some((r) => r.id === m.roleId) && <option value={m.roleId}>{roleLabel(tr, m.roleId, m.roleName)}</option>}
+                          {assignable.map((r) => <option key={r.id} value={r.id}>{roleLabel(tr, r.id, r.name)}</option>)}
                         </select>
-                      ) : <span className="text-white/80">{m.roleName}</span>}
+                      ) : <span className="text-white/80">{roleLabel(tr, m.roleId, m.roleName)}</span>}
                     </td>
                     <td>
                       {editable ? (

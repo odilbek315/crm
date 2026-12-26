@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { dataLabel } from '../../lib/i18n-util';
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
@@ -47,7 +48,7 @@ function RuleEditor({ initial, onDone }: { initial?: AutomationRule; onDone: () 
   });
   const entity = trigger.split('.')[0];
   const fields = meta?.fields[trigger] ?? [];
-  const stages = pipelines.flatMap((p) => p.stages.map((s) => ({ id: s.id, label: `${p.name} → ${s.name}` })));
+  const stages = pipelines.flatMap((p) => p.stages.map((s) => ({ id: s.id, label: `${dataLabel(t, p.name)} → ${dataLabel(t, s.name)}` })));
   const actionTypes = (meta?.actions ?? []).filter((a) =>
     !(a === 'assign' && !['lead', 'customer', 'deal'].includes(entity)) &&
     !(a === 'set_status' && !STATUSES[entity]) &&

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { dataLabel } from '../lib/i18n-util';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FormModal, toBody, type FormValues } from '../components/FormModal';
@@ -116,7 +117,7 @@ export function DealDetailPage() {
               <div className="relative z-10 flex justify-between">
                 {dealStages.map((stage, idx) => (
                   <button type="button" key={stage.id} disabled={!canMove || stage.id === deal.stageId} onClick={() => pickStage(stage.id)}
-                    aria-label={tr('dd.moveToStage', { stage: stage.name })} aria-current={stage.id === deal.stageId ? 'step' : undefined}
+                    aria-label={tr('dd.moveToStage', { stage: dataLabel(tr, stage.name) })} aria-current={stage.id === deal.stageId ? 'step' : undefined}
                     className="flex flex-col items-center gap-2 max-w-[80px] enabled:cursor-pointer disabled:cursor-default rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60">
                     <div className={`size-4 rounded-full border-2 transition-colors ${
                       idx <= currentStageIndex 
@@ -124,7 +125,7 @@ export function DealDetailPage() {
                         : 'bg-black border-white/20'
                     }`} />
                     <span className={`text-[10px] font-medium text-center ${idx <= currentStageIndex ? 'text-white' : 'text-white/40'}`}>
-                      {stage.name}
+                      {dataLabel(tr, stage.name)}
                     </span>
                   </button>
                 ))}
@@ -164,7 +165,7 @@ export function DealDetailPage() {
               <CardContent className="space-y-4">
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
                    <span className="text-sm text-white/50">{tr('sl.stage')}</span>
-                   <span className="text-sm font-medium text-white">{deal.stage}</span>
+                   <span className="text-sm font-medium text-white">{dataLabel(tr, deal.stage)}</span>
                  </div>
                  <div className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5">
                    <span className="text-sm text-white/50">{tr('dd.created')}</span>

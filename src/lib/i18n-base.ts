@@ -8,7 +8,7 @@ export const baseDictionaries: Record<'uz' | 'ru' | 'en', Dictionary> = {
     'search.quickActions': 'Qisqa amallar',
     'search.newCustomer': 'Yangi mijoz',
     'search.newDeal': 'Yangi bitim',
-    'search.addLead': "Lead qo'shish",
+    'search.addLead': "Lid qo'shish",
     'search.createTask': 'Vazifa yaratish',
     'search.noResults': 'Natija topilmadi.',
     'search.results': 'Natijalar',

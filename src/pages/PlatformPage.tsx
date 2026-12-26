@@ -4,6 +4,7 @@ import { Building2, Layers, Activity, ScrollText, ShieldAlert, Trash2, SlidersHo
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
+import { describeChanges } from '../lib/i18n-util';
 import { PageNotice } from '../components/PageNotice';
 import { usePlatformMe } from '../frontend/hooks/usePlatform';
 import { Section, Notice, inputClass, selectClass, btnPrimary, btnGhost } from './settings/ui';
@@ -174,7 +175,7 @@ function AuditTab() {
           <tr key={a.id} className="border-t border-white/5">
             <td className="py-1.5 pr-2 text-white/50 whitespace-nowrap">{formatDateTime(a.at)}</td>
             <td className="pr-2 text-white/70">{a.admin}</td><td className="pr-2 text-white">{a.action}</td>
-            <td className="pr-2 text-white/70">{a.orgName ?? ''}</td><td className="text-white/40 font-mono break-all">{JSON.stringify(a.data)}</td>
+            <td className="pr-2 text-white/70">{a.orgName ?? ''}</td><td className="text-white/60 break-words" title={JSON.stringify(a.data)}>{describeChanges(t, a.data)}</td>
           </tr>
         ))}
         {data.length === 0 && <tr><td className="text-white/40 py-2">—</td></tr>}

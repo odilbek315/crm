@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { describeChanges, fieldLabel } from './i18n-util';
+
+const dict: Record<string, string> = {
+  'f.title': 'Sarlavha', 'f.priority': 'Muhimlik', 'f.due_date': 'Muddat', 'f.customer_id': 'Mijoz', 'f.email': 'Email',
+  'f.role_id': 'Rol', 'f.rate': 'Kurs', 'chg.fields': 'Maydonlar: {list}', 'chg.role.a4': 'Sotuvchi', 'chg.v.own-org': "o'z korxonasi",
+};
+const t = (k: string, p?: Record<string, string | number>) => (dict[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => String(p?.[n] ?? ''));
+
+describe('describeChanges', () => {
+  it('lists changed fields with translated labels (camelCase from the API)', () => {
+    expect(describeChanges(t, { fields: ['title', 'priority', 'dueDate', 'customerId'] })).toBe('Maydonlar: Sarlavha, Muhimlik, Muddat, Mijoz');
+  });
+  it('shows from → to and hides ids it cannot name', () => {
+    expect(describeChanges(t, { to: 'Yutildi', from: 'Muzokara', lostReasonId: null })).toBe('Muzokara → Yutildi');
+    expect(describeChanges(t, { from: '3ed65c9d-c224-423d-aacb-8634ad0213fd', to: 'e61eb037-46c4-4090-966e-f18b3863ac18' })).toBe('');
+    expect(describeChanges(t, { from: '3ed65c9d-c224-423d-aacb-8634ad0213fd', to: 'e61eb037-46c4-4090-966e-f18b3863ac18' },
+      (id) => (id.startsWith('3ed') ? 'Ali' : 'Vali'))).toBe('Ali → Vali');
+  });
+  it('names system roles, drops internal ids and empty values', () => {
+    expect(describeChanges(t, { email: 'a@b.uz', roleId: '00000000-0000-0000-0000-0000000000a4', inviteId: 'df41346d-b835-4259-b29c-d94c37ea6043' }))
+      .toBe('Email: a@b.uz · Rol: Sotuvchi');
+    expect(describeChanges(t, {})).toBe('');
+    expect(describeChanges(t, null)).toBe('');
+  });
+  it('translates known values and formats numbers', () => {
+    expect(describeChanges(t, { source: 'own-org' })).toBe("source: o'z korxonasi");
+    expect(describeChanges(t, { rate: 13000 })).toBe(`Kurs: ${(13000).toLocaleString()}`);
+  });
+  it('never emits raw JSON for nested objects', () => {
+    const s = describeChanges(t, { name: 'X', permissions: { 'customers.read': 'own' } });
+    expect(s).not.toMatch(/[{}"]/);
+  });
+  it('fieldLabel humanizes unknown keys', () => {
+    expect(fieldLabel(t, 'pipelineId')).toBe('pipeline');
+  });
+});

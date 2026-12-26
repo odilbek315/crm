@@ -5,10 +5,13 @@ import { Activity as ActivityIcon, Mail, Phone, Calendar, FileText, RefreshCw, L
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { useI18n } from '../lib/i18n';
-import { actionLabel, actionTone, tv } from '../lib/i18n-util';
+import { actionLabel, actionTone, describeChanges, tv } from '../lib/i18n-util';
+import { usePersonName } from '../frontend/hooks/usePersonName';
+import { formatDateTime } from '../lib/locale';
 
 export function ActivityPage() {
   const { t: tr } = useI18n();
+  const person = usePersonName();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fetch audit logs
@@ -62,8 +65,7 @@ export function ActivityPage() {
           ) : (
             <div className="divide-y divide-white/5">
               {filteredLogs.map(log => {
-                const raw = log.changes ? (typeof log.changes === 'object' ? JSON.stringify(log.changes) : String(log.changes)) : '';
-                const detailsText = raw === '{}' || raw === '[]' || raw === 'null' ? '' : raw;
+                const detailsText = describeChanges(tr, log.changes, person);
                 return (
                   <div key={log.id} className="p-4 sm:p-6 hover:bg-white/[0.02] transition-colors flex gap-3 sm:gap-4">
                     <div className={`mt-1 size-10 shrink-0 rounded-full flex items-center justify-center border ${getColor(log.action)}`}>
@@ -77,15 +79,14 @@ export function ActivityPage() {
                         </div>
                         <span className="text-xs text-white/40 font-mono flex items-center gap-1.5 shrink-0">
                           <ActivityIcon className="size-3" />
-                          {new Date(log.timestamp).toLocaleString()}
+                          {formatDateTime(log.timestamp)}
                         </span>
                       </div>
-                      {detailsText && <p className="text-white/70 mb-2 leading-relaxed font-mono text-xs truncate max-w-xl">{detailsText}</p>}
+                      {detailsText && <p className="text-white/70 mb-2 leading-relaxed text-sm break-words max-w-2xl">{detailsText}</p>}
                       <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-[10px] uppercase tracking-wider bg-white/5 border-white/10 text-white/60">
                           {tv(tr, 'act.e.', log.entityType)}
                         </Badge>
-                        <span className="text-xs font-mono text-white/30 truncate min-w-0 max-w-[200px]">ID: {log.entityId}</span>
                       </div>
                     </div>
                   </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { dataLabel } from '../lib/i18n-util';
 import { Button } from './ui/button';
 import { Modal } from './ui/dialog';
 import { apiErrorMessage } from '../lib/api';
@@ -35,14 +36,14 @@ export function MoveStageDialog({ deal, stage, onClose, onDone }: {
   return (
     <Modal title={tr('sl.moveTitle')} onClose={onClose}>
       <form onSubmit={submit} className="p-5 space-y-4" data-testid="move-stage-form">
-        <p className="text-sm text-white/60">{tr('sl.moveText', { title: deal.title, from: deal.stage, to: stage.name })}</p>
+        <p className="text-sm text-white/60">{tr('sl.moveText', { title: deal.title, from: dataLabel(tr, deal.stage), to: dataLabel(tr, stage.name) })}</p>
         {lost && (
           <>
             <div>
               <label className="block text-xs text-white/70 mb-1 font-medium" htmlFor="lost-reason">{tr('sl.lostReason')}</label>
               <select id="lost-reason" required value={lostReasonId} onChange={(e) => setLostReasonId(e.target.value)} className={field}>
                 <option value="">{tr('sl.pickReason')}</option>
-                {reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                {reasons.map((r) => <option key={r.id} value={r.id}>{dataLabel(tr, r.name)}</option>)}
               </select>
             </div>
             <div>
@@ -80,7 +81,7 @@ export function StagePicker({ stages, currentId, onPick, id, className, testId }
       onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
       onChange={(e) => { if (e.target.value !== currentId) onPick(e.target.value); }}
       className={className ?? 'w-full h-8 rounded-md bg-black/40 border border-white/10 text-white/80 text-xs px-2'}>
-      {stages.map((s) => <option key={s.id} value={s.id} className="bg-surface">{s.name}</option>)}
+      {stages.map((s) => <option key={s.id} value={s.id} className="bg-surface">{dataLabel(tr, s.name)}</option>)}
     </select>
   );
 }

@@ -15,7 +15,7 @@ const KIND_LABELS: Record<string, { label: string; icon: typeof Phone }> = {
   meeting: { label: 'tl.kind.meeting', icon: Users }, email: { label: 'tl.kind.email', icon: Mail },
 };
 
-const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? (Array.isArray(v) ? v.join(', ') : Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${String(x)}`).join(', ')) : String(v));
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function Versions({ id }: { id: string }) {

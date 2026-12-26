@@ -14,7 +14,7 @@ import { OwnerSelect } from '../components/OwnerSelect';
 import { LinkedList } from '../components/LinkedList';
 import { AiPanel } from '../components/AiPanel';
 import { useI18n } from '../lib/i18n';
-import { tv } from '../lib/i18n-util';
+import { tv, dataLabel } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 import { PageNotice } from '../components/PageNotice';
 
@@ -142,7 +142,7 @@ export function CustomerDetailPage() {
               {deals.map((d: any) => (
                 <Link key={d.id} to={`/deals/${d.id}`} className="flex items-center justify-between p-3 rounded-lg bg-white/[0.02] border border-white/5 hover:bg-white/5 text-sm">
                   <span className="text-white">{d.title}</span>
-                  <span className="text-white/50">{d.stageName ?? d.stage} · {money(Number(d.value ?? 0), d.currency)}</span>
+                  <span className="text-white/50">{dataLabel(tr, d.stageName ?? d.stage)} · {money(Number(d.value ?? 0), d.currency)}</span>
                 </Link>
               ))}
             </CardContent>

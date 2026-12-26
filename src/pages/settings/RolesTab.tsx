@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { roleLabel } from '../../lib/i18n-util';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
@@ -74,7 +75,7 @@ export function RolesTab({ access }: { access: MyAccess }) {
           {roles.map((r) => (
             <li key={r.id} className="py-3 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-white font-medium">{r.name} {r.isSystem && <span className="ml-2 text-[11px] text-white/40">{tr('rl.system')}</span>}</p>
+                <p className="text-white font-medium">{roleLabel(tr, r.id, r.name)} {r.isSystem && <span className="ml-2 text-[11px] text-white/40">{tr('rl.system')}</span>}</p>
                 <p className="text-xs text-white/50">{tr('rl.counts', { p: Object.keys(r.permissions).length, m: r.members })}</p>
               </div>
               {manage && !r.isSystem && (

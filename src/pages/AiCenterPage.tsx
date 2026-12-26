@@ -5,6 +5,7 @@ import { cn } from '../lib/utils';
 import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
 import { aiChat, useAiChat } from '../lib/aiChatStore';
+import { tv } from '../lib/i18n-util';
 import { useConfirm, useToast } from '../components/ui/dialog';
 import { Section, btnGhost, btnPrimary } from './settings/ui';
 import { aiReasonLink, useAiReasonText } from '../components/ai/AiChatWidget';
@@ -102,12 +103,13 @@ function ToolList({ title, tools, mode }: { title: string; tools: AiTool[]; mode
           // Rejim o'chiq bo'lsa chat umuman ishlamaydi; yozish amallari faqat "tasdiq bilan" rejimida
           const modeBlocks = mode === 'off' || (x.write && mode !== 'confirm');
           const allowed = x.allowed && !modeBlocks;
+          const label = tv(t, 'ai.tool.', x.name) === x.name ? x.title : tv(t, 'ai.tool.', x.name); // backend nomi — zaxira
           return (
             <li key={x.name} data-testid={`ai-tool-${x.name}`} data-allowed={allowed}
               className={cn('flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm', allowed ? 'border-white/10 bg-white/5 text-white' : 'border-white/5 text-white/35')}>
               <span className="min-w-0 flex items-center gap-2">
                 {allowed ? <CheckCircle2 className="size-4 text-emerald-400 shrink-0" /> : <Ban className="size-4 shrink-0" />}
-                <span className="truncate" title={x.title}>{x.title}</span>
+                <span className="truncate" title={label}>{label}</span>
               </span>
               {!allowed && <span className="shrink-0 text-[11px] text-white/40">{modeBlocks ? t('aic.tools.modeOff') : t('aic.tools.noPerm')}</span>}
             </li>

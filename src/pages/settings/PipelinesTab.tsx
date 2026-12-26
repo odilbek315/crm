@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { dataLabel } from '../../lib/i18n-util';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
@@ -50,7 +51,7 @@ function PipelineCard({ p, manage, onError }: { p: Pipeline; manage: boolean; on
   const archive = usePipelineMutation(() => api.delete(`/pipelines/${p.id}`));
   const addStage = usePipelineMutation(() => api.post(`/pipelines/${p.id}/stages`, { name: stageName.trim(), kind }));
   return (
-    <Section title={`${p.name}${p.isDefault ? ' · ' + tr('pl.default') : ''}`} hint={tr('pl.hint')}>
+    <Section title={`${dataLabel(tr, p.name)}${p.isDefault ? ' · ' + tr('pl.default') : ''}`} hint={tr('pl.hint')}>
       {manage && (
         <div className="flex flex-wrap gap-2">
           <input className={inputClass} aria-label={tr('pl.pipelineName')} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />

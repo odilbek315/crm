@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { api, apiErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import { dataLabel } from '../lib/i18n-util';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMoney } from '../lib/money';
 
@@ -62,7 +63,7 @@ export function ForecastPanels() {
             {data.stages.map((s) => (
               <div key={`${s.pipeline}/${s.stage}`}>
                 <div className="flex justify-between gap-3 text-sm">
-                  <span className="text-white/80 truncate" title={s.pipeline}>{s.stage} · {s.probability}% · {s.count}</span>
+                  <span className="text-white/80 truncate" title={dataLabel(t, s.pipeline)}>{dataLabel(t, s.stage)} · {s.probability}% · {s.count}</span>
                   <span className="font-mono text-white shrink-0">{money(s.weighted)} <span className="text-white/40">/ {money(s.value)}</span></span>
                 </div>
                 <div className="h-1.5 rounded-full bg-white/10 mt-1">

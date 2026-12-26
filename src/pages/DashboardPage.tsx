@@ -19,6 +19,7 @@ import { cn } from '../lib/utils';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useDashboardSummary } from '../frontend/hooks/useAnalytics';
+import { aiChat } from '../lib/aiChatStore';
 import { useI18n } from '../lib/i18n';
 import { actionLabel, tv } from '../lib/i18n-util';
 
@@ -439,31 +440,36 @@ export function DashboardPage() {
 
         </div>
         )}
-
-        {/* Floating AI Assistant Widget (Placed Bottom-Right of the Carousel Space) */}
-        <div className={windowWidth < 1024 ? "relative w-full max-w-xl mx-auto mt-2" : "absolute bottom-8 right-4 lg:right-8 w-72 z-20"} data-testid="dashboard-tip"><div className="w-full bg-black/60 border border-white/10 rounded-2xl p-5 backdrop-blur-xl shadow-[0_4px_25px_rgba(0,0,0,0.5)] z-20 flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-white/80 border-b border-white/5 pb-2">
-            <Sparkles className="size-4 text-purple-400" />
-            <h2 className="font-semibold text-xs font-mono uppercase tracking-wider">{tr('db.ai')}</h2>
-            <span className="ml-auto text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-white/15 text-white/50" title={tr('db.aiExampleHint')}>{tr('db.aiExample')}</span>
-          </div>
-          <p className="text-xs text-white/95 leading-relaxed">
-            {summary?.newLeadsCount ? (
-              <>
-                <span className="font-bold text-white">{tr('db.aiLeads', { n: summary.newLeadsCount })}</span> {tr('db.aiTail')}
-                <br />
-                {tr('db.aiAdvice')}
-              </>
-            ) : tr('db.aiNone')}
-          </p>
-          <Button onClick={() => navigate('/leads')} variant="ghost" className="on-dark w-full justify-between bg-[#241f33] hover:bg-[#322c47] text-purple-300 hover:text-purple-200 border border-purple-500/20 text-[11px] py-2 h-9 rounded-xl font-mono mt-1 cursor-pointer">
-            {tr('db.details')}
-            <ArrowRight className="size-3" />
-          </Button>
-        </div></div>
-
       </div>
-      
+
+      {/* AI yordamchi kartasi: oqimda (karusel ostida) — o'ng pastdagi AI tugmasi bilan ustma-ust tushmaydi */}
+      <div className="relative w-full max-w-3xl mx-auto mt-4 px-0 sm:px-6" data-testid="dashboard-tip">
+        <div className="w-full bg-black/60 border border-white/10 rounded-2xl p-4 sm:p-5 backdrop-blur-xl shadow-[0_4px_25px_rgba(0,0,0,0.35)] flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 text-white/80 mb-1">
+              <Sparkles className="size-4 text-purple-400" />
+              <h2 className="font-semibold text-sm">{tr('db.ai')}</h2>
+            </div>
+            <p className="text-sm text-white/80 leading-relaxed">
+              {summary?.newLeadsCount ? (
+                <><span className="font-bold text-white">{tr('db.aiLeads', { n: summary.newLeadsCount })}</span> {tr('db.aiTail')} {tr('db.aiAdvice')}</>
+              ) : tr('db.aiPrompt')}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button onClick={() => aiChat.open()} data-testid="dashboard-ai-open"
+              className="on-dark bg-purple-600 hover:bg-purple-500 text-white h-9 rounded-xl text-sm cursor-pointer">
+              <Sparkles className="size-4 mr-1.5" /> {tr('db.aiChat')}
+            </Button>
+            {!!summary?.newLeadsCount && (
+              <Button onClick={() => navigate('/leads')} variant="ghost" className="h-9 rounded-xl text-sm text-purple-300 hover:text-purple-200 border border-purple-500/30 cursor-pointer">
+                {tr('db.aiOpenLeads')} <ArrowRight className="size-3 ml-1" />
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* V2 Enterprise Dashboard Additions */}
       <div className="w-full space-y-6 pb-12 mt-6 px-0 sm:px-6 lg:px-12">
          <React.Suspense fallback={<div className="glass-card h-64 flex items-center justify-center"><Loader2 className="size-6 animate-spin text-white/40" /></div>}>
