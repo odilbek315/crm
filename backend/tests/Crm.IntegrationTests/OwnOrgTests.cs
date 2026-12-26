@@ -113,6 +113,27 @@ public class OwnOrgTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Ownership_transfer_respects_the_receivers_limit()
+    {
+        await SetLimit(3);
+        var (owner, _, _) = await IdentityTests.Onboard(f, org: "Topshiruvchi");
+        var (m, mEmail) = await InvitedMember(owner);
+        Assert.Equal(HttpStatusCode.Created, (await m.Post("/api/v1/orgs", new { name = "Xodimning o'zi" })).StatusCode); // m: 1 ta egalik
+        var mId = (Guid)(await f.Scalar($"select id from users where email='{mEmail}'"))!;
+
+        await SetLimit(1);
+        var r = await owner.Post("/api/v1/org/transfer-ownership", new { userId = mId, password = IdentityTests.Pw });
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Contains("org_limit", await r.Content.ReadAsStringAsync());
+        Assert.Equal(1L, await f.Scalar($"select count(*) from memberships m join users u on u.id=m.user_id where u.email='{mEmail}' and m.is_owner"));
+
+        await SetLimit(2);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.Post("/api/v1/org/transfer-ownership", new { userId = mId, password = IdentityTests.Pw })).StatusCode);
+        Assert.Equal(2L, await f.Scalar($"select count(*) from memberships m join users u on u.id=m.user_id where u.email='{mEmail}' and m.is_owner"));
+        await SetLimit(3);
+    }
+
+    [Fact]
     public async Task Parallel_requests_cannot_exceed_the_limit()
     {
         await SetLimit(2);

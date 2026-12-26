@@ -238,7 +238,10 @@ public static class AccessEndpoints
         if (!await pw.Verify(a.UserId, req.Password ?? "", ct)) return Problem(403, "Parol noto'g'ri");
         var target = await s.LoadAccess(a.OrgId, req.UserId, ct);
         if (target is null) return Problem(404, "A'zo topilmadi");
-        if (!await s.TransferOwnership(a.OrgId, a.UserId, req.UserId, Ip(h), ct)) return Problem(409, "Topshirib bo'lmadi");
+        var (result, limit) = await s.TransferOwnership(a.OrgId, a.UserId, req.UserId, Ip(h), ct);
+        if (result == AccessStore.TransferResult.LimitReached)
+            return Results.Json(new { title = $"Qabul qiluvchi allaqachon {limit} ta korxonaga egalik qiladi (limit)", status = 409, code = "org_limit", limit }, statusCode: 409);
+        if (result != AccessStore.TransferResult.Ok) return Problem(409, "Topshirib bo'lmadi");
         acl.Invalidate(a.OrgId);
         return Results.NoContent();
     }

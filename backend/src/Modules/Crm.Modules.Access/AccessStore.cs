@@ -320,24 +320,34 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         return true;
     }
 
-    public async Task<bool> TransferOwnership(Guid org, Guid actor, Guid target, string? ip, CancellationToken ct)
+    public enum TransferResult { Ok, Failed, LimitReached }
+
+    /// <summary>Egalikni topshirish. Qabul qiluvchi ham korxonalar limitiga bo'ysunadi (own_org_quota — yaratish bilan bir xil qoida).</summary>
+    public async Task<(TransferResult Result, int Limit)> TransferOwnership(Guid org, Guid actor, Guid target, string? ip, CancellationToken ct)
     {
         var (c, t) = await Open(org, actor, ct);
         await using var _ = c; await using var __ = t;
+        await using (var q = Cmd("select owned, max_orgs from own_org_quota(@u)", c, t))
+        {
+            q.Parameters.AddWithValue("u", target);
+            long owned; int limit;
+            await using (var r = await q.ExecuteReaderAsync(ct)) { await r.ReadAsync(ct); owned = r.GetInt64(0); limit = r.GetInt32(1); }
+            if (owned >= limit) return (TransferResult.LimitReached, limit);
+        }
         // Avval eski Owner admin bo'ladi (bitta Owner indeksi buzilmasligi uchun), keyin yangisi Owner
         await using (var q = Cmd("update memberships set role_id=@admin, is_owner=false where org_id=@o and user_id=@a and is_owner", c, t))
         {
             q.Parameters.AddWithValue("admin", SystemRoles.Admin); q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("a", actor);
-            if (await q.ExecuteNonQueryAsync(ct) == 0) return false;
+            if (await q.ExecuteNonQueryAsync(ct) == 0) return (TransferResult.Failed, 0);
         }
         await using (var q = Cmd("update memberships set role_id=@owner, is_owner=true, team_id=team_id where org_id=@o and user_id=@u and status='active'", c, t))
         {
             q.Parameters.AddWithValue("owner", SystemRoles.Owner); q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("u", target);
-            if (await q.ExecuteNonQueryAsync(ct) == 0) return false; // tranzaksiya qaytariladi
+            if (await q.ExecuteNonQueryAsync(ct) == 0) return (TransferResult.Failed, 0); // tranzaksiya qaytariladi
         }
         await AuditLog.Append(c, t, "org.ownership_transferred", "user", target.ToString(), new { from = actor }, ip, ct);
         await t.CommitAsync(ct);
-        return true;
+        return (TransferResult.Ok, 0);
     }
 
     // ---------- jamoalar ----------

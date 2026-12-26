@@ -54,20 +54,17 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         var orgId = Guid.NewGuid();
         var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, userId), ct);
         await using var _ = conn; await using var __ = tx;
-        await using (var l = Cmd("select pg_advisory_xact_lock(hashtextextended('own-org:' || @u::text, 0))", conn, tx))
-        { l.Parameters.AddWithValue("u", userId); await l.ExecuteNonQueryAsync(ct); }
+        // Limit va navbat: own_org_quota (advisory lock shu tranzaksiya oxirigacha; egalikni topshirish ham shuni ishlatadi)
+        long owned; int limit;
+        await using (var q = Cmd("select owned, max_orgs from own_org_quota(@u)", conn, tx))
+        {
+            q.Parameters.AddWithValue("u", userId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct); owned = r.GetInt64(0); limit = r.GetInt32(1);
+        }
         // Hisob shu tranzaksiya davomida faol qoladi (parallel hisob o'chirish bilan tartiblanadi)
         await using (var a = Cmd("select 1 from users where id=@u and status='active' for share", conn, tx))
         { a.Parameters.AddWithValue("u", userId); if (await a.ExecuteScalarAsync(ct) is null) return (CreateOrgStatus.Inactive, Guid.Empty, 0); }
-        int limit;
-        await using (var q = Cmd("select coalesce((platform_setting('orgs.max_per_user'))::int, 3)", conn, tx))
-            limit = Convert.ToInt32(await q.ExecuteScalarAsync(ct));
-        long owned;
-        await using (var q = Cmd("""
-            select count(*) from memberships m join organizations o on o.id=m.org_id
-            where m.user_id=@u and m.is_owner and o.status <> 'purged'
-            """, conn, tx))
-        { q.Parameters.AddWithValue("u", userId); owned = (long)(await q.ExecuteScalarAsync(ct))!; }
         if (owned >= limit) return (CreateOrgStatus.LimitReached, Guid.Empty, limit);
 
         await using (var s = Cmd("select set_config('app.new_org_plan', 'free', true)", conn, tx)) await s.ExecuteNonQueryAsync(ct);
