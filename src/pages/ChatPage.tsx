@@ -42,7 +42,7 @@ function NewChatDialog({ orgId, myId, onClose, onCreated }: { orgId: string; myI
 
   return (
     <div ref={dialogRef} tabIndex={-1} className="absolute inset-0 z-20 outline-none bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr('ch.newChat')}>
-      <div className="w-full max-w-md rounded-2xl bg-[#11151c] border border-white/10 p-4 space-y-3 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl bg-surface-raised border border-white/10 p-4 space-y-3 shadow-2xl">
         <div className="flex items-center justify-between">
           <h3 className="text-white font-semibold">{group ? tr('ch.newGroup') : tr('ch.newChat')}</h3>
           <button onClick={onClose} aria-label={tr('ch.close')} className="text-white/60 hover:text-white"><X className="size-5" /></button>

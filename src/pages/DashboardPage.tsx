@@ -456,7 +456,7 @@ export function DashboardPage() {
               </>
             ) : tr('db.aiNone')}
           </p>
-          <Button onClick={() => navigate('/leads')} variant="ghost" className="w-full justify-between bg-[#241f33] hover:bg-[#322c47] text-purple-300 hover:text-purple-200 border border-purple-500/20 text-[11px] py-2 h-9 rounded-xl font-mono mt-1 cursor-pointer">
+          <Button onClick={() => navigate('/leads')} variant="ghost" className="on-dark w-full justify-between bg-[#241f33] hover:bg-[#322c47] text-purple-300 hover:text-purple-200 border border-purple-500/20 text-[11px] py-2 h-9 rounded-xl font-mono mt-1 cursor-pointer">
             {tr('db.details')}
             <ArrowRight className="size-3" />
           </Button>

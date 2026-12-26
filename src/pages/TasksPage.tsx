@@ -177,7 +177,7 @@ export function TasksPage() {
                         onChange={e => handleUpdateStatus(task.id!, e.target.value)}
                       >
                         {TASK_STAGES.map(stage => (
-                          <option key={stage} value={stage} className="bg-[#0a0a0a]">{tr(`tk.st.${stage}`)}</option>
+                          <option key={stage} value={stage} className="bg-surface">{tr(`tk.st.${stage}`)}</option>
                         ))}
                       </select>
                     </td>
@@ -198,7 +198,7 @@ export function TasksPage() {
       {/* Task Creation Modal */}
       {isModalOpen && (
         <div ref={createDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="task-modal-title" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none">
-          <Card className="w-full max-w-md max-h-[92vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
+          <Card className="w-full max-w-md max-h-[92vh] overflow-y-auto custom-scrollbar bg-surface border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10 flex justify-between items-center">
               <h2 id="task-modal-title" className="text-xl font-bold text-white">{tr('tk.modal')}</h2>
               <Button variant="ghost" size="icon" onClick={closeCreate} aria-label={tr('sl.close')} className="text-white/60 hover:text-white rounded-full">✕</Button>
@@ -224,9 +224,9 @@ export function TasksPage() {
                     value={formData.priority}
                     onChange={e => setFormData({...formData, priority: e.target.value})}
                   >
-                    <option value="LOW" className="bg-[#0a0a0a]">{tr('tk.pr.LOW')}</option>
-                    <option value="MEDIUM" className="bg-[#0a0a0a]">{tr('tk.pr.MEDIUM')}</option>
-                    <option value="HIGH" className="bg-[#0a0a0a]">{tr('tk.pr.HIGH')}</option>
+                    <option value="LOW" className="bg-surface">{tr('tk.pr.LOW')}</option>
+                    <option value="MEDIUM" className="bg-surface">{tr('tk.pr.MEDIUM')}</option>
+                    <option value="HIGH" className="bg-surface">{tr('tk.pr.HIGH')}</option>
                   </select>
                 </div>
                 <div>
@@ -238,8 +238,8 @@ export function TasksPage() {
                 <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.f.assignee')}</label>
                 <select className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm"
                   value={formData.assigneeUserId} onChange={e => setFormData({...formData, assigneeUserId: e.target.value})}>
-                  <option value="" className="bg-[#0a0a0a]">{tr('tk.noAssignee')}</option>
-                  {assignees.map((m) => <option key={m.userId} value={m.userId} className="bg-[#0a0a0a]">{m.name}</option>)}
+                  <option value="" className="bg-surface">{tr('tk.noAssignee')}</option>
+                  {assignees.map((m) => <option key={m.userId} value={m.userId} className="bg-surface">{m.name}</option>)}
                 </select>
               </div>
               {createError && <p role="alert" className="text-sm text-red-300">{createError}</p>}
@@ -312,7 +312,7 @@ function TaskCard({ task, onStatusChange, onOpen, assignee }: { task: any; onSta
           onChange={e => onStatusChange(task.id!, e.target.value)}
         >
           {TASK_STAGES.map(stage => (
-            <option key={stage} value={stage} className="bg-[#0a0a0a]">{tr(`tk.st.${stage}`)}</option>
+            <option key={stage} value={stage} className="bg-surface">{tr(`tk.st.${stage}`)}</option>
           ))}
         </select>
       </div>

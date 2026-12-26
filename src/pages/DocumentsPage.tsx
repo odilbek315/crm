@@ -75,7 +75,7 @@ function DocumentModal({ doc, canDelete, onClose, onDelete }: { doc: DocumentDat
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={doc.title} data-testid="document-modal">
-      <Card className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-[#0a0a0a] border-white/10 shadow-2xl">
+      <Card className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-surface border-white/10 shadow-2xl">
         <div className="p-4 border-b border-white/10 flex justify-between items-center gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-white truncate">{doc.title}</h2>
@@ -138,7 +138,7 @@ function ConfirmDelete({ doc, onCancel, onDone }: { doc: DocumentData; onCancel:
   const qc = useQueryClient();
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-label={tr('dc.deleteTitle')} data-testid="document-delete-confirm">
-      <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl p-5 space-y-4">
+      <Card className="w-full max-w-md bg-surface border-white/10 shadow-2xl p-5 space-y-4">
         <div className="flex items-start gap-3">
           <div className="p-2 rounded-lg bg-red-500/10 text-red-300"><AlertTriangle className="size-5" /></div>
           <div className="min-w-0">

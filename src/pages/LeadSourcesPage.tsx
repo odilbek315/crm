@@ -146,7 +146,7 @@ function Channels() {
           <label className="text-xs text-white/60">{t('lsrc.name')}<input className={`${inputClass} block mt-1`} required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="text-xs text-white/60">{t('lsrc.kind')}
             <select className={`${selectClass} block mt-1`} value={kind} onChange={(e) => setKind(e.target.value as SourceKind)}>
-              {SOURCE_KINDS.map((k) => <option key={k} value={k} className="bg-[#0a0a0a]">{t(`lsrc.k.${k}`)}</option>)}
+              {SOURCE_KINDS.map((k) => <option key={k} value={k} className="bg-surface">{t(`lsrc.k.${k}`)}</option>)}
             </select>
           </label>
           <button className={btnPrimary} disabled={save.isPending}>{t('lsrc.add')}</button>
@@ -200,8 +200,8 @@ function Spend() {
           <label className="text-xs text-white/60">{t('lsrc.month')}<input type="month" required className={`${inputClass} block mt-1`} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
           <label className="text-xs text-white/60">{t('lsrc.col.source')}
             <select required className={`${selectClass} block mt-1`} value={source} onChange={(e) => setSource(e.target.value)}>
-              <option value="" className="bg-[#0a0a0a]">—</option>
-              {active.map((s) => <option key={s.code} value={s.code} className="bg-[#0a0a0a]">{s.name}</option>)}
+              <option value="" className="bg-surface">—</option>
+              {active.map((s) => <option key={s.code} value={s.code} className="bg-surface">{s.name}</option>)}
             </select>
           </label>
           <label className="text-xs text-white/60">{t('lsrc.amount')}<input type="number" min={0} step="any" required className={`${inputClass} block mt-1 w-40`} value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
@@ -270,7 +270,7 @@ function Forms() {
             <label className="text-xs text-white/60">{t('lsrc.formName')}<input className={`${inputClass} block mt-1`} required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label className="text-xs text-white/60">{t('lsrc.col.source')}
               <select className={`${selectClass} block mt-1`} value={source} onChange={(e) => setSource(e.target.value)}>
-                {active.map((s) => <option key={s.code} value={s.code} className="bg-[#0a0a0a]">{s.name}</option>)}
+                {active.map((s) => <option key={s.code} value={s.code} className="bg-surface">{s.name}</option>)}
               </select>
             </label>
             <label className="text-xs text-white/60 flex-1 min-w-[220px]">{t('lsrc.origins')}

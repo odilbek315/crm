@@ -25,7 +25,7 @@ function MovementsModal({ product, onClose }: { product: ProductData; onClose: (
   const ref = useDialog(onClose);
   return (
     <div ref={ref} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-labelledby="mv-title">
-      <Card className="w-full max-w-2xl max-h-[85vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10">
+      <Card className="w-full max-w-2xl max-h-[85vh] overflow-y-auto custom-scrollbar bg-surface border-white/10">
         <div className="p-5 border-b border-white/10 flex justify-between items-center">
           <h2 id="mv-title" className="text-lg font-bold text-white">{t('stk.movements')}: {product.name}</h2>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('sl.close')}><X className="size-4" /></Button>

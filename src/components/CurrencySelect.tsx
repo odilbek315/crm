@@ -11,7 +11,7 @@ export function CurrencySelect({ value, onChange, className, disabled, id, short
   const { t, language } = useI18n();
   let names: Intl.DisplayNames | null = null;
   try { if (!short) names = new Intl.DisplayNames([language === 'en' ? 'en' : 'ru'], { type: 'currency' }); } catch { /* nomsiz ko'rsatiladi */ }
-  const option = (c: string) => <option key={c} value={c} className="bg-[#0a0a0a]">{c}{names ? ` — ${names.of(c)}` : ''}</option>;
+  const option = (c: string) => <option key={c} value={c} className="bg-surface">{c}{names ? ` — ${names.of(c)}` : ''}</option>;
   return (
     <select id={id} aria-label={t('org.currency')} className={className} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <optgroup label={t('org.currencyCommon')}>{COMMON.map(option)}</optgroup>

@@ -80,13 +80,13 @@ export function ObservabilityPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="flex-1 flex flex-col gap-4 overflow-hidden">
-             <div className="flex-1 bg-[#0d1117] rounded-lg border border-white/5 p-4 overflow-y-auto custom-scrollbar">
+             <div className="flex-1 bg-surface rounded-lg border border-white/5 p-4 overflow-y-auto custom-scrollbar">
                 <p className="text-[10px] text-white/40 uppercase tracking-widest mb-2 font-semibold">docker-compose.yml</p>
                 <pre className="text-[10px] font-mono text-emerald-300">
                   {InfrastructureArchitecture.DockerCompose}
                 </pre>
              </div>
-             <div className="flex-1 bg-[#0d1117] rounded-lg border border-white/5 p-4 overflow-y-auto custom-scrollbar">
+             <div className="flex-1 bg-surface rounded-lg border border-white/5 p-4 overflow-y-auto custom-scrollbar">
                 <p className="text-[10px] text-white/40 uppercase tracking-widest mb-2 font-semibold">deployment.yaml (K8s)</p>
                 <pre className="text-[10px] font-mono text-sky-300">
                   {InfrastructureArchitecture.Kubernetes}

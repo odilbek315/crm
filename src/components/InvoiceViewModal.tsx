@@ -86,7 +86,7 @@ function InvoiceDocument({ inv, items, customer, print }: { inv: InvoiceRow; ite
   const total = Number(inv.amount);
   const subtotal = vatMode === 'added' ? total - vat : total;
   const muted = print ? 'text-gray-600' : 'text-white/50';
-  const strong = print ? 'text-black' : 'text-white';
+  const strong = print ? 'text-gray-900' : 'text-white';
   const line = print ? 'border-gray-300' : 'border-white/10';
   const date = (d: string | null) => (d ? new Date(d).toLocaleDateString() : '—');
   const status = tv(t, 'fn.st.', inv.status === 'Unpaid' && new Date(inv.dueDate) < new Date(new Date().toDateString()) ? 'Overdue' : inv.status);

@@ -401,7 +401,7 @@ export function FinancePage() {
       {/* Invoice Creation Modal */}
       {isModalOpen && (
         <div ref={createDialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md outline-none" role="dialog" aria-modal="true" aria-label={tr('fn.modal')}>
-          <Card className="w-full max-w-2xl max-h-[92vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
+          <Card className="w-full max-w-2xl max-h-[92vh] overflow-y-auto custom-scrollbar bg-surface border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/[0.02]">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <ShoppingBag className="size-5 text-emerald-400" />
@@ -434,9 +434,9 @@ export function FinancePage() {
                 <div>
                   <label className="block text-xs text-white/70 mb-1 font-medium" htmlFor="inv-vat">{tr('vat.title')}</label>
                   <select id="inv-vat" value={vatMode} onChange={(e) => setPickedVat(e.target.value as VatMode)} className="w-full h-10 px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white text-sm">
-                    <option value="included" className="bg-[#0a0a0a]">{tr('vat.included')} ({vatRate}%)</option>
-                    <option value="added" className="bg-[#0a0a0a]">{tr('vat.added')} ({vatRate}%)</option>
-                    <option value="none" className="bg-[#0a0a0a]">{tr('vat.none')}</option>
+                    <option value="included" className="bg-surface">{tr('vat.included')} ({vatRate}%)</option>
+                    <option value="added" className="bg-surface">{tr('vat.added')} ({vatRate}%)</option>
+                    <option value="none" className="bg-surface">{tr('vat.none')}</option>
                   </select>
                 </div>
               )}
@@ -472,9 +472,9 @@ export function FinancePage() {
                           value={item.productId}
                           onChange={e => handleItemChange(idx, 'productId', e.target.value)}
                         >
-                          <option value="" className="bg-[#0a0a0a]">{tr('fn.pickProduct')}</option>
+                          <option value="" className="bg-surface">{tr('fn.pickProduct')}</option>
                           {products?.map(p => (
-                            <option key={p.id} value={p.id} disabled={p.kind !== 'service' && p.stock <= 0} className="bg-[#0a0a0a]">
+                            <option key={p.id} value={p.id} disabled={p.kind !== 'service' && p.stock <= 0} className="bg-surface">
                               {p.kind === 'service' ? tr('fn.serviceOpt', { name: p.name, price: money(p.price, p.currency) }) : tr('fn.productOpt', { name: p.name, price: money(p.price, p.currency), stock: p.stock })}
                             </option>
                           ))}

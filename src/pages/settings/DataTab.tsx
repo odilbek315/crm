@@ -67,8 +67,8 @@ function RetentionSection() {
       <div className="flex flex-wrap gap-2 items-center">
         <select className={selectClass} value={current} disabled={!data.isOwner} aria-label={t('dr.retention.title')} data-testid="retention-select"
           onChange={(e) => { setValue(e.target.value); setOk(null); }}>
-          <option value="" className="bg-[#0a0a0a]">{t('dr.retention.forever')}</option>
-          {data.retentionOptions.map((n) => <option key={n} value={n} className="bg-[#0a0a0a]">{t('dr.retention.years', { n })}</option>)}
+          <option value="" className="bg-surface">{t('dr.retention.forever')}</option>
+          {data.retentionOptions.map((n) => <option key={n} value={n} className="bg-surface">{t('dr.retention.years', { n })}</option>)}
         </select>
         {data.isOwner && (
           <button type="button" className={btnPrimary} disabled={save.isPending || value == null}

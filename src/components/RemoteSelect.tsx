@@ -83,7 +83,7 @@ export function RemoteSelect({ path, value, onChange, label = (x) => String(x.na
         <button type="button" onClick={() => choose(null)} aria-label={t('rs.clear')} className="absolute right-2 top-1/2 -translate-y-1/2 text-white/40 hover:text-white"><X className="size-4" /></button>
       )}
       {open && (
-        <ul id={listId} role="listbox" className="absolute z-[65] mt-1 w-full max-h-64 overflow-y-auto custom-scrollbar rounded-md border border-white/10 bg-[#0a0a0a] shadow-2xl py-1">
+        <ul id={listId} role="listbox" className="absolute z-[65] mt-1 w-full max-h-64 overflow-y-auto custom-scrollbar rounded-md border border-white/10 bg-surface shadow-2xl py-1">
           {results.isLoading ? (
             <li className="px-3 py-2 text-sm text-white/50 flex items-center gap-2"><Loader2 className="size-4 animate-spin" />{t('rs.loading')}</li>
           ) : results.error ? (

@@ -52,7 +52,7 @@ export function ImportModal({ entity, onClose }: { entity: Entity; onClose: () =
 
   return (
     <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-label={t('imp.title')}>
-      <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
+      <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto custom-scrollbar bg-surface border-white/10 shadow-2xl">
         <div className="p-5 border-b border-white/10 flex justify-between items-center">
           <h2 className="text-lg font-bold text-white">{t('imp.title')} — {t(`imp.entity.${entity}`)}</h2>
           <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t('sl.close')} className="size-8 text-white/50 hover:text-white rounded-full"><X className="size-4" /></Button>
@@ -73,8 +73,8 @@ export function ImportModal({ entity, onClose }: { entity: Entity; onClose: () =
                     <label key={f} className="text-xs text-white/60 flex items-center justify-between gap-2">
                       <span>{t(`imp.f.${f}`)}</span>
                       <select aria-label={t(`imp.f.${f}`)} className={`${selectClass} w-48`} value={mapping?.[f] ?? ''} disabled={busy} onChange={(e) => setField(f, e.target.value)}>
-                        <option value="" className="bg-[#0a0a0a]">—</option>
-                        {result.headers.map((h, i) => <option key={i} value={i} className="bg-[#0a0a0a]">{h || `#${i + 1}`}</option>)}
+                        <option value="" className="bg-surface">—</option>
+                        {result.headers.map((h, i) => <option key={i} value={i} className="bg-surface">{h || `#${i + 1}`}</option>)}
                       </select>
                     </label>
                   ))}
@@ -82,7 +82,7 @@ export function ImportModal({ entity, onClose }: { entity: Entity; onClose: () =
                     <span>{t('imp.duplicates')}</span>
                     <select aria-label={t('imp.duplicates')} className={`${selectClass} w-64`} value={dup} disabled={busy}
                       onChange={(e) => { const m = e.target.value as typeof dup; setDup(m); if (file) run(file, true, mapping, m); }}>
-                      {(['skip', 'update', 'create'] as const).map((m) => <option key={m} value={m} className="bg-[#0a0a0a]">{t(`imp.dup.${m}`)}</option>)}
+                      {(['skip', 'update', 'create'] as const).map((m) => <option key={m} value={m} className="bg-surface">{t(`imp.dup.${m}`)}</option>)}
                     </select>
                   </label>
                 </div>

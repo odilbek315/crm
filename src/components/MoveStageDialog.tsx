@@ -80,7 +80,7 @@ export function StagePicker({ stages, currentId, onPick, id, className, testId }
       onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
       onChange={(e) => { if (e.target.value !== currentId) onPick(e.target.value); }}
       className={className ?? 'w-full h-8 rounded-md bg-black/40 border border-white/10 text-white/80 text-xs px-2'}>
-      {stages.map((s) => <option key={s.id} value={s.id} className="bg-[#0a0a0a]">{s.name}</option>)}
+      {stages.map((s) => <option key={s.id} value={s.id} className="bg-surface">{s.name}</option>)}
     </select>
   );
 }

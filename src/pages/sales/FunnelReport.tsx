@@ -57,7 +57,7 @@ export function FunnelReport({ pipelineId }: { pipelineId: string | null }) {
             <div key={s.id} className="grid grid-cols-12 items-center gap-3 text-sm">
               <div className="col-span-3 text-white/80 truncate">{s.name}</div>
               <div className="col-span-6 h-7 bg-white/5 rounded-md overflow-hidden">
-                <div className="h-full rounded-md flex items-center px-2 text-xs text-black font-semibold" style={{ width: `${Math.max(4, (s.entered / max) * 100)}%`, background: s.color }}>{s.entered}</div>
+                <div className="h-full rounded-md flex items-center px-2 text-xs text-[#0a0a0a] font-semibold" style={{ width: `${Math.max(4, (s.entered / max) * 100)}%`, background: s.color }}>{s.entered}</div>
               </div>
               <div className="col-span-1 text-white/60 text-right" title={tr('fr.convTitle')}>{pct(s.conversionFromPrevious)}</div>
               <div className="col-span-2 text-white/40 text-right text-xs" title={tr('fr.avgTitle')}>{s.avgDaysInStage == null ? '—' : tr('fr.days', { d: s.avgDaysInStage })}</div>

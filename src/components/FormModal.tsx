@@ -55,7 +55,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
 
   return (
     <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-label={title}>
-      <Card className="w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar bg-[#0a0a0a] border-white/10 shadow-2xl">
+      <Card className="w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar bg-surface border-white/10 shadow-2xl">
         <div className="p-5 border-b border-white/10 flex justify-between items-center">
           <h2 className="text-lg font-bold text-white">{title}</h2>
           <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t('sl.close')} className="size-8 text-white/50 hover:text-white rounded-full"><X className="size-4" /></Button>
@@ -71,7 +71,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
                   <textarea {...common} maxLength={f.maxLength ?? 5000} onChange={(e) => set(f.name, e.target.value)} className={`${field} h-20`} />
                 ) : f.type === 'select' ? (
                   <select {...common} onChange={(e) => set(f.name, e.target.value)}>
-                    {f.options?.map((o) => <option key={o.value} value={o.value} className="bg-[#0a0a0a]">{o.label}</option>)}
+                    {f.options?.map((o) => <option key={o.value} value={o.value} className="bg-surface">{o.label}</option>)}
                   </select>
                 ) : f.type === 'customer' ? (
                   <CustomerSelect id={id} value={values[f.name]} onChange={(v) => set(f.name, v)} className={field} required={f.required} disabled={f.disabled} initialLabel={f.initialLabel} placeholder={f.hint ? undefined : t('rs.search')} />

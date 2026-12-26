@@ -7,6 +7,9 @@
   --color-muted: rgba(255, 255, 255, 0.4);
   --color-muted-foreground: rgba(255, 255, 255, 0.6);
   --color-border: rgba(255, 255, 255, 0.1);
+  /* Modal, menyu va panellar foni (yorug' rejimda themes.css almashtiradi) */
+  --color-surface: #0a0a0a;
+  --color-surface-raised: #11151c;
   
   --color-primary: #ffffff;
   --color-primary-foreground: #000000;

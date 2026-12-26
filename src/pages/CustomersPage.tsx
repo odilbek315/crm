@@ -252,7 +252,7 @@ export function CustomersPage() {
       {/* New/Edit Customer Modal */}
       {isModalOpen && (
         <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm outline-none" role="dialog" aria-modal="true" aria-labelledby="cu-modal-title">
-          <Card className="w-full max-w-md bg-[#0a0a0a] border-white/10 shadow-2xl">
+          <Card className="w-full max-w-md bg-surface border-white/10 shadow-2xl">
             <div className="p-6 border-b border-white/10">
               <h2 id="cu-modal-title" className="text-xl font-bold text-white">{editingCustomer ? t('cu.edit') : t('cu.new')}</h2>
             </div>
@@ -281,9 +281,9 @@ export function CustomersPage() {
                   value={formData.status}
                   onChange={e => setFormData({...formData, status: e.target.value})}
                 >
-                  <option value="Active" className="bg-[#0a0a0a]">{t('cs.Active')}</option>
-                  <option value="Inactive" className="bg-[#0a0a0a]">{t('cs.Inactive')}</option>
-                  <option value="Lead" className="bg-[#0a0a0a]">{t('cs.Lead')}</option>
+                  <option value="Active" className="bg-surface">{t('cs.Active')}</option>
+                  <option value="Inactive" className="bg-surface">{t('cs.Inactive')}</option>
+                  <option value="Lead" className="bg-surface">{t('cs.Lead')}</option>
                 </select>
               </div>
               <div>

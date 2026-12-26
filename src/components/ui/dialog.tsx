@@ -61,7 +61,7 @@ export function Modal({ title, onClose, children, className, closeOnBackdrop = t
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm print:static print:bg-transparent print:p-0 print:backdrop-blur-none"
       onMouseDown={(e) => { if (closeOnBackdrop && e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={labelledBy ?? (title ? titleId : undefined)} tabIndex={-1}
-        className={cn('w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar rounded-xl bg-[#0a0a0a] border border-white/10 shadow-2xl outline-none', className)}>
+        className={cn('w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar rounded-xl bg-surface border border-white/10 shadow-2xl outline-none', className)}>
         {title !== undefined && (
           <div className="p-5 border-b border-white/10 flex justify-between items-center gap-3 print:hidden">
             <h2 id={titleId} className="text-lg font-bold text-white min-w-0 truncate">{title}</h2>
@@ -114,7 +114,7 @@ function ConfirmDialog({ message, title, confirmLabel, cancelLabel, danger, onDo
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(false); }}>
       <div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg" tabIndex={-1} data-testid="confirm-dialog"
-        className="w-full max-w-sm rounded-xl bg-[#0a0a0a] border border-white/10 shadow-2xl p-5 outline-none">
+        className="w-full max-w-sm rounded-xl bg-surface border border-white/10 shadow-2xl p-5 outline-none">
         <h2 id="confirm-title" className="text-base font-semibold text-white">{title ?? t('cf.title')}</h2>
         <div id="confirm-msg" className="mt-2 text-sm text-white/70 whitespace-pre-line">{message}</div>
         <div className="mt-5 flex justify-end gap-2">

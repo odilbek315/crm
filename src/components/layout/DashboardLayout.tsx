@@ -501,7 +501,7 @@ export function DashboardLayout() {
           className={cn(
             "glass-panel flex flex-col transition-all duration-300 ease-in-out shrink-0 overflow-visible",
             isMobile
-              ? cn("fixed top-16 bottom-0 left-0 z-[55] w-64 bg-[#0a0a0f]/95 backdrop-blur-xl", drawerOpen ? "translate-x-0" : "-translate-x-full invisible")
+              ? cn("fixed top-16 bottom-0 left-0 z-[55] w-64 bg-surface/95 backdrop-blur-xl", drawerOpen ? "translate-x-0" : "-translate-x-full invisible")
               : cn("relative", sidebarOpen ? "w-56" : "w-16")
           )}
         >

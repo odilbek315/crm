@@ -49,15 +49,15 @@ export function CallsPage() {
         <label className="text-xs text-white/60">{t('lsrc.to')}<input type="date" className={`${inputClass} block mt-1`} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
         <label className="text-xs text-white/60">{t('tel.status')}
           <select className={`${selectClass} block mt-1`} value={st} onChange={(e) => setSt(e.target.value)}>
-            <option value="" className="bg-[#0a0a0a]">{t('tel.all')}</option>
-            {['completed', 'missed', 'failed', 'answered', 'ringing'].map((s) => <option key={s} value={s} className="bg-[#0a0a0a]">{t(`tel.st.${s}`)}</option>)}
+            <option value="" className="bg-surface">{t('tel.all')}</option>
+            {['completed', 'missed', 'failed', 'answered', 'ringing'].map((s) => <option key={s} value={s} className="bg-surface">{t(`tel.st.${s}`)}</option>)}
           </select>
         </label>
         <label className="text-xs text-white/60">{t('tel.direction')}
           <select className={`${selectClass} block mt-1`} value={dir} onChange={(e) => setDir(e.target.value)}>
-            <option value="" className="bg-[#0a0a0a]">{t('tel.all')}</option>
-            <option value="in" className="bg-[#0a0a0a]">{t('tel.incoming')}</option>
-            <option value="out" className="bg-[#0a0a0a]">{t('tel.outgoing')}</option>
+            <option value="" className="bg-surface">{t('tel.all')}</option>
+            <option value="in" className="bg-surface">{t('tel.incoming')}</option>
+            <option value="out" className="bg-surface">{t('tel.outgoing')}</option>
           </select>
         </label>
       </div>

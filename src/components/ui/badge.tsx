@@ -10,8 +10,8 @@ function Badge({ className, variant = "default", ...props }: BadgeProps) {
     default: "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
     secondary: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
     destructive: "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
-    success: "border-transparent bg-emerald-500/20 text-emerald-500",
-    warning: "border-transparent bg-amber-500/20 text-amber-500",
+    success: "border-transparent bg-emerald-500/15 text-emerald-300",
+    warning: "border-transparent bg-amber-500/15 text-amber-300",
     outline: "text-foreground",
   };
 
