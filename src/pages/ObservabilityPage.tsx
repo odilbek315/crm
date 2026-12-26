@@ -81,14 +81,14 @@ export function ObservabilityPage() {
           </CardHeader>
           <CardContent className="flex-1 flex flex-col gap-4 overflow-hidden">
              <div className="flex-1 bg-surface rounded-lg border border-white/5 p-4 overflow-y-auto custom-scrollbar">
-                <p className="text-[10px] text-white/40 uppercase tracking-widest mb-2 font-semibold">docker-compose.yml</p>
-                <pre className="text-[10px] font-mono text-emerald-300">
+                <p className="text-[11px] text-white/40 uppercase tracking-widest mb-2 font-semibold">docker-compose.yml</p>
+                <pre className="text-[11px] font-mono text-emerald-300">
                   {InfrastructureArchitecture.DockerCompose}
                 </pre>
              </div>
              <div className="flex-1 bg-surface rounded-lg border border-white/5 p-4 overflow-y-auto custom-scrollbar">
-                <p className="text-[10px] text-white/40 uppercase tracking-widest mb-2 font-semibold">deployment.yaml (K8s)</p>
-                <pre className="text-[10px] font-mono text-sky-300">
+                <p className="text-[11px] text-white/40 uppercase tracking-widest mb-2 font-semibold">deployment.yaml (K8s)</p>
+                <pre className="text-[11px] font-mono text-sky-300">
                   {InfrastructureArchitecture.Kubernetes}
                 </pre>
              </div>
@@ -107,7 +107,7 @@ export function ObservabilityPage() {
                 <div className="absolute top-0 right-0 p-4 opacity-10"><Database className="size-16" /></div>
                 <h3 className="font-semibold text-white mb-1">PostgreSQL WAL Archiving</h3>
                 <p className="text-xs text-white/50 mb-3">Continuous write-ahead log (WAL) archiving to S3 for Point-in-Time Recovery (PITR).</p>
-                <div className="flex justify-between items-center text-[10px] font-mono border-t border-white/10 pt-2 text-white/40">
+                <div className="flex justify-between items-center text-[11px] font-mono border-t border-white/10 pt-2 text-white/40">
                   <span>Last check: 2s ago</span>
                   <span className="text-emerald-400">RPO: ≤ 5 mins</span>
                 </div>
@@ -117,7 +117,7 @@ export function ObservabilityPage() {
                 <div className="absolute top-0 right-0 p-4 opacity-10"><HardDrive className="size-16" /></div>
                 <h3 className="font-semibold text-white mb-1">S3 Versioning & Lifecycle</h3>
                 <p className="text-xs text-white/50 mb-3">Object versioning enabled on main buckets. Infrequent access transition after 90 days. Glacier archive after 365 days.</p>
-                <div className="flex justify-between items-center text-[10px] font-mono border-t border-white/10 pt-2 text-white/40">
+                <div className="flex justify-between items-center text-[11px] font-mono border-t border-white/10 pt-2 text-white/40">
                   <span>Retention: 7 Years (Compliance)</span>
                 </div>
              </div>
@@ -126,7 +126,7 @@ export function ObservabilityPage() {
                 <div className="absolute top-0 right-0 p-4 opacity-10"><Server className="size-16" /></div>
                 <h3 className="font-semibold text-white mb-1">Multi-Region Replication</h3>
                 <p className="text-xs text-white/50 mb-3">Read-replicas spanning eu-west-1 and us-east-1 for global low latency and automated failover.</p>
-                <div className="flex justify-between items-center text-[10px] font-mono border-t border-white/10 pt-2 text-white/40">
+                <div className="flex justify-between items-center text-[11px] font-mono border-t border-white/10 pt-2 text-white/40">
                   <span>Status: Active</span>
                   <span className="text-emerald-400">RTO: ≤ 30 mins</span>
                 </div>

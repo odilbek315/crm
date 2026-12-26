@@ -316,7 +316,7 @@ export function DocumentsPage() {
                       <div className="p-2.5 bg-white/5 rounded-lg border border-white/5 text-sky-400">
                         <DocIcon doc={doc} />
                       </div>
-                      {doc.type && <span className="text-[10px] uppercase tracking-wide text-white/40 border border-white/10 rounded px-1.5 py-0.5">{doc.type}</span>}
+                      {doc.type && <span className="text-[11px] uppercase tracking-wide text-white/40 border border-white/10 rounded px-1.5 py-0.5">{doc.type}</span>}
                     </div>
 
                     <div>

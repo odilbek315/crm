@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateInput } from './DateInput';
 import { X, Download, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from './ui/card';
@@ -107,7 +108,7 @@ export function EInvoiceModal({ invoiceId, canWrite, onClose }: { invoiceId: str
                   <label className="text-xs text-white/60 space-y-1"><span>{t('ef.contractNumber')}</span>
                     <input className={`${inputClass} w-full`} maxLength={50} value={form.contractNumber} onChange={(e) => setForm({ ...form, contractNumber: e.target.value })} /></label>
                   <label className="text-xs text-white/60 space-y-1"><span>{t('ef.contractDate')}</span>
-                    <input type="date" className={`${inputClass} w-full`} value={form.contractDate} onChange={(e) => setForm({ ...form, contractDate: e.target.value })} /></label>
+                    <DateInput className={`${inputClass} w-full`} value={form.contractDate} onChange={(v) => setForm({ ...form, contractDate: v })} /></label>
                   <div className="sm:col-span-3 flex justify-end">
                     <button type="button" className={btnPrimary} disabled={busy || !data.check.ready} onClick={create}>{doc?.status === 'draft' ? t('ef.regenerate') : t('ef.create')}</button>
                   </div>

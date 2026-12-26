@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateInput } from '../../components/DateInput';
 import { useMutation } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { CurrencySelect } from '../../components/CurrencySelect';
@@ -37,7 +38,7 @@ export function RatesSetting({ canEdit }: { canEdit: boolean }) {
           <span className="text-sm text-white/70">=</span>
           <input required inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" placeholder={t('fx.rate')} aria-label={t('fx.rate')} value={rate} onChange={(e) => setRate(e.target.value)} className={`${inputClass} w-36`} />
           <span className="text-sm text-white/70">{base}</span>
-          <input required type="date" aria-label={t('fx.date')} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+          <DateInput required aria-label={t('fx.date')} value={date} onChange={setDate} className={`${inputClass} w-36`} />
           <button type="submit" disabled={save.isPending || currency === base} className={btnPrimary}>{t('fx.save')}</button>
         </form>
       )}

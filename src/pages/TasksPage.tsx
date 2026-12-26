@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateInput } from '../components/DateInput';
 import { FormModal, toBody, type FormValues } from '../components/FormModal';
 import { useDeleteTask, type TaskData } from '../frontend/hooks/useTasks';
 import { useMembers } from '../frontend/hooks/useOrgAdmin';
@@ -138,7 +139,7 @@ export function TasksPage() {
                       <TaskCard key={task.id} task={task} onStatusChange={handleUpdateStatus} onOpen={setEditing} assignee={nameOf(task.assigneeUserId)} />
                     ))}
                     {stageTasks.length === 0 && (
-                      <div className="p-8 text-center text-xs text-white/20 border border-dashed border-white/5 rounded-xl">
+                      <div className="p-8 text-center text-xs text-white/50 border border-dashed border-white/10 rounded-xl">
                         {tr('tk.empty')}
                       </div>
                     )}
@@ -231,7 +232,7 @@ export function TasksPage() {
                 </div>
                 <div>
                   <label className="block text-xs text-white/70 mb-1 font-medium font-mono">{tr('tk.col.due')}</label>
-                  <Input type="date" value={formData.dueDate} onChange={e => setFormData({...formData, dueDate: e.target.value})} className="bg-white/5 border-white/10 text-white" />
+                  <DateInput value={formData.dueDate} onChange={(v) => setFormData({...formData, dueDate: v})} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-white/5 border-white/10 text-white" />
                 </div>
               </div>
               <div>
@@ -305,7 +306,7 @@ function TaskCard({ task, onStatusChange, onOpen, assignee }: { task: any; onSta
       <div className="flex justify-between items-start mb-2">
         <PriorityBadge priority={task.priority} />
         <select 
-          className="bg-transparent border border-white/10 rounded px-1.5 py-0.5 text-white/60 text-[10px] cursor-pointer hover:bg-white/5"
+          className="bg-transparent border border-white/10 rounded px-1.5 py-0.5 text-white/60 text-[11px] cursor-pointer hover:bg-white/5"
           value={task.status}
           aria-label={tr('tk.statusAria', { name: task.title })}
           disabled={!can('tasks.write')}
@@ -325,9 +326,9 @@ function TaskCard({ task, onStatusChange, onOpen, assignee }: { task: any; onSta
       <div className="flex items-center justify-between mt-4 border-t border-white/10 pt-3">
         <div className="flex gap-2 items-center text-white/40">
            <Clock className="size-3" />
-           <span className="text-[10px] font-mono">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : tr('tk.dueNA')}</span>
+           <span className="text-[11px] font-mono">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : tr('tk.dueNA')}</span>
         </div>
-        {assignee && <span className="text-[10px] text-white/50 truncate max-w-[110px]">{assignee}</span>}
+        {assignee && <span className="text-[11px] text-white/50 truncate max-w-[110px]">{assignee}</span>}
       </div>
     </div>
   );

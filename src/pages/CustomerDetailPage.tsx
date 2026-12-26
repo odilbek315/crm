@@ -61,7 +61,7 @@ export function CustomerDetailPage() {
         <div className="w-full sm:w-auto flex justify-end"><OwnerSelect resource="customers" id={customer.id} ownerUserId={customer.ownerUserId} /></div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-2 shrink-0 border-b border-white/10">
+      <div className="flex gap-1 overflow-x-auto custom-scrollbar shrink-0 border-b border-white/10 rounded-t-xl bg-black/40 backdrop-blur-md px-1 pt-1">
         {tabs.map(tab => (
           <button
             key={tab}

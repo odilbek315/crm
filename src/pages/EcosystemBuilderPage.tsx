@@ -34,7 +34,7 @@ export function EcosystemBuilderPage() {
                ].map((int, i) => (
                  <div key={i} className={`flex items-center justify-between p-3 rounded-lg border border-white/5 ${int.bg}`}>
                    <span className="font-medium text-white/90 text-sm">{int.name}</span>
-                   <Badge className={`text-[10px] uppercase border-transparent ${
+                   <Badge className={`text-[11px] uppercase border-transparent ${
                      int.status === 'Active' ? 'bg-emerald-500/20 text-emerald-400' :
                      int.status === 'Configuring' ? 'bg-amber-500/20 text-amber-400' :
                      'bg-white/10 text-white/40'
@@ -81,7 +81,7 @@ export function EcosystemBuilderPage() {
                  <div className="space-y-3 mb-6">
                    <div className="p-3 bg-black/40 border border-white/5 rounded flex justify-between items-center">
                       <span className="text-sm font-medium text-white/80">Vehicle Fleet (Custom)</span>
-                      <span className="text-[10px] text-emerald-400 font-mono">14 Fields</span>
+                      <span className="text-[11px] text-emerald-400 font-mono">14 Fields</span>
                    </div>
                  </div>
 

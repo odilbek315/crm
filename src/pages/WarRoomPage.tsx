@@ -18,7 +18,7 @@ export function WarRoomPage() {
         </div>
         <div className="flex gap-4">
            <div className="text-right">
-             <p className="text-[10px] text-white/40 uppercase tracking-widest mb-1">Company Health Score</p>
+             <p className="text-[11px] text-white/40 uppercase tracking-widest mb-1">Company Health Score</p>
              <div className="flex items-center gap-2 justify-end text-emerald-400">
                 <Activity className="size-6" />
                 <span className="text-3xl font-display font-bold">92</span><span className="text-xl text-white/30">/100</span>
@@ -80,7 +80,7 @@ export function WarRoomPage() {
                             <span className="text-white/40">Win Prob: {opp.prob}%</span>
                           </div>
                         </div>
-                        <div className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${
+                        <div className={`px-2 py-1 rounded text-[11px] font-bold uppercase tracking-wider ${
                           opp.risk === 'Low' ? 'bg-emerald-500/10 text-emerald-400' :
                           opp.risk === 'High' ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-400'
                         }`}>
@@ -153,16 +153,16 @@ export function WarRoomPage() {
                 <div className="space-y-4">
                   <div className="flex justify-between items-end">
                     <div className="h-24 w-1/5 bg-white/10 rounded-t-sm hover:bg-white/20 transition-colors relative group">
-                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[10px] text-white">Q1</div>
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[11px] text-white">Q1</div>
                     </div>
                     <div className="h-32 w-1/5 bg-white/10 rounded-t-sm hover:bg-white/20 transition-colors relative group">
-                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[10px] text-white">Q2</div>
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[11px] text-white">Q2</div>
                     </div>
                     <div className="h-20 w-1/5 bg-white/10 rounded-t-sm hover:bg-white/20 transition-colors relative group">
-                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[10px] text-white">Q3</div>
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[11px] text-white">Q3</div>
                     </div>
                     <div className="h-40 w-1/5 bg-sky-500/50 rounded-t-sm hover:bg-sky-500/60 transition-colors relative group border-t-2 border-sky-400">
-                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[10px] text-sky-300">Q4 (Proj)</div>
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[11px] text-sky-300">Q4 (Proj)</div>
                     </div>
                   </div>
                   <p className="text-xs text-white/50 text-center border-t border-white/10 pt-3">

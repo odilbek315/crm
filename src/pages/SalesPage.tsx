@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { DateInput } from '../components/DateInput';
 import { dataLabel } from '../lib/i18n-util';
 import { useCan } from '../frontend/hooks/useCan';
 import { Link, useNavigate } from 'react-router-dom';
@@ -133,7 +134,7 @@ export function SalesPage() {
                     </div>
                     <div className="flex items-center justify-between">
                       <p className="font-mono text-emerald-400 text-sm font-medium">{money(stage.total)}</p>
-                      {stage.kind === 'open' && <span className="text-[10px] text-white/40">{tr('sl.prob', { p: stage.probability })}</span>}
+                      {stage.kind === 'open' && <span className="text-[11px] text-white/40">{tr('sl.prob', { p: stage.probability })}</span>}
                     </div>
                   </div>
                   <div className="flex flex-col gap-3 overflow-y-auto custom-scrollbar flex-1 pr-1 min-h-[400px]">
@@ -147,7 +148,7 @@ export function SalesPage() {
                         <p className="text-xs text-white/50 mb-2 truncate">{deal.customerName || tr('sl.noCustomer')}</p>
                         <div className="flex items-center justify-between mt-2 pt-3 border-t border-white/5">
                           <span className="font-mono text-sm font-medium text-emerald-400/90">{money(deal.value, deal.currency)}</span>
-                          {deal.expectedClose && <span className="text-[10px] text-white/40">{new Date(deal.expectedClose).toLocaleDateString()}</span>}
+                          {deal.expectedClose && <span className="text-[11px] text-white/40">{new Date(deal.expectedClose).toLocaleDateString()}</span>}
                         </div>
                         {can('deals.write') && (
                           <div className="mt-3"><StagePicker stages={board?.stages ?? []} currentId={deal.stageId} onPick={(sid) => pickStage(deal, sid)} testId="deal-stage-picker" /></div>
@@ -155,7 +156,7 @@ export function SalesPage() {
                       </div>
                     ))}
                     {stage.deals.length === 0 && (
-                      <div className="h-full flex items-center justify-center border border-dashed border-white/5 rounded-xl p-8 text-center text-white/20 text-xs">{tr('sl.drop')}</div>
+                      <div className="h-full flex items-center justify-center border border-dashed border-white/10 rounded-xl p-8 text-center text-white/50 text-xs">{tr('sl.drop')}</div>
                     )}
                     {stage.count > stage.deals.length && !q && <p className="text-[11px] text-white/30 text-center">{tr('sl.more', { n: stage.count - stage.deals.length })}</p>}
                   </div>
@@ -181,14 +182,14 @@ export function SalesPage() {
               <h3 className="text-xl font-bold text-white">{selected.title}</h3>
               <p className="text-sm text-indigo-300">{selected.customerName || tr('sl.noCustomer')}</p>
               <div className="grid grid-cols-2 gap-3 pt-3">
-                <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl"><span className="text-[10px] text-white/40 block uppercase tracking-wider font-semibold">{tr('sl.amount')}</span><span className="font-mono text-emerald-400">{money(selected.value, selected.currency)}</span></div>
-                <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl"><span className="text-[10px] text-white/40 block uppercase tracking-wider font-semibold">{tr('sl.stage')}</span><span className="text-sm text-white block truncate">{selected.stage}</span></div>
+                <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl"><span className="text-[11px] text-white/40 block uppercase tracking-wider font-semibold">{tr('sl.amount')}</span><span className="font-mono text-emerald-400">{money(selected.value, selected.currency)}</span></div>
+                <div className="p-3 bg-white/[0.02] border border-white/5 rounded-xl"><span className="text-[11px] text-white/40 block uppercase tracking-wider font-semibold">{tr('sl.stage')}</span><span className="text-sm text-white block truncate">{selected.stage}</span></div>
               </div>
               <Button variant="outline" className="w-full mt-2 bg-transparent border-white/10 text-white/70 hover:text-white" onClick={() => navigate(`/deals/${selected.id}`)}>{tr('sl.openFull')}</Button>
             </div>
             {can('deals.write') && (
               <div>
-                <label htmlFor="panel-stage" className="block text-[10px] text-white/40 uppercase tracking-wider font-semibold mb-1">{tr('sl.moveTo')}</label>
+                <label htmlFor="panel-stage" className="block text-[11px] text-white/40 uppercase tracking-wider font-semibold mb-1">{tr('sl.moveTo')}</label>
                 <StagePicker id="panel-stage" stages={board?.stages ?? []} currentId={selected.stageId} onPick={(sid) => pickStage(selected, sid)} className="w-full h-9 rounded-md bg-black/40 border border-white/10 text-white text-sm px-2" />
               </div>
             )}
@@ -198,7 +199,7 @@ export function SalesPage() {
                 {historyLoading ? <Loader2 className="size-5 animate-spin text-white/30 mx-auto" /> : history.length === 0 ? <p className="text-xs text-white/40 italic">{tr('sl.noHistory')}</p> : history.map((h) => (
                   <div key={h.id} className="relative space-y-1">
                     <div className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-white/20" />
-                    <div className="flex justify-between text-[10px] text-white/40"><span>{new Date(h.timestamp).toLocaleString()}</span><span>{h.userId}</span></div>
+                    <div className="flex justify-between text-[11px] text-white/40"><span>{new Date(h.timestamp).toLocaleString()}</span><span>{h.userId}</span></div>
                     <div className="p-3 bg-white/[0.01] border border-white/5 rounded-lg text-xs space-y-1.5">
                       <div className="text-white/80">{h.changes?.previousStage || '—'} → <span className="text-indigo-300">{h.changes?.newStage}</span></div>
                       {h.changes?.lostReason && <div className="text-red-300">{tr('sl.reasonLbl', { r: h.changes.lostReason })}</div>}
@@ -238,7 +239,7 @@ function CreateDeal({ pipelineId, onClose }: { pipelineId: string; onClose: () =
           <CurrencySelect short value={currency} onChange={setPicked} className={`${field} !w-28`} />
         </div>
         <CustomerSelect value={customerId} onChange={(v) => setCustomerId(v)} className={field} ariaLabel={tr('sl.customer')} placeholder={tr('sl.customerOpt')} testId="deal-customer" />
-        <label className="block text-xs text-white/60">{tr('sl.expected')}<input type="date" value={close} onChange={(e) => setClose(e.target.value)} className={`${field} mt-1`} /></label>
+        <label className="block text-xs text-white/60">{tr('sl.expected')}<span className="block mt-1"><DateInput value={close} onChange={setClose} className={field} /></span></label>
         {create.error && <p role="alert" className="text-sm text-red-300">{apiErrorMessage(create.error)}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose} className="text-white hover:bg-white/5">{tr('c.cancel')}</Button>

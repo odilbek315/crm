@@ -6,24 +6,41 @@ let patched = false;
 
 export const appLocale = () => MAP[current] ?? 'uz';
 
+/** Raqamli sana hamma tilda kk.oo.yyyy ko'rinishida (sana maydoni bilan bir xil): "15/01/2027" → "15.01.2027". */
+export const dotted = (s: string) => s.replace(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g, '$1.$2.$3');
+// Intl'ga tayanilmaydi: Chrome'ning "uz" ma'lumotlari raqamli sanani "2027-01-15" ko'rinishida beradi.
+const pad = (n: number) => String(n).padStart(2, '0');
+const dmy = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
 export function setAppLocale(lang: string) {
   current = lang;
   if (patched) return;
   patched = true;
   for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'] as const) {
     const orig = Date.prototype[name] as (l?: Intl.LocalesArgument, o?: Intl.DateTimeFormatOptions) => string;
-    (Date.prototype as any)[name] = function (this: Date, l?: Intl.LocalesArgument, o?: Intl.DateTimeFormatOptions) { return orig.call(this, l ?? appLocale(), o); };
+    (Date.prototype as any)[name] = function (this: Date, l?: Intl.LocalesArgument, o?: Intl.DateTimeFormatOptions) {
+      // Til ham, parametr ham berilmagan (eng ko'p uchraydigan holat) — kk.oo.yyyy[, HH:mm]
+      if (l === undefined && o === undefined && name !== 'toLocaleTimeString' && !Number.isNaN(this.getTime())) {
+        return name === 'toLocaleDateString' ? dmy(this) : `${dmy(this)}, ${hm(this)}`;
+      }
+      const out = orig.call(this, l ?? appLocale(), o);
+      return l === undefined ? dotted(out) : out;
+    };
   }
   const origNum = Number.prototype.toLocaleString;
   Number.prototype.toLocaleString = function (this: number, l?: Intl.LocalesArgument, o?: Intl.NumberFormatOptions) { return origNum.call(this, l ?? appLocale(), o); };
 }
 
 /** Sana-vaqtni ilova tilida qisqa ko'rinishda. */
-export const formatDateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—');
+export const formatDateTime = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? `${dmy(d)}, ${hm(d)}` : '—';
+};
 /** Faqat sana. "YYYY-MM-DD" mahalliy sana sifatida o'qiladi (UTC emas) — vaqt mintaqasi tufayli bir kun siljimaydi. */
 export const formatDate = (iso: string | null | undefined) => {
   if (!iso) return '—';
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { dateStyle: 'short' });
+  return Number.isNaN(d.getTime()) ? '—' : dmy(d);
 };

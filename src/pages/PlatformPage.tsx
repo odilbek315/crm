@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateInput } from '../components/DateInput';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Layers, Activity, ScrollText, ShieldAlert, Trash2, SlidersHorizontal } from 'lucide-react';
 import { api } from '../lib/api';
@@ -41,8 +42,8 @@ function SubscriptionEditor({ org, plans, onDone }: { org: OrgRow; plans: PlanRo
       <Notice error={error} />
       <label className="text-xs text-white/60">{t('pf.plan')}<select className={`${selectClass} block`} value={v.plan} onChange={(e) => setV({ ...v, plan: e.target.value })}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
       <label className="text-xs text-white/60">{t('pf.status')}<select className={`${selectClass} block`} value={v.status} onChange={(e) => setV({ ...v, status: e.target.value })}>{['trial', 'active', 'canceled'].map((s) => <option key={s} value={s}>{t(`pf.st.${s}`)}</option>)}</select></label>
-      <label className="text-xs text-white/60">{t('pf.trialEnds')}<input type="date" className={`${inputClass} block`} value={v.trialEndsAt} onChange={(e) => setV({ ...v, trialEndsAt: e.target.value })} /></label>
-      <label className="text-xs text-white/60">{t('pf.paidUntil')}<input type="date" className={`${inputClass} block`} value={v.paidUntil} onChange={(e) => setV({ ...v, paidUntil: e.target.value })} /></label>
+      <label className="text-xs text-white/60">{t('pf.trialEnds')}<DateInput className={`${inputClass} w-36`} value={v.trialEndsAt} onChange={(d) => setV({ ...v, trialEndsAt: d })} /></label>
+      <label className="text-xs text-white/60">{t('pf.paidUntil')}<DateInput className={`${inputClass} w-36`} value={v.paidUntil} onChange={(d) => setV({ ...v, paidUntil: d })} /></label>
       <label className="text-xs text-white/60 flex-1 min-w-40">{t('pf.note')}<input className={`${inputClass} block w-full`} maxLength={500} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></label>
       <button type="button" className={btnGhost} onClick={onDone}>{t('c.cancel')}</button>
       <button type="button" className={btnPrimary} onClick={save}>{t('c.save')}</button>
@@ -72,7 +73,7 @@ function OrgsTab({ plans }: { plans: PlanRow[] }) {
             {(data?.items ?? []).map((o) => (
               <React.Fragment key={o.id}>
                 <tr className="border-t border-white/5 text-white/80">
-                  <td className="py-1.5 pr-2 text-white">{o.name}<div className="text-[10px] text-white/40">{formatDateTime(o.createdAt)}</div></td>
+                  <td className="py-1.5 pr-2 text-white">{o.name}<div className="text-[11px] text-white/40">{formatDateTime(o.createdAt)}</div></td>
                   <td className="pr-2">{planName(o.plan)}</td>
                   <td className="pr-2">{o.status ? t(`pf.st.${o.status}`) : '—'}{o.status === 'trial' && o.trialEndsAt ? ` · ${o.trialEndsAt.slice(0, 10)}` : ''}{o.paidUntil ? ` · ${t('pf.until')} ${o.paidUntil.slice(0, 10)}` : ''}</td>
                   <td className="pr-2 text-right">{o.members}</td><td className="pr-2 text-right">{o.customers}</td><td className="pr-2 text-right">{o.leads}</td>

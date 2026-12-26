@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { DateInput } from '../components/DateInput';
 import { Link } from 'react-router-dom';
 import { Copy, Trash2 } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -66,8 +67,8 @@ function Report() {
   return (
     <Section title={t('lsrc.report')} hint={t('lsrc.reportHint')}>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-xs text-white/60">{t('lsrc.from')}<input type="date" className={`${inputClass} block mt-1`} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="text-xs text-white/60">{t('lsrc.to')}<input type="date" className={`${inputClass} block mt-1`} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="text-xs text-white/60">{t('lsrc.from')}<span className="block mt-1"><DateInput className={`${inputClass} w-36`} required value={from} max={to || undefined} onChange={(v) => { if (v) setFrom(v); }} /></span></label>
+        <label className="text-xs text-white/60">{t('lsrc.to')}<span className="block mt-1"><DateInput className={`${inputClass} w-36`} required value={to} min={from || undefined} onChange={(v) => { if (v) setTo(v); }} /></span></label>
       </div>
       <Notice error={error} />
       {isLoading && <p className="text-sm text-white/50">…</p>}
@@ -158,7 +159,7 @@ function Channels() {
         <tbody className="divide-y divide-white/5 text-white/90">
           {data.map((s) => (
             <tr key={s.id} className={s.isActive ? '' : 'opacity-50'}>
-              <td className="py-2">{s.name}{s.isSystem && <span className="ml-2 text-[10px] text-white/40">{t('lsrc.system')}</span>}</td>
+              <td className="py-2">{s.name}{s.isSystem && <span className="ml-2 text-[11px] text-white/40">{t('lsrc.system')}</span>}</td>
               <td className="font-mono text-xs text-white/60">{s.code}</td>
               <td>{t(`lsrc.k.${s.kind}`)}</td>
               <td className="text-right">

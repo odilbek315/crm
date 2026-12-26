@@ -33,15 +33,15 @@ export function DigitalTwinPage() {
                  <div className="pl-4 space-y-1">
                     <div className="flex items-center justify-between p-2 hover:bg-white/5 rounded cursor-pointer text-white/80">
                       <div className="flex items-center gap-2"><Users className="size-4 text-cyan-400" /><span className="text-sm">Sales & Marketing</span></div>
-                      <Badge className="bg-white/10 text-[10px] px-1.5 py-0 border-transparent">42</Badge>
+                      <Badge className="bg-white/10 text-[11px] px-1.5 py-0 border-transparent">42</Badge>
                     </div>
                     <div className="flex items-center justify-between p-2 hover:bg-white/5 rounded cursor-pointer text-white/80 bg-white/5">
                       <div className="flex items-center gap-2"><Server className="size-4 text-purple-400" /><span className="text-sm">Engineering</span></div>
-                      <Badge className="bg-white/10 text-[10px] px-1.5 py-0 border-transparent">120</Badge>
+                      <Badge className="bg-white/10 text-[11px] px-1.5 py-0 border-transparent">120</Badge>
                     </div>
                     <div className="flex items-center justify-between p-2 hover:bg-white/5 rounded cursor-pointer text-white/80">
                       <div className="flex items-center gap-2"><Boxes className="size-4 text-amber-400" /><span className="text-sm">Logistics</span></div>
-                      <Badge className="bg-white/10 text-[10px] px-1.5 py-0 border-transparent">18</Badge>
+                      <Badge className="bg-white/10 text-[11px] px-1.5 py-0 border-transparent">18</Badge>
                     </div>
                  </div>
 
@@ -51,7 +51,7 @@ export function DigitalTwinPage() {
                  <div className="pl-4 space-y-1">
                     <div className="flex items-center justify-between p-2 hover:bg-white/5 rounded cursor-pointer text-white/80">
                       <div className="flex items-center gap-2"><Users className="size-4 text-cyan-400" /><span className="text-sm">Customer Success</span></div>
-                      <Badge className="bg-white/10 text-[10px] px-1.5 py-0 border-transparent">24</Badge>
+                      <Badge className="bg-white/10 text-[11px] px-1.5 py-0 border-transparent">24</Badge>
                     </div>
                  </div>
               </div>
@@ -70,17 +70,17 @@ export function DigitalTwinPage() {
                   <div className="p-4 bg-black/40 border border-white/5 rounded-xl text-center">
                     <p className="text-xs text-white/50 uppercase font-semibold mb-1">Resource Load</p>
                     <p className="text-2xl font-bold text-white tracking-tight">84%</p>
-                    <p className="text-[10px] text-amber-400 mt-1">Warning: Approaching Capacity</p>
+                    <p className="text-[11px] text-amber-400 mt-1">Warning: Approaching Capacity</p>
                   </div>
                   <div className="p-4 bg-black/40 border border-white/5 rounded-xl text-center">
                     <p className="text-xs text-white/50 uppercase font-semibold mb-1">Process Efficiency</p>
                     <p className="text-2xl font-bold text-white tracking-tight">92<span className="text-sm text-white/40">/100</span></p>
-                    <p className="text-[10px] text-emerald-400 mt-1">Healthy</p>
+                    <p className="text-[11px] text-emerald-400 mt-1">Healthy</p>
                   </div>
                   <div className="p-4 bg-black/40 border border-white/5 rounded-xl text-center">
                     <p className="text-xs text-white/50 uppercase font-semibold mb-1">Cost Burn Rate</p>
                     <p className="text-2xl font-bold text-white tracking-tight">$420k<span className="text-sm text-white/40">/mo</span></p>
-                    <p className="text-[10px] text-white/40 mt-1">Steady</p>
+                    <p className="text-[11px] text-white/40 mt-1">Steady</p>
                   </div>
                </CardContent>
             </Card>
@@ -98,14 +98,14 @@ export function DigitalTwinPage() {
                      <div className="flex items-center justify-between p-3 bg-white/5 rounded border border-white/10">
                         <span className="text-sm text-white/90">Add +10 FTEs to Engineering</span>
                         <div className="px-3 py-1 bg-emerald-500/20 text-emerald-300 text-xs rounded border border-emerald-500/30 text-center">
-                           Reduces delivery time by 14%<br/><span className="text-[10px] opacity-70">Burn rate +$120k/mo</span>
+                           Reduces delivery time by 14%<br/><span className="text-[11px] opacity-70">Burn rate +$120k/mo</span>
                         </div>
                      </div>
 
                      <div className="flex items-center justify-between p-3 bg-white/5 rounded border border-white/10">
                         <span className="text-sm text-white/90">Mandate RTO (Remove Remote)</span>
                         <div className="px-3 py-1 bg-red-500/20 text-red-300 text-xs rounded border border-red-500/30 text-center">
-                           Attrition risk increases by 18%<br/><span className="text-[10px] opacity-70">Cost +$40k/mo (Facilities)</span>
+                           Attrition risk increases by 18%<br/><span className="text-[11px] opacity-70">Cost +$40k/mo (Facilities)</span>
                         </div>
                      </div>
                      

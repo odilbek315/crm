@@ -112,7 +112,7 @@ export function AnalyticsPage() {
                   <Layers className="size-4 text-white/50" />
                   <div>
                     <p className="text-sm font-medium text-white/90">{tr(`bi.m.${m.key}`)}</p>
-                    <p className="text-[10px] text-white/40">{m.lastChange ? tr('bi.last', { t: new Date(m.lastChange).toLocaleString() }) : tr('bi.empty')}</p>
+                    <p className="text-[11px] text-white/40">{m.lastChange ? tr('bi.last', { t: new Date(m.lastChange).toLocaleString() }) : tr('bi.empty')}</p>
                   </div>
                 </div>
                 <p className="font-mono text-sm text-white/70">{m.records.toLocaleString()}</p>

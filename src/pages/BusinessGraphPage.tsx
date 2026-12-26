@@ -61,11 +61,11 @@ export function BusinessGraphPage() {
                <CardContent className="pt-4 space-y-4">
                   <div className="p-3 border-l-2 border-red-500 bg-red-500/5 rounded-r">
                     <p className="text-xs font-semibold text-red-400 mb-1">High-Risk Dependency Chain</p>
-                    <p className="text-[10px] text-white/60">Supplier A → Product X → Key Customer B (Accounts for 15% ARR). Supplier A showing payment delays.</p>
+                    <p className="text-[11px] text-white/60">Supplier A → Product X → Key Customer B (Accounts for 15% ARR). Supplier A showing payment delays.</p>
                   </div>
                   <div className="p-3 border-l-2 border-amber-500 bg-amber-500/5 rounded-r">
                     <p className="text-xs font-semibold text-amber-400 mb-1">Process Bottleneck</p>
-                    <p className="text-[10px] text-white/60">Legal Dept is currently a blocker for 12 Enterprise Deals awaiting contract approval.</p>
+                    <p className="text-[11px] text-white/60">Legal Dept is currently a blocker for 12 Enterprise Deals awaiting contract approval.</p>
                   </div>
                </CardContent>
             </Card>
@@ -89,7 +89,7 @@ export function BusinessGraphPage() {
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 p-4 bg-indigo-500/20 border-2 border-indigo-500 rounded-xl shadow-[0_0_30px_rgba(99,102,241,0.2)] z-20 flex flex-col items-center">
                     <Briefcase className="size-6 text-indigo-400 mb-1" />
                     <span className="text-sm font-bold text-white whitespace-nowrap">Acme Corp (Global)</span>
-                    <Badge className="mt-1 bg-white/10 text-white/60 text-[10px] h-4">Enterprise</Badge>
+                    <Badge className="mt-1 bg-white/10 text-white/60 text-[11px] h-4">Enterprise</Badge>
                   </div>
 
                   {/* Connected Nodes */}
@@ -125,13 +125,13 @@ export function BusinessGraphPage() {
             
             <div className="absolute bottom-4 left-4 z-10 flex gap-4 p-2 bg-black/40 rounded-lg border border-white/10 backdrop-blur-md">
                <div className="flex items-center gap-2">
-                 <div className="w-3 h-0.5 bg-white/20"></div><span className="text-[10px] text-white/50">Standard Rel</span>
+                 <div className="w-3 h-0.5 bg-white/20"></div><span className="text-[11px] text-white/50">Standard Rel</span>
                </div>
                <div className="flex items-center gap-2">
-                 <div className="w-3 h-0.5 bg-red-500/50"></div><span className="text-[10px] text-white/50">Risk/Blocker</span>
+                 <div className="w-3 h-0.5 bg-red-500/50"></div><span className="text-[11px] text-white/50">Risk/Blocker</span>
                </div>
                <div className="flex items-center gap-2">
-                 <div className="w-3 h-0.5 bg-white/20 border-t border-dashed"></div><span className="text-[10px] text-white/50">Implicit Rel</span>
+                 <div className="w-3 h-0.5 bg-white/20 border-t border-dashed"></div><span className="text-[11px] text-white/50">Implicit Rel</span>
                </div>
             </div>
          </Card>

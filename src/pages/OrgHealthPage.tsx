@@ -25,7 +25,7 @@ export function OrgHealthPage() {
               </svg>
               <div className="flex flex-col items-center">
                  <span className="text-4xl font-bold text-white">88</span>
-                 <span className="text-[10px] text-emerald-400">+2 from last month</span>
+                 <span className="text-[11px] text-emerald-400">+2 from last month</span>
               </div>
            </div>
          </Card>
@@ -78,14 +78,14 @@ export function OrgHealthPage() {
                   <div key={i} className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-black/40 border border-white/5 rounded-xl items-center">
                      <div className="md:col-span-1">
                         <h4 className="font-semibold text-sm text-white/90">{item.name}</h4>
-                        <span className="text-[10px] text-white/40">Applied: {item.applied}</span>
+                        <span className="text-[11px] text-white/40">Applied: {item.applied}</span>
                      </div>
                      <div className="md:col-span-1 text-center bg-white/5 p-2 rounded">
-                        <p className="text-[10px] text-white/40 uppercase mb-1">Before Optimization</p>
+                        <p className="text-[11px] text-white/40 uppercase mb-1">Before Optimization</p>
                         <p className="text-sm font-mono text-red-300">{item.before}</p>
                      </div>
                      <div className="md:col-span-1 text-center bg-white/5 p-2 rounded border border-emerald-500/20">
-                        <p className="text-[10px] text-white/40 uppercase mb-1">Current State</p>
+                        <p className="text-[11px] text-white/40 uppercase mb-1">Current State</p>
                         <p className="text-sm font-mono text-emerald-400">{item.after}</p>
                      </div>
                      <div className="md:col-span-1 text-right">

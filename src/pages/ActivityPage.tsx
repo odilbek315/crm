@@ -84,7 +84,7 @@ export function ActivityPage() {
                       </div>
                       {detailsText && <p className="text-white/70 mb-2 leading-relaxed text-sm break-words max-w-2xl">{detailsText}</p>}
                       <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="text-[10px] uppercase tracking-wider bg-white/5 border-white/10 text-white/60">
+                        <Badge variant="outline" className="text-[11px] uppercase tracking-wider bg-white/5 border-white/10 text-white/60">
                           {tv(tr, 'act.e.', log.entityType)}
                         </Badge>
                       </div>

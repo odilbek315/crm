@@ -19,7 +19,7 @@ export function SystemHealthPage() {
              <Database className="size-4" /> <span className="text-xs uppercase tracking-wider">PostgreSQL Target</span>
            </div>
            <p className="text-2xl font-mono text-white">4.2ms</p>
-           <p className="text-[10px] text-emerald-400">Avg Latency</p>
+           <p className="text-[11px] text-emerald-400">Avg Latency</p>
          </Card>
 
          <Card className="glass-card border-white/10 p-6 flex flex-col justify-center gap-2">
@@ -27,7 +27,7 @@ export function SystemHealthPage() {
              <Webhook className="size-4" /> <span className="text-xs uppercase tracking-wider">Event Bus</span>
            </div>
            <p className="text-2xl font-mono text-white">124k/hr</p>
-           <p className="text-[10px] text-emerald-400">Throughput</p>
+           <p className="text-[11px] text-emerald-400">Throughput</p>
          </Card>
 
          <Card className="glass-card border-white/10 p-6 flex flex-col justify-center gap-2">
@@ -35,7 +35,7 @@ export function SystemHealthPage() {
              <Server className="size-4" /> <span className="text-xs uppercase tracking-wider">Memory Cache</span>
            </div>
            <p className="text-2xl font-mono text-white">45%</p>
-           <p className="text-[10px] text-white/40">Utilization (Virtual Tables)</p>
+           <p className="text-[11px] text-white/40">Utilization (Virtual Tables)</p>
          </Card>
 
          <Card className="glass-card border-white/10 p-6 flex flex-col justify-center gap-2">
@@ -43,7 +43,7 @@ export function SystemHealthPage() {
              <HeartPulse className="size-4" /> <span className="text-xs uppercase tracking-wider">Agent Health</span>
            </div>
            <p className="text-2xl font-mono text-white">100%</p>
-           <p className="text-[10px] text-emerald-400">Uptime</p>
+           <p className="text-[11px] text-emerald-400">Uptime</p>
          </Card>
       </div>
 
@@ -64,7 +64,7 @@ export function SystemHealthPage() {
                  <span className="text-sm font-medium text-white/80">{svc.name}</span>
                  <div className="flex items-center gap-4">
                    <span className="text-xs font-mono text-white/40">Load: {svc.load}</span>
-                   <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px] uppercase">{svc.status}</Badge>
+                   <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[11px] uppercase">{svc.status}</Badge>
                  </div>
                </div>
              ))}
@@ -76,7 +76,7 @@ export function SystemHealthPage() {
             <CardTitle className="text-lg text-white">Real-Time Event Stream</CardTitle>
           </CardHeader>
           <CardContent>
-             <div className="space-y-3 font-mono text-[10px] text-white/60">
+             <div className="space-y-3 font-mono text-[11px] text-white/60">
                {[
                  '[14:02:44.112] [AUTH] Tenant resolution successful for domain: acme.local',
                  '[14:02:44.890] [EVENT] LeadCreated event published by user: u-8291',

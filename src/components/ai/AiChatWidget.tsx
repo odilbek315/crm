@@ -241,7 +241,7 @@ export function AiChatWidget() {
                   {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                 </button>
               </div>
-              <div className="mt-1.5 flex justify-between gap-2 px-1 text-[10px] text-white/30">
+              <div className="mt-1.5 flex justify-between gap-2 px-1 text-[11px] text-white/30">
                 <span>{t('aic.hint')}</span>
                 {text.length > AI_MAX_MESSAGE - 500 && <span className={text.length >= AI_MAX_MESSAGE ? 'text-amber-300' : ''}>{text.length}/{AI_MAX_MESSAGE}</span>}
               </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateInput } from '../components/DateInput';
 import { EInvoiceModal } from '../components/EInvoiceModal';
 import { useFeature } from '../frontend/hooks/useBilling';
 import { downloadCsv } from '../lib/csv';
@@ -320,9 +321,9 @@ export function FinancePage() {
                           {money(inv.amount, inv.currency)}
                         </p>
                         {inv.vatMode !== 'none' && inv.vatMode && (
-                          <p className="text-[10px] text-white/40">{tr(inv.vatMode === 'included' ? 'vat.lineIncluded' : 'vat.lineAdded', { r: inv.vatRate })}: {money(inv.vatAmount, inv.currency)}</p>
+                          <p className="text-[11px] text-white/40">{tr(inv.vatMode === 'included' ? 'vat.lineIncluded' : 'vat.lineAdded', { r: inv.vatRate })}: {money(inv.vatAmount, inv.currency)}</p>
                         )}
-                        <Badge className={`mt-1 text-[10px] leading-tight px-1.5 py-0 bg-transparent border ${
+                        <Badge className={`mt-1 text-[11px] leading-tight px-1.5 py-0 bg-transparent border ${
                           inv.status === 'Paid' ? 'border-emerald-500/30 text-emerald-300' : 
                           inv.status === 'Cancelled' ? 'border-white/20 text-white/50 line-through' :
                           inv.status === 'Overdue' ? 'border-rose-500/30 text-rose-300' : 
@@ -419,14 +420,8 @@ export function FinancePage() {
                 </div>
                 <div>
                   <label htmlFor="inv-due" className="block text-xs text-white/70 mb-1 font-medium">{tr('fn.dueDate')}</label>
-                  <Input 
-                    id="inv-due"
-                    required
-                    type="date"
-                    value={dueDate}
-                    onChange={e => setDueDate(e.target.value)}
-                    className="bg-white/5 border-white/10 text-white"
-                  />
+                  <DateInput id="inv-due" required value={dueDate} onChange={setDueDate}
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-white/5 border-white/10 text-white" />
                 </div>
               </div>
 

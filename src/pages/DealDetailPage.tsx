@@ -100,14 +100,14 @@ export function DealDetailPage() {
         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
         <OwnerSelect resource="deals" id={deal.id} ownerUserId={deal.ownerUserId} />
         <div className="flex gap-2">
-          {can('deals.write') && <Button variant="outline" onClick={() => setEditing(true)} className="bg-transparent border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
-          {can('deals.delete') && <Button variant="outline" onClick={removeDeal} className="bg-transparent border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
+          {can('deals.write') && <Button variant="outline" onClick={() => setEditing(true)} className="bg-black/40 backdrop-blur-md border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
+          {can('deals.delete') && <Button variant="outline" onClick={removeDeal} className="bg-black/40 backdrop-blur-md border-red-500/30 text-red-400 hover:bg-red-500/10">{tr('c.delete')}</Button>}
         </div>
         </div>
       </div>
 
-      <div className="grid md:grid-cols-4 gap-6 shrink-0">
-        <Card className="glass-card border-white/10 p-6 md:col-span-3">
+      <div className="grid md:grid-cols-3 gap-6 shrink-0">
+        <Card className="glass-card border-white/10 p-6 md:col-span-2">
            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
              <p className="text-xs text-white/40 uppercase tracking-wider font-semibold">{tr('dd.stagePath')}</p>
              {canMove && dealStages.length > 0 && (
@@ -140,11 +140,12 @@ export function DealDetailPage() {
 
         <Card className="glass-card border-white/10 p-6 flex flex-col justify-center items-center text-center">
            <p className="text-xs text-white/40 uppercase tracking-wider mb-2 font-semibold">{tr('dd.value')}</p>
-           <p className="text-3xl sm:text-4xl font-display font-bold text-white glow-text break-all">{money(deal.value, (deal as any).currency)}</p>
+           <p className="max-w-full whitespace-nowrap overflow-hidden text-ellipsis text-[clamp(1.5rem,2.4vw,2.25rem)] font-display font-bold text-white glow-text"
+             title={money(deal.value, (deal as any).currency)}>{money(deal.value, (deal as any).currency)}</p>
         </Card>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-2 shrink-0 border-b border-white/10">
+      <div className="flex gap-1 overflow-x-auto custom-scrollbar shrink-0 border-b border-white/10 rounded-t-xl bg-black/40 backdrop-blur-md px-1 pt-1">
         {tabs.map(tab => (
           <button
             key={tab}

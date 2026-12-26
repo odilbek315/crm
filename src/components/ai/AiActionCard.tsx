@@ -35,7 +35,7 @@ export function AiActionCard({ action, conversationId, onNavigate }: { action: A
         <Zap className="size-4 mt-0.5 shrink-0 text-amber-300" aria-hidden="true" />
         <p className="flex-1 min-w-0 text-white/90 whitespace-pre-wrap break-words">{action.summary}</p>
         {action.status !== 'pending' && (
-          <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', BADGE[action.status])}>
+          <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide', BADGE[action.status])}>
             {t(`aic.st.${action.status}`)}
           </span>
         )}

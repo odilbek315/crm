@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateInput } from '../components/DateInput';
 import { Link } from 'react-router-dom';
 import { PhoneIncoming, PhoneOutgoing } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -45,8 +46,8 @@ export function CallsPage() {
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-xs text-white/60">{t('lsrc.from')}<input type="date" className={`${inputClass} block mt-1`} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="text-xs text-white/60">{t('lsrc.to')}<input type="date" className={`${inputClass} block mt-1`} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="text-xs text-white/60">{t('lsrc.from')}<span className="block mt-1"><DateInput className={`${inputClass} w-36`} required value={from} max={to || undefined} onChange={(v) => { if (v) setFrom(v); }} /></span></label>
+        <label className="text-xs text-white/60">{t('lsrc.to')}<span className="block mt-1"><DateInput className={`${inputClass} w-36`} required value={to} min={from || undefined} onChange={(v) => { if (v) setTo(v); }} /></span></label>
         <label className="text-xs text-white/60">{t('tel.status')}
           <select className={`${selectClass} block mt-1`} value={st} onChange={(e) => setSt(e.target.value)}>
             <option value="" className="bg-surface">{t('tel.all')}</option>
@@ -112,12 +113,12 @@ export function CallsPage() {
                   <td className="py-2 px-2">
                     {c.customerId ? <Link className="text-sky-300 hover:underline" to={`/customers/${c.customerId}`}>{c.customerName}</Link>
                       : c.leadId ? <Link className="text-sky-300 hover:underline" to={`/leads/${c.leadId}`}>{c.leadName}</Link> : '—'}
-                    {c.leadCreated && <span className="ml-2 text-[10px] text-amber-300">{t('tel.newLead')}</span>}
+                    {c.leadCreated && <span className="ml-2 text-[11px] text-amber-300">{t('tel.newLead')}</span>}
                   </td>
                   <td className="py-2 px-2">{c.user ?? (c.ext ? `#${c.ext}` : '—')}</td>
                   <td className={`py-2 px-2 ${c.status === 'missed' ? 'text-rose-300' : ''}`}>
                     {t(`tel.st.${c.status}`)}
-                    {c.taskId && <Link to="/tasks" className="ml-2 text-[10px] text-white/50 underline">{t('tel.task')}</Link>}
+                    {c.taskId && <Link to="/tasks" className="ml-2 text-[11px] text-white/50 underline">{t('tel.task')}</Link>}
                   </td>
                   <td className="py-2 px-2">{fmtSec(c.talkSec)}</td>
                   <td className="py-2 px-2">{safeHttpUrl(c.recordingUrl) ? <a href={safeHttpUrl(c.recordingUrl)!} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">{t('tel.listen')}</a> : '—'}</td>

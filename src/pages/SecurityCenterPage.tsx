@@ -94,9 +94,9 @@ export function SecurityCenterPage() {
                 <div key={i} className="flex justify-between items-center p-3 bg-black/40 rounded border border-white/5">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-sm font-medium text-white/90 font-mono flex items-center gap-2">
-                      {sess.ip} {sess.current && <Badge className="bg-sky-500/10 text-sky-400 text-[10px] px-1.5 py-0">Current</Badge>}
+                      {sess.ip} {sess.current && <Badge className="bg-sky-500/10 text-sky-400 text-[11px] px-1.5 py-0">Current</Badge>}
                     </span>
-                    <span className="text-[10px] text-white/50">{sess.location} • {sess.device}</span>
+                    <span className="text-[11px] text-white/50">{sess.location} • {sess.device}</span>
                   </div>
                   {!sess.current && <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300 h-7 text-xs">Revoke</Button>}
                 </div>
@@ -120,10 +120,10 @@ export function SecurityCenterPage() {
                 <div key={i} className="p-4 border-l-2 border-red-500 bg-black/40 shadow-sm rounded-r-lg">
                   <div className="flex justify-between items-start mb-2">
                     <span className="text-sm font-semibold text-white">{alert.type}</span>
-                    <span className="text-[10px] text-white/40">{alert.time}</span>
+                    <span className="text-[11px] text-white/40">{alert.time}</span>
                   </div>
                   <p className="text-xs text-white/60 mb-3">{alert.desc}</p>
-                  <Badge className={`text-[10px] uppercase border-transparent ${alert.status === 'Blocked' || alert.status === 'Session Killed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
+                  <Badge className={`text-[11px] uppercase border-transparent ${alert.status === 'Blocked' || alert.status === 'Session Killed' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
                     Action: {alert.status}
                   </Badge>
                 </div>

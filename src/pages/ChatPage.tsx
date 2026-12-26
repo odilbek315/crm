@@ -83,7 +83,7 @@ function MessageBubble({ m, mine, senderName, showSender, read, onEdit, onDelete
         {m.deleted
           ? <p className="italic text-white/50">{tr('ch.deleted')}</p>
           : <p className="whitespace-pre-wrap break-words">{m.body}</p>}
-        <p className={`text-[10px] mt-0.5 flex items-center gap-1 justify-end ${mine ? 'text-white/70' : 'text-white/40'}`}>
+        <p className={`text-[11px] mt-0.5 flex items-center gap-1 justify-end ${mine ? 'text-white/70' : 'text-white/40'}`}>
           {m.editedAt && !m.deleted && <span>{tr('ch.edited')}</span>}
           <span>{timeOf(m.createdAt)}</span>
           {mine && !m.deleted && (read ? <CheckCheck className="size-3.5 text-emerald-300" aria-label={tr('ch.read')} /> : <Check className="size-3.5" aria-label={tr('ch.sent')} />)}

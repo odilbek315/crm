@@ -107,7 +107,7 @@ export function LeadsPage() {
                       <LeadCard key={lead.id} lead={lead} />
                     ))}
                     {stageLeads.length === 0 && (
-                      <div className="p-8 text-center text-xs text-white/20 border border-dashed border-white/5 rounded-xl">
+                      <div className="p-8 text-center text-xs text-white/50 border border-dashed border-white/10 rounded-xl">
                         {t('ld.empty')}
                       </div>
                     )}

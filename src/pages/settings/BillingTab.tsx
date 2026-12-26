@@ -60,7 +60,7 @@ export function BillingTab() {
               ))}
               {allFeatures.map((f) => (
                 <tr key={f}><td className="py-2 pr-4 text-white/60">{data.featureNames[f] ?? f}</td>
-                  {data.plans.map((x) => <td key={x.code} className="py-2 px-3">{x.features.includes(f) ? <Check className="size-4 text-emerald-400" aria-label="+" /> : <Minus className="size-4 text-white/20" aria-label="-" />}</td>)}</tr>
+                  {data.plans.map((x) => <td key={x.code} className="py-2 px-3">{x.features.includes(f) ? <Check className="size-4 text-emerald-400" aria-label="+" /> : <Minus className="size-4 text-white/40" aria-label="-" />}</td>)}</tr>
               ))}
             </tbody>
           </table>

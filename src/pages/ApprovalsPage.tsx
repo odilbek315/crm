@@ -71,7 +71,7 @@ export function ApprovalsPage() {
               <Card key={approval.id} className="glass-card border-white/10 hover:bg-white/[0.02] transition-colors relative overflow-hidden">
                 <div className="p-6">
                   <div className="flex justify-between items-start mb-4">
-                    <Badge className={`px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-semibold border ${
+                    <Badge className={`px-2 py-0.5 rounded text-[11px] uppercase tracking-wider font-semibold border ${
                       approval.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
                       approval.status === 'Rejected' ? 'bg-red-500/10 text-red-400 border-red-500/20' :
                       approval.status === 'Pending' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
@@ -102,7 +102,7 @@ export function ApprovalsPage() {
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="text-sm font-medium text-white truncate">{requester?.name || tr('ap2.user')}</span>
-                      {requester?.role && <span className="text-[10px] text-white/40 uppercase tracking-wider truncate">{requester.role}</span>}
+                      {requester?.role && <span className="text-[11px] text-white/40 uppercase tracking-wider truncate">{requester.role}</span>}
                     </div>
                   </div>
 

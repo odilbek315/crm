@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateInput } from './DateInput';
 import { X } from 'lucide-react';
 import { Card } from './ui/card';
 import { Button } from './ui/button';
@@ -78,6 +79,9 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
                   </select>
                 ) : f.type === 'customer' ? (
                   <CustomerSelect id={id} value={values[f.name]} onChange={(v) => set(f.name, v)} className={field} required={f.required} disabled={f.disabled} initialLabel={f.initialLabel} placeholder={f.hint ? undefined : t('rs.search')} />
+                ) : f.type === 'date' ? (
+                  <DateInput id={id} required={f.required} disabled={f.disabled} value={values[f.name] ?? ''}
+                    onChange={(v) => set(f.name, v)} className={`${field} disabled:opacity-50`} />
                 ) : f.type === 'currency' ? (
                   <CurrencySelect id={id} value={values[f.name]} onChange={(v) => set(f.name, v)} className={field} />
                 ) : (

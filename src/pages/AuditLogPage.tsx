@@ -84,7 +84,7 @@ export function AuditLogPage() {
                         {log.userId}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider border font-medium ${
+                        <span className={`px-2 py-1 rounded text-[11px] uppercase tracking-wider border font-medium ${
                           actionTone(log.action) === 'create' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
                           actionTone(log.action) === 'update' ? 'bg-sky-500/10 border-sky-500/20 text-sky-400' :
                           actionTone(log.action) === 'delete' ? 'bg-red-500/10 border-red-500/20 text-red-400' :
@@ -96,7 +96,7 @@ export function AuditLogPage() {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex flex-col">
                           <span className="text-white/80">{tv(tr, 'act.e.', log.entityType)}</span>
-                          <span className="text-white/40 font-mono text-[10px]">ID: {log.entityId}</span>
+                          <span className="text-white/40 font-mono text-[11px]">ID: {log.entityId}</span>
                         </div>
                       </td>
                       <td className="px-6 py-4 text-white/70 text-xs max-w-sm break-words" title={log.changes ? JSON.stringify(log.changes) : undefined}>

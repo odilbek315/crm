@@ -234,7 +234,7 @@ export function DashboardPage() {
                   <div className={cn("p-2 rounded-xl bg-white/[0.03] border border-white/10", card.iconColor)}><card.icon className="size-6 stroke-[1.5]" /></div>
                   <h3 className="text-lg font-display font-bold text-white">{tr(`db.${card.id}.t`)}</h3>
                 </div>
-                <p className="text-[10px] text-white/40 uppercase tracking-wider">{tr(`db.${card.id}.s`)}</p>
+                <p className="text-[11px] text-white/40 uppercase tracking-wider">{tr(`db.${card.id}.s`)}</p>
                 <div className="flex items-end justify-between">
                   <span className={cn("text-2xl font-light tracking-tight text-white", card.stats.valueColor)}>{card.stats.value}</span>
                   {card.stats.highlight && <span title={tr('db.last7')} className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">{card.stats.highlight}</span>}
@@ -326,19 +326,19 @@ export function DashboardPage() {
                     </div>
                     
                     <h3 className="text-xl lg:text-2xl font-display font-bold text-white text-left mb-1.5 tracking-tight">{tr(`db.${card.id}.t`)}</h3>
-                    <p className="text-[10px] lg:text-xs text-left text-white/50 mb-6 leading-relaxed">
+                    <p className="text-[11px] lg:text-xs text-left text-white/50 mb-6 leading-relaxed">
                       {tr(`db.${card.id}.d`)}
                     </p>
 
                     <div className="mt-auto space-y-4 lg:space-y-5">
                       <div className="text-left">
-                        <p className="text-[9px] lg:text-[10px] text-white/40 mb-1 uppercase tracking-wider">{tr(`db.${card.id}.s`)}</p>
+                        <p className="text-[11px] lg:text-[11px] text-white/40 mb-1 uppercase tracking-wider">{tr(`db.${card.id}.s`)}</p>
                         <div className="flex items-end justify-between">
                           <span className={cn("text-2xl lg:text-3xl font-light tracking-tight text-white", card.stats.valueColor)}>
                             {card.stats.value}
                           </span>
                           {card.stats.highlight && (
-                            <span title={tr('db.last7')} className="text-[9px] lg:text-xs font-semibold px-1.5 lg:px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">
+                            <span title={tr('db.last7')} className="text-[11px] lg:text-xs font-semibold px-1.5 lg:px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">
                               {card.stats.highlight}
                             </span>
                           )}
@@ -347,7 +347,7 @@ export function DashboardPage() {
 
                       {card.subValue !== undefined && (
                         <div className="pt-3 border-t border-white/10 text-left">
-                           <p className="text-[9px] lg:text-[10px] text-white/40 mb-1 uppercase tracking-wider">{tr(`db.${card.id}.s2`)}</p>
+                           <p className="text-[11px] lg:text-[11px] text-white/40 mb-1 uppercase tracking-wider">{tr(`db.${card.id}.s2`)}</p>
                            <span className="text-lg lg:text-xl font-light text-white">{card.subValue}</span>
                         </div>
                       )}
@@ -370,7 +370,7 @@ export function DashboardPage() {
                                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3.5" />
                                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#38bdf8" strokeWidth="3.5" strokeDasharray={`${card.trend.value}, 100`} strokeLinecap="round" />
                              </svg>
-                             <span className="absolute text-[8px] lg:text-[10px] font-medium text-white/80">{card.trend.value}%</span>
+                             <span className="absolute text-[8px] lg:text-[11px] font-medium text-white/80">{card.trend.value}%</span>
                            </div>
                          </div>
                       )}
@@ -527,7 +527,7 @@ export function DashboardPage() {
                        <div className="w-1.5 h-1.5 rounded-full bg-sky-400 mt-1.5 shrink-0" />
                        <div className="min-w-0 flex-1">
                          <p className="text-sm text-white/80 truncate">{actionLabel(tr, log.action)}</p>
-                         <p className="text-[10px] text-white/40 mt-1">{new Date(log.timestamp).toLocaleTimeString()}</p>
+                         <p className="text-[11px] text-white/40 mt-1">{new Date(log.timestamp).toLocaleTimeString()}</p>
                        </div>
                     </div>
                   ))}
@@ -544,7 +544,7 @@ export function DashboardPage() {
                     <div key={app.id} className="p-3 bg-black/40 rounded-xl border border-white/5 flex flex-col gap-2">
                        <div className="flex justify-between items-center">
                          <p className="text-sm font-medium text-white truncate pr-2">{app.title}</p>
-                         <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 text-[10px] shrink-0">{tr('db.pending')}</Badge>
+                         <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/20 text-[11px] shrink-0">{tr('db.pending')}</Badge>
                        </div>
                        <p className="text-xs text-white/50">{money(app.amount, app.currency)}</p>
                     </div>

@@ -106,7 +106,7 @@ export function LeadDetailPage() {
               <div className="relative z-10 flex justify-between">
                 {workflowStages.map((stage, idx) => (
                   <div key={stage} className="flex flex-col items-center gap-2">
-                    <div className={`size-6 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${
+                    <div className={`size-6 rounded-full flex items-center justify-center text-[11px] font-bold border transition-colors ${
                       idx <= currentStageIndex 
                         ? 'bg-sky-500 border-sky-400 text-white shadow-[0_0_10px_rgba(14,165,233,0.5)]' 
                         : 'bg-black/60 border-white/20 text-white/40'
@@ -137,7 +137,7 @@ export function LeadDetailPage() {
          </div>
       </Card>
 
-      <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-2 shrink-0 border-b border-white/10">
+      <div className="flex gap-1 overflow-x-auto custom-scrollbar shrink-0 border-b border-white/10 rounded-t-xl bg-black/40 backdrop-blur-md px-1 pt-1">
         {tabs.map(tab => (
           <button
             key={tab}

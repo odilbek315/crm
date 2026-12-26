@@ -274,7 +274,7 @@ export function DashboardLayout() {
           </div>
           <div className="hidden min-[380px]:block">
             <h1 className="font-display font-semibold text-sm leading-tight text-white tracking-wide">B2B CRM</h1>
-            <p className="text-[10px] text-white/50 uppercase tracking-widest">{t('app.enterprise')}</p>
+            <p className="text-[11px] text-white/50 uppercase tracking-widest">{t('app.enterprise')}</p>
           </div>
         </div>
 
@@ -296,7 +296,7 @@ export function DashboardLayout() {
               onFocus={() => setShowSearch(true)}
             />
             <div className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:flex items-center gap-1 pointer-events-none">
-              <kbd className="hidden lg:inline-flex h-5 items-center gap-1 rounded border border-white/10 bg-white/5 px-1.5 font-mono text-[10px] font-medium text-white/50">
+              <kbd className="hidden lg:inline-flex h-5 items-center gap-1 rounded border border-white/10 bg-white/5 px-1.5 font-mono text-[11px] font-medium text-white/50">
                 {isMac ? <span className="text-xs">⌘</span> : 'Ctrl+'}K
               </kbd>
             </div>
@@ -307,7 +307,7 @@ export function DashboardLayout() {
               <div className="absolute top-full left-3 right-3 md:left-0 md:right-0 mt-2 bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-50 flex flex-col max-h-[80vh]">
                 {!searchQuery && (
                    <div className="p-3 border-b border-white/10">
-                     <p className="text-[10px] flex gap-2 font-medium text-white/40 uppercase tracking-widest px-2 mb-2">{t('search.quickActions')}</p>
+                     <p className="text-[11px] flex gap-2 font-medium text-white/40 uppercase tracking-widest px-2 mb-2">{t('search.quickActions')}</p>
                      <div className="grid grid-cols-2 gap-1.5">
                        <Button variant="ghost" className="justify-start h-8 text-xs text-white/70 hover:bg-white/10" onClick={() => { setShowSearch(false); navigate('/customers?new=1'); }}>
                          <Users className="size-3.5 mr-2" /> {t('search.newCustomer')}
@@ -334,7 +334,7 @@ export function DashboardLayout() {
 
                    {results.length > 0 && (
                       <div className="space-y-1">
-                        <p className="text-[10px] font-medium text-white/40 uppercase tracking-widest px-2 pt-2 pb-1">{t('search.results')}</p>
+                        <p className="text-[11px] font-medium text-white/40 uppercase tracking-widest px-2 pt-2 pb-1">{t('search.results')}</p>
                         {results.map(res => (
                           <button
                             key={res.id + res.type}
@@ -346,7 +346,7 @@ export function DashboardLayout() {
                           >
                              <div className="flex justify-between items-center w-full">
                                <span className="text-sm font-medium text-white group-hover:text-sky-400 transition-colors">{res.title}</span>
-                               <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/10 text-white/50">{t(`search.type.${res.type}`)}</span>
+                               <span className="text-[11px] px-1.5 py-0.5 rounded border border-white/10 text-white/50">{t(`search.type.${res.type}`)}</span>
                              </div>
                           </button>
                         ))}
@@ -378,7 +378,7 @@ export function DashboardLayout() {
 
             {showLanguage && (
               <div className="absolute right-0 mt-2 w-44 bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden p-1.5 z-50">
-                <div className="px-2 py-1.5 text-[10px] uppercase tracking-wider text-white/40 font-semibold">
+                <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-white/40 font-semibold">
                   {t('language.label')}
                 </div>
                 {languages.map((item) => (
@@ -394,7 +394,7 @@ export function DashboardLayout() {
                     )}
                   >
                     <span>{item.label}</span>
-                    <span className="text-[10px] font-bold">{item.shortLabel}</span>
+                    <span className="text-[11px] font-bold">{item.shortLabel}</span>
                   </button>
                 ))}
               </div>
@@ -423,7 +423,7 @@ export function DashboardLayout() {
                        className={cn('w-full text-left px-4 py-3 border-b border-white/5 hover:bg-white/5 transition-colors', !n.readAt && 'bg-sky-500/5')}>
                        <p className={cn('text-sm', n.readAt ? 'text-white/60' : 'text-white')}>{t(`nt.${n.kind}`, { who: n.actorName ?? t('nt.someone') })}</p>
                        <p className="text-xs text-white/50 truncate">{n.title}</p>
-                       <p className="text-[10px] text-white/30 mt-0.5">{new Date(n.createdAt).toLocaleString()}</p>
+                       <p className="text-[11px] text-white/30 mt-0.5">{new Date(n.createdAt).toLocaleString()}</p>
                      </button>
                    ))}
                 </div>
@@ -438,7 +438,7 @@ export function DashboardLayout() {
               </div>
               <div className="hidden sm:block text-left mr-1">
                 <p className="text-sm font-medium leading-none text-white">{displayName}</p>
-                <p className="text-[10px] text-white/50 mt-1 uppercase tracking-wider">{currentTenant?.name}</p>
+                <p className="text-[11px] text-white/50 mt-1 uppercase tracking-wider">{currentTenant?.name}</p>
               </div>
               <ChevronDown className="size-4 text-white/40 hidden sm:block group-hover:text-white/80 transition-colors" />
             </button>
@@ -448,7 +448,7 @@ export function DashboardLayout() {
                 <div className="px-4 py-4 border-b border-white/10 bg-gradient-to-br from-indigo-500/10 to-transparent">
                   <p className="text-sm font-medium text-white">{displayName}</p>
                   <p className="text-xs text-white/50 mt-1">{user?.email}</p>
-                  <div className="mt-2 text-[10px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 rounded inline-block px-1.5 py-0.5">
+                  <div className="mt-2 text-[11px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 rounded inline-block px-1.5 py-0.5">
                     {user?.role}
                   </div>
                 </div>
@@ -520,7 +520,7 @@ export function DashboardLayout() {
           <nav className={cn("relative z-10 flex-1 overflow-y-auto pb-4 flex flex-col gap-2 custom-scrollbar", isMobile ? "pt-6 px-3" : "pt-24", !isMobile && (sidebarOpen ? "px-4" : "px-2"))}>
             {(platformMe?.admin ? [...navGroups, { titleKey: 'nav.group.platform', items: [{ icon: Server, labelKey: 'nav.platform', href: '/platform' }] }] : navGroups).map((group, i) => (
               <div key={i} className="mb-2">
-                <p className={cn("text-[10px] uppercase font-semibold text-white/30 tracking-wider mb-2 px-3", !sidebarOpen && "hidden")}>
+                <p className={cn("text-[11px] uppercase font-semibold text-white/30 tracking-wider mb-2 px-3", !sidebarOpen && "hidden")}>
                   {t(group.titleKey)}
                 </p>
                 <div className="flex flex-col gap-0.5">
@@ -556,7 +556,7 @@ export function DashboardLayout() {
             {sidebarOpen && (
               <div className="mb-2">
                 <button type="button" onClick={() => setShowSoon((v) => !v)} aria-expanded={showSoon}
-                  className="w-full flex items-center justify-between text-[10px] uppercase font-semibold text-white/30 hover:text-white/60 tracking-wider py-2 px-3">
+                  className="w-full flex items-center justify-between text-[11px] uppercase font-semibold text-white/30 hover:text-white/60 tracking-wider py-2 px-3">
                   <span>{t('soon.title')} ({comingSoon.length})</span>
                   <ChevronDown className={cn("size-3 transition-transform", showSoon && "rotate-180")} />
                 </button>

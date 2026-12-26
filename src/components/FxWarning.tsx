@@ -23,7 +23,7 @@ export function FxWarning() {
   if (!data?.missing.length || !isMoneyRoute(pathname) || dismissed === list) return null;
   const dismiss = () => { try { sessionStorage.setItem(KEY, list); } catch { /* saqlab bo'lmasa ham yopiladi */ } setDismissed(list); };
   return (
-    <div role="alert" data-testid="fx-warning" className="mb-4 flex items-start sm:items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 sm:px-4 py-2 text-sm text-amber-200">
+    <div role="alert" data-testid="fx-warning" className="mb-4 flex items-start sm:items-center gap-3 rounded-lg border border-amber-500/30 bg-surface bg-[linear-gradient(rgb(245_158_11/0.14),rgb(245_158_11/0.14))] px-3 sm:px-4 py-2 text-sm text-amber-200">
       <AlertTriangle className="size-4 shrink-0 mt-0.5 sm:mt-0" />
       <span className="flex-1 min-w-0">{t('fx.missing', { list, base: data.base })} <Link to="/settings?tab=org" className="underline whitespace-nowrap">{t('fx.openSettings')}</Link></span>
       <button type="button" onClick={dismiss} aria-label={t('fx.dismiss')} title={t('fx.dismiss')} data-testid="fx-dismiss"

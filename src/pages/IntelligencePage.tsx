@@ -75,7 +75,7 @@ export function IntelligencePage() {
                        <div>
                          <h4 className="font-semibold text-white">{agent.role.replace(/([A-Z])/g, ' $1').trim()}</h4>
                          <div className="flex items-center gap-2 mt-1">
-                           <Badge className={`text-[10px] uppercase font-semibold ${
+                           <Badge className={`text-[11px] uppercase font-semibold ${
                              agent.status === 'Online' ? 'bg-emerald-500/10 text-emerald-400' :
                              agent.status === 'Processing' ? 'bg-amber-500/10 text-amber-400' :
                              'bg-white/10 text-white/50'
@@ -119,7 +119,7 @@ export function IntelligencePage() {
                     <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border border-white/10 bg-black/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]">
                       <div className="flex items-center justify-between mb-1">
                         <span className="text-xs text-white/50">{insight.agentRole}</span>
-                        <span className="text-[10px] text-white/30">{new Date(insight.createdAt).toLocaleTimeString()}</span>
+                        <span className="text-[11px] text-white/30">{new Date(insight.createdAt).toLocaleTimeString()}</span>
                       </div>
                       <p className="text-sm font-semibold text-white/90 leading-tight mb-2">{insight.title}</p>
                       <p className="text-xs text-white/60">{insight.description}</p>
