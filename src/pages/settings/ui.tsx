@@ -12,7 +12,7 @@ export function Notice({ error, ok }: { error?: unknown; ok?: string | null }) {
   if (!error && !ok) return null;
   return (
     <div role={error ? 'alert' : 'status'} className={`rounded-md px-3 py-2 text-sm border ${error ? 'text-red-300 bg-red-500/10 border-red-500/20' : 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'}`}>
-      {error ? apiErrorMessage(error) : ok}
+      {error ? (typeof error === 'string' ? error : apiErrorMessage(error)) : ok}
     </div>
   );
 }

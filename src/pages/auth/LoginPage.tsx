@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { ArrowRight, Mail, Lock, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
-import { AuthField, AuthMessage, authButtonClass } from './AuthField';
+import { AuthField, AuthMessage, PasswordField, authButtonClass, rules, useFieldErrors } from './AuthField';
+import { apiErrorMessage } from '../../lib/api';
 import { useAuthConfig } from '../../frontend/hooks/useAuthConfig';
 
 export default function LoginPage() {
@@ -18,11 +19,18 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const formRef = useRef<HTMLFormElement>(null);
+  const { errors, onBlur, validate } = useFieldErrors({
+    email: () => (needCode ? undefined : rules.email(t, email)),
+    password: () => (needCode ? undefined : rules.required(t, password)),
+    code: () => (needCode ? rules.required(t, code) : undefined),
+  });
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
+    if (!validate(formRef.current)) return;
+    setLoading(true);
     try {
       await login(email, password, needCode ? code : undefined);
       navigate('/');
@@ -30,8 +38,7 @@ export default function LoginPage() {
       const data = err?.response?.data;
       if (data?.code === 'mfa_required') { setNeedCode(true); }
       else if (data?.code === 'email_not_verified') setError(t('au.err.unverified'));
-      else if (err?.response?.status === 429) setError(t('au.err.tooMany'));
-      else setError(data?.title ?? t('au.err.login'));
+      else setError(apiErrorMessage(err, t('au.err.login')));
     } finally {
       setLoading(false);
     }
@@ -46,16 +53,18 @@ export default function LoginPage() {
         </p>
       </div>
 
-      <form onSubmit={handleLogin} className="mt-8 space-y-6">
+      <form ref={formRef} onSubmit={handleLogin} noValidate className="mt-8 space-y-6">
         {error && <AuthMessage kind="error">{error}</AuthMessage>}
         <div className="space-y-4">
           {!needCode ? (
             <>
               <AuthField label={t('au.email')} icon={<Mail />} type="email" autoComplete="email" required
-                value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alex@b2b-crm.uz" />
+                value={email} onChange={(e) => setEmail(e.target.value)} onBlur={onBlur('email')}
+                error={errors.email} placeholder={t('au.ph.email')} />
               <div>
-                <AuthField label={t('au.password')} icon={<Lock />} type="password" autoComplete="current-password" required
-                  value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••" />
+                <PasswordField label={t('au.password')} icon={<Lock />} autoComplete="current-password" required
+                  value={password} onChange={(e) => setPassword(e.target.value)} onBlur={onBlur('password')}
+                  error={errors.password} />
                 <div className="mt-2 text-right">
                   <Link to="/auth/forgot-password" className="text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors">
                     {t('au.forgot')}
@@ -65,7 +74,7 @@ export default function LoginPage() {
             </>
           ) : (
             <AuthField label={t('au.mfaCode')} icon={<ShieldCheck />} inputMode="text" autoComplete="one-time-code" required autoFocus
-              value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
+              value={code} onChange={(e) => setCode(e.target.value)} error={errors.code} placeholder="123456" />
           )}
         </div>
 

@@ -106,11 +106,41 @@ export async function listAll<T = any>(path: string, params: Record<string, unkn
 /** Server xabari (title) yoki tarmoq/noma'lum xato uchun joriy tildagi umumiy matn. */
 export function apiErrorMessage(err: unknown, fallback?: string): string {
   const e = err as AxiosError<any>;
+  const status = e?.response?.status;
+  const code = e?.response?.data?.code;
+  // Ma'lum kodlar va 429 — har doim joriy tilda (server matni faqat o'zbekcha; 429 da ASP.NET inglizcha "Too Many Requests" qaytaradi)
+  if (typeof code === 'string' && code in CODE) return errorText(code);
+  if (status === 429) return errorText('login_throttled');
   const title = e?.response?.data?.title;
-  if (typeof title === 'string' && title) return title;
+  if (typeof title === 'string' && title && status !== undefined && status < 500) return title;
   if (fallback) return fallback;
   return e?.response ? errorText('server') : e?.request ? errorText('network') : errorText('generic');
 }
+
+/** Faqat ma'lum kod bo'lsa tarjima qilingan matn (sahifa o'z xabarini tanlashi uchun), aks holda undefined. */
+export function apiErrorCode(err: unknown): string | undefined {
+  const code = (err as AxiosError<any>)?.response?.data?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+// Server xato kodlari → [uz, ru, en]. Kirill uz dan avtomatik.
+const CODE: Record<string, [string, string, string]> = {
+  login_throttled: ["Juda ko'p urinish. Birozdan so'ng qayta urinib ko'ring.", 'Слишком много попыток. Повторите позже.', 'Too many attempts. Please try again later.'],
+  invalid_input: ["Ma'lumotlar noto'g'ri. Maydonlarni tekshiring.", 'Неверные данные. Проверьте поля.', 'Invalid data. Please check the fields.'],
+  invalid_link: ["Havola yaroqsiz yoki muddati tugagan", 'Ссылка недействительна или устарела', 'The link is invalid or has expired'],
+  weak_password: ["Parol kamida 10 belgidan iborat bo'lishi kerak", 'Пароль должен содержать не менее 10 символов', 'Password must be at least 10 characters'],
+  same_password: ['Yangi parol joriy paroldan farq qilishi kerak', 'Новый пароль должен отличаться от текущего', 'The new password must differ from the current one'],
+  invalid_credentials: ["Email yoki parol noto'g'ri", 'Неверный email или пароль', 'Incorrect email or password'],
+  mfa_required: ['Ikki bosqichli kod kerak', 'Нужен код двухэтапной проверки', 'A two-step code is required'],
+  mfa_invalid: ["Kod noto'g'ri", 'Неверный код', 'Incorrect code'],
+  reauth_failed: ["Parol yoki kod noto'g'ri", 'Неверный пароль или код', 'Incorrect password or code'],
+  invalid_email: ["Email manzili noto'g'ri", 'Неверный адрес email', 'Invalid email address'],
+  invite_invalid: ["Taklif havolasi yaroqsiz yoki muddati tugagan. Administratordan yangi taklif so'rang.", 'Ссылка-приглашение недействительна или устарела. Попросите новое приглашение у администратора.', 'The invitation link is invalid or has expired. Ask the administrator for a new one.'],
+  invite_email_mismatch: ["Taklif boshqa email uchun yuborilgan. Taklif kelgan email bilan tizimga kiring.", 'Приглашение отправлено на другой email. Войдите с адресом, на который пришло приглашение.', 'The invitation was sent to a different email. Sign in with the invited address.'],
+  already_member: ["Siz bu korxonaga allaqachon a'zosiz", 'Вы уже состоите в этой организации', 'You are already a member of this organisation'],
+  login_required: ["Bu email bilan hisob mavjud: avval tizimga kiring", 'Аккаунт с этим email уже существует: сначала войдите', 'An account with this email exists: please sign in first'],
+  plan_limit: ["Korxona tarifida foydalanuvchilar soni to'lgan — administratorga murojaat qiling", 'Лимит пользователей тарифа исчерпан — обратитесь к администратору', "The plan's user limit is reached — contact the administrator"],
+};
 
 // i18n kontekstidan tashqarida (api qatlami): joriy til localStorage'dan
 const ERR: Record<string, [string, string, string]> = {
@@ -118,9 +148,9 @@ const ERR: Record<string, [string, string, string]> = {
   network: ["Server bilan aloqa yo'q. Internetni tekshiring.", 'Нет связи с сервером. Проверьте интернет.', 'Cannot reach the server. Check your connection.'],
   server: ['Serverda xatolik yuz berdi', 'Ошибка на сервере', 'Server error'],
 };
-function errorText(kind: keyof typeof ERR): string {
+function errorText(kind: string): string {
   const lang = typeof localStorage !== 'undefined' ? localStorage.getItem('crm-language') : null;
-  const [uz, ru, en] = ERR[kind];
+  const [uz, ru, en] = ERR[kind] ?? CODE[kind] ?? ERR.generic;
   return lang === 'ru' ? ru : lang === 'en' ? en : lang === 'uz-Cyrl' ? latinToCyrillicUz(uz) : uz;
 }
 

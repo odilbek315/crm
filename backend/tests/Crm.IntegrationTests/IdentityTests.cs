@@ -335,6 +335,169 @@ public class IdentityTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.Post("/api/v1/orgs/current/invites", new { email = Email(), roleId = SystemRoles.Admin })).StatusCode);
     }
 
+    [Fact]
+    public async Task Invite_preview_shows_org_and_masked_email_only_for_valid_token()
+    {
+        var (owner, _, _) = await Onboard(f, org: "Preview Savdo");
+        var invitee = $"ali{Guid.NewGuid():N}@firma.uz";
+        await owner.Post("/api/v1/orgs/current/invites", new { email = invitee, roleId = SystemRoles.Sales });
+        var token = f.Mail.Token(invitee);
+        var anon = await ApiClient.Create(f);
+
+        var r = await anon.Post("/api/v1/auth/invite-preview", new { token });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var j = await ApiClient.Json(r);
+        Assert.Equal("Preview Savdo", j.GetProperty("orgName").GetString());
+        var masked = j.GetProperty("email").GetString()!;
+        Assert.StartsWith("al", masked);
+        Assert.EndsWith("@firma.uz", masked);
+        Assert.DoesNotContain(invitee[..^"@firma.uz".Length], masked); // to'liq manzil oshkor emas
+        Assert.False(j.GetProperty("hasAccount").GetBoolean());
+
+        // preview taklifni ishlatib yubormaydi
+        Assert.Equal(HttpStatusCode.OK, (await anon.Post("/api/v1/auth/invite-preview", new { token })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anon.Post("/api/v1/auth/accept-invite", new { token, name = "Ali", password = Pw })).StatusCode);
+
+        // qabul qilingan, soxta, bo'sh va juda uzun token — bir xil javob
+        foreach (var bad in new[] { token, "nope", "", new string('a', 300) })
+        {
+            var b = await (await ApiClient.Create(f)).Post("/api/v1/auth/invite-preview", new { token = bad });
+            Assert.Equal(HttpStatusCode.BadRequest, b.StatusCode);
+            Assert.Contains("invite_invalid", await b.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Invite_preview_reports_existing_account()
+    {
+        var (owner, _, _) = await Onboard(f, org: "Has Acc");
+        var (_, otherEmail, _) = await Onboard(f, org: "Other Acc");
+        await owner.Post("/api/v1/orgs/current/invites", new { email = otherEmail, roleId = SystemRoles.Viewer });
+        var j = await ApiClient.Json(await (await ApiClient.Create(f)).Post("/api/v1/auth/invite-preview", new { token = f.Mail.Token(otherEmail) }));
+        Assert.True(j.GetProperty("hasAccount").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("ali.valiyev@firma.uz", "al*****@firma.uz")]
+    [InlineData("abc@x.uz", "ab*****@x.uz")]
+    [InlineData("ab@x.uz", "a*****@x.uz")]
+    [InlineData("a@x.uz", "a*****@x.uz")]
+    [InlineData("bad", "*****")]
+    public void Mask_email(string input, string expected) => Assert.Equal(expected, IdentityEndpoints.MaskEmail(input));
+
+    [Fact]
+    public async Task Change_password_requires_current_password_and_signs_out_other_devices()
+    {
+        var (c, email, orgId) = await Onboard(f);
+        var other = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.OK, (await other.Post("/api/v1/auth/login", new { email, password = Pw })).StatusCode);
+
+        // anonim — mumkin emas
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await ApiClient.Create(f)).Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = "brand-new-password-1" })).StatusCode);
+        // noto'g'ri joriy parol
+        var wrong = await c.Post("/api/v1/auth/change-password", new { currentPassword = "wrong-password-xx", newPassword = "brand-new-password-1" });
+        Assert.Equal(HttpStatusCode.Forbidden, wrong.StatusCode);
+        Assert.Contains("reauth_failed", await wrong.Content.ReadAsStringAsync());
+        // kuchsiz va bir xil parol
+        Assert.Contains("weak_password", await (await c.Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = "short" })).Content.ReadAsStringAsync());
+        Assert.Contains("same_password", await (await c.Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = Pw })).Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await c.Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = "brand-new-password-1" })).StatusCode);
+        // shu qurilma ishlashda davom etadi (shu korxona bilan), boshqasi chiqarildi
+        var me = await c.Get("/api/v1/auth/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        Assert.Equal(orgId, (await ApiClient.Json(me)).GetProperty("activeOrgId").GetGuid());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await other.Get("/api/v1/auth/me")).StatusCode);
+        // eski parol ishlamaydi, yangisi ishlaydi; xabar xati yuborildi
+        var fresh = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await fresh.Post("/api/v1/auth/login", new { email, password = Pw })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await fresh.Post("/api/v1/auth/login", new { email, password = "brand-new-password-1" })).StatusCode);
+        Assert.Contains(f.Mail.All, m => m.To == email && m.Subject.Contains("parolingiz o'zgartirildi"));
+    }
+
+    [Fact]
+    public async Task Change_password_wrong_attempts_lock_the_account_and_locked_attempts_do_not_extend_it()
+    {
+        var (c, email, _) = await Onboard(f);
+        for (var i = 0; i < 5; i++)
+            await c.Post("/api/v1/auth/change-password", new { currentPassword = "wrong-password-xx", newPassword = "brand-new-password-1" });
+        // to'g'ri parol bilan ham — bloklangan
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = "brand-new-password-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await ApiClient.Create(f)).Post("/api/v1/auth/login", new { email, password = Pw })).StatusCode);
+
+        // blok paytidagi urinishlar blok muddatini uzaytirmaydi (o'g'irlangan sessiya bilan egasini abadiy bloklab bo'lmaydi)
+        var lockedUntil = (DateTime)(await f.Scalar($"select locked_until from users where email='{email}'"))!;
+        await Task.Delay(1100);
+        for (var i = 0; i < 3; i++)
+            await c.Post("/api/v1/auth/change-password", new { currentPassword = "wrong-password-xx", newPassword = "brand-new-password-1" });
+        Assert.Equal(lockedUntil, (DateTime)(await f.Scalar($"select locked_until from users where email='{email}'"))!);
+    }
+
+    [Fact]
+    public async Task Change_password_kills_other_refresh_tokens_and_pending_reset_links()
+    {
+        var (c, email, _) = await Onboard(f);
+        var other = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.OK, (await other.Post("/api/v1/auth/login", new { email, password = Pw })).StatusCode);
+        // hujumchi oldinroq tiklash havolasini qo'lga kiritgan
+        Assert.Equal(HttpStatusCode.Accepted, (await (await ApiClient.Create(f)).Post("/api/v1/auth/forgot-password", new { email })).StatusCode);
+        var resetToken = f.Mail.Token(email);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await c.Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = "brand-new-password-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await other.Post("/api/v1/auth/refresh")).StatusCode);
+        var reset = await (await ApiClient.Create(f)).Post("/api/v1/auth/reset-password", new { token = resetToken, password = "attacker-password-1" });
+        Assert.Equal(HttpStatusCode.BadRequest, reset.StatusCode);
+        Assert.Contains("invalid_link", await reset.Content.ReadAsStringAsync());
+        // shu qurilmaning yangi refresh'i ishlaydi
+        Assert.Equal(HttpStatusCode.OK, (await c.Post("/api/v1/auth/refresh")).StatusCode);
+        // audit: faol korxonada yozuv bor
+        Assert.Equal(1L, await f.Scalar($"select count(*) from audit_log a join users u on u.id::text=a.entity_id where u.email='{email}' and a.action='user.password_changed'"));
+    }
+
+    [Fact]
+    public async Task Change_password_requires_csrf_and_second_factor_when_enabled()
+    {
+        var (c, _, _) = await Onboard(f);
+        var body = new { currentPassword = Pw, newPassword = "brand-new-password-1" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Post("/api/v1/auth/change-password", body, csrf: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Post("/api/v1/auth/change-password", body, origin: "https://evil.test")).StatusCode);
+
+        var setup = await ApiClient.Json(await c.Post("/api/v1/auth/mfa/setup"));
+        var secret = FromBase32(setup.GetProperty("secret").GetString()!);
+        Assert.True((await c.Post("/api/v1/auth/mfa/enable", new { code = Totp.Code(secret, Totp.CurrentStep(DateTimeOffset.UtcNow)) })).IsSuccessStatusCode);
+        var noCode = await c.Post("/api/v1/auth/change-password", body);
+        Assert.Equal(HttpStatusCode.Forbidden, noCode.StatusCode);
+        Assert.Contains("mfa_required", await noCode.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = "brand-new-password-1", code = "000000" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Removed_member_gets_no_org_bound_session_after_password_change()
+    {
+        var (owner, _, _) = await Onboard(f, org: "Rm Org");
+        var memberEmail = Email();
+        await owner.Post("/api/v1/orgs/current/invites", new { email = memberEmail, roleId = SystemRoles.Sales });
+        var m = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.OK, (await m.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(memberEmail), name = "M", password = Pw })).StatusCode);
+        await f.Sql($"update memberships set status='suspended' where user_id=(select id from users where email='{memberEmail}')");
+        Assert.Equal(HttpStatusCode.NoContent, (await m.Post("/api/v1/auth/change-password", new { currentPassword = Pw, newPassword = "brand-new-password-1" })).StatusCode);
+        var me = await ApiClient.Json(await m.Get("/api/v1/auth/me"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, me.GetProperty("activeOrgId").ValueKind);
+    }
+
+    [Fact]
+    public async Task Invites_of_orgs_being_deleted_cannot_be_previewed_or_accepted()
+    {
+        var (owner, _, orgId) = await Onboard(f, org: "Susp Org");
+        var invitee = Email();
+        await owner.Post("/api/v1/orgs/current/invites", new { email = invitee, roleId = SystemRoles.Sales });
+        var token = f.Mail.Token(invitee);
+        await f.Sql($"update organizations set status='deleting', purge_after=now()+interval '30 days' where id='{orgId}'");
+        var anon = await ApiClient.Create(f);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.Post("/api/v1/auth/invite-preview", new { token })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.Post("/api/v1/auth/accept-invite", new { token, name = "X", password = Pw })).StatusCode);
+    }
+
     static string ReadCookie(ApiClient c, string name, string path) =>
         c.Jar.GetCookies(new Uri("https://localhost" + path)).Cast<System.Net.Cookie>().Single(x => x.Name == name).Value;
 }
@@ -349,6 +512,26 @@ public class RateLimitTests(RateLimitTests.LowLimitFactory f) : IClassFixture<Ra
         var c = await ApiClient.Create(f);
         var codes = new List<HttpStatusCode>();
         for (var i = 0; i < 6; i++) codes.Add((await c.Post("/api/v1/auth/login", new { email = "x@y.uz", password = "wrong-password-1" })).StatusCode);
+        Assert.Contains(HttpStatusCode.TooManyRequests, codes);
+    }
+
+    [Fact]
+    public async Task Refresh_has_its_own_limit_so_offices_behind_one_ip_are_not_signed_out()
+    {
+        // Umumiy auth chegarasi 3/daq; refresh unga qo'shilmaydi va undan to'smaydi
+        var c = await ApiClient.Create(f);
+        var codes = new List<HttpStatusCode>();
+        for (var i = 0; i < 8; i++) codes.Add((await c.Post("/api/v1/auth/refresh")).StatusCode);
+        Assert.DoesNotContain(HttpStatusCode.TooManyRequests, codes);
+        Assert.All(codes, x => Assert.Equal(HttpStatusCode.Unauthorized, x)); // cookie yo'q — 401, lekin 429 emas
+    }
+
+    [Fact]
+    public async Task New_auth_endpoints_are_rate_limited()
+    {
+        var c = await ApiClient.Create(f);
+        var codes = new List<HttpStatusCode>();
+        for (var i = 0; i < 6; i++) codes.Add((await c.Post("/api/v1/auth/invite-preview", new { token = "x" })).StatusCode);
         Assert.Contains(HttpStatusCode.TooManyRequests, codes);
     }
 }

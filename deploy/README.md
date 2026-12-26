@@ -58,6 +58,8 @@ Qo'shimcha (kerak bo'lsa `compose.uat.yml` ning `x-api-env` bo'limiga `Bo'lim__K
 | `Captcha__Register` / `Captcha__ForgotPassword` | true / true | Kalitlar berilganda qaysi sahifalarda talab qilinadi |
 | `PublicWebhooks__RateLimitPerMinute` | 300 | Telegram webhooki chegarasi — har bir bot (hook) alohida |
 | `PublicForms__RateLimitPerMinute` | 30 | Sayt formalari chegarasi (IP bo'yicha) |
+| `Auth__RateLimitPerMinute` | 10 | Kirish/ro'yxatdan o'tish/tiklash/taklif so'rovlari chegarasi (IP bo'yicha, daqiqada) |
+| `Auth__RefreshRateLimitPerMinute` | 120 | Sessiya yangilash (`/auth/refresh`) chegarasi — ofis NAT orqasidagi ko'p xodim uchun alohida |
 | `ApiKeys__FailedPerMinutePerIp` | 20 | Noto'g'ri API kalit urinishlari (IP bo'yicha) — 429 |
 | `Ai__PlatformHourlyLimitPerUser` / `Ai__PlatformHourlyLimitPerOrg` | 30 / 200 | Platforma (umumiy) AI kaliti soatlik kvotasi; o'z kalitini ulagan korxonaga ta'sir qilmaydi |
 

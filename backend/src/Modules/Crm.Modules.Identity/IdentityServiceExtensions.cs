@@ -51,6 +51,9 @@ public static class IdentityServiceExtensions
             rl.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = o.RateLimitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            rl.AddPolicy("refresh", http => RateLimitPartition.GetFixedWindowLimiter(
+                "rt:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = o.RefreshRateLimitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
 
         var tokens = new TokenService(o);

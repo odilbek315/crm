@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { Lock, ShieldCheck } from 'lucide-react';
+import { AuthField, PasswordField, rules, useFieldErrors } from '../auth/AuthField';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, apiErrorCode } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { useSessions } from '../../frontend/hooks/useOrgAdmin';
@@ -58,6 +60,58 @@ function MfaSection() {
       ) : (
         <button className={btnPrimary} disabled={start.isPending} onClick={() => start.mutate()}>{tr('sec.setupStart')}</button>
       )}
+    </Section>
+  );
+}
+
+/** Parolni o'zgartirish: joriy parol shart; muvaffaqiyatda boshqa qurilmalar chiqariladi, shu qurilma qoladi. */
+function ChangePasswordSection() {
+  const { t: tr } = useI18n();
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const mfa = !!user?.mfaEnabled;
+  const [current, setCurrent] = useState('');
+  const [code, setCode] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [done, setDone] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { errors, onBlur, validate, reset } = useFieldErrors({
+    current: () => rules.required(tr, current),
+    code: () => (mfa ? rules.required(tr, code) : undefined),
+    next: () => rules.password(tr, next) ?? (next && next === current ? tr('sec.pw.same') : undefined),
+    confirm: () => rules.confirm(tr, confirm, next),
+  });
+  const change = useMutation({
+    mutationFn: async () => api.post('/auth/change-password', { currentPassword: current, newPassword: next, ...(mfa ? { code: code.trim() } : {}) }),
+    onSuccess: () => {
+      setCurrent(''); setCode(''); setNext(''); setConfirm(''); setDone(true); reset();
+      void qc.invalidateQueries({ queryKey: ['auth', 'sessions'] });
+    },
+  });
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setDone(false);
+    if (validate(formRef.current)) change.mutate();
+  };
+  return (
+    <Section title={tr('sec.pw.title')} hint={tr('sec.pw.hint')}>
+      <Notice error={apiErrorCode(change.error) === 'reauth_failed' ? tr(mfa ? 'sec.pw.wrongCurrentOrCode' : 'sec.pw.wrongCurrent') : change.error} ok={done ? tr('sec.pw.done') : null} />
+      <form ref={formRef} onSubmit={submit} noValidate className="grid gap-4 md:grid-cols-3" data-testid="change-password">
+        <PasswordField label={tr('au.currentPw')} icon={<Lock />} autoComplete="current-password" required maxLength={128}
+          value={current} onChange={(e) => setCurrent(e.target.value)} onBlur={onBlur('current')} error={errors.current} />
+        <PasswordField label={tr('au.newPassword10')} icon={<Lock />} autoComplete="new-password" required minLength={10} maxLength={128}
+          value={next} onChange={(e) => setNext(e.target.value)} onBlur={onBlur('next')} error={errors.next} />
+        <PasswordField label={tr('au.confirmPw')} icon={<Lock />} autoComplete="new-password" required maxLength={128}
+          value={confirm} onChange={(e) => setConfirm(e.target.value)} onBlur={onBlur('confirm')} error={errors.confirm} />
+        {mfa && (
+          <AuthField label={tr('sec.codeOrRecovery')} icon={<ShieldCheck />} autoComplete="one-time-code" required maxLength={64}
+            value={code} onChange={(e) => setCode(e.target.value)} onBlur={onBlur('code')} error={errors.code} />
+        )}
+        <div className="md:col-span-3">
+          <button type="submit" className={btnPrimary} disabled={change.isPending}>{change.isPending ? tr('au.checking') : tr('sec.pw.submit')}</button>
+        </div>
+      </form>
     </Section>
   );
 }
@@ -124,5 +178,5 @@ function DeleteAccountSection() {
 }
 
 export function SecurityTab() {
-  return <div className="space-y-6"><PendingOrgDeletions /><MfaSection /><SessionsSection /><DeleteAccountSection /></div>;
+  return <div className="space-y-6"><PendingOrgDeletions /><ChangePasswordSection /><MfaSection /><SessionsSection /><DeleteAccountSection /></div>;
 }

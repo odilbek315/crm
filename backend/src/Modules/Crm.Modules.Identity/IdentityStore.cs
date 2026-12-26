@@ -10,6 +10,7 @@ public sealed record MembershipRow(Guid OrgId, string OrgName, string Role, bool
 public sealed record SessionRow(Guid Id, Guid UserId, Guid FamilyId, Guid? OrgId);
 public sealed record SessionInfo(Guid Id, string? Ip, string? UserAgent, DateTimeOffset LastActive, DateTimeOffset ExpiresAt);
 public sealed record InviteRow(Guid Id, Guid OrgId, string Email, Guid RoleId, Guid? TeamId, Guid InvitedBy);
+public sealed record InvitePreviewRow(string OrgName, string Email, DateTimeOffset ExpiresAt, bool HasAccount);
 public enum RotateStatus { Ok, Invalid, Reuse }
 public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, AlreadyMember, PlanLimit, InviterRevoked }
 
@@ -98,6 +99,26 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         await using var cmd = Cmd("update users set password_hash=@h, failed_logins=0, locked_until=null where id=@i", c);
         cmd.Parameters.AddWithValue("h", hash); cmd.Parameters.AddWithValue("i", userId);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Parolni almashtirish bitta tranzaksiyada: yangi xesh, barcha sessiyalar bekor, ishlatilmagan tiklash havolalari bekor
+    /// (eski havola bilan qayta egallab bo'lmaydi), faol korxona bo'lsa — audit yozuvi. Bekor qilinmaydi (CancellationToken.None):
+    /// yarim bajarilgan holat (parol yangi, sessiyalar eski) qolmasin.
+    /// </summary>
+    public async Task ChangePassword(Guid userId, string hash, Guid? auditOrg, string? ip)
+    {
+        var ct = CancellationToken.None;
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(auditOrg, userId), ct);
+        await using var _ = conn; await using var __ = tx;
+        await using (var u = Cmd("update users set password_hash=@h, failed_logins=0, locked_until=null where id=@i", conn, tx))
+        { u.Parameters.AddWithValue("h", hash); u.Parameters.AddWithValue("i", userId); await u.ExecuteNonQueryAsync(ct); }
+        await using (var s = Cmd("update sessions set revoked_at=now() where user_id=@u and revoked_at is null", conn, tx))
+        { s.Parameters.AddWithValue("u", userId); await s.ExecuteNonQueryAsync(ct); }
+        await using (var t = Cmd("update email_tokens set used_at=now() where user_id=@u and purpose='reset' and used_at is null", conn, tx))
+        { t.Parameters.AddWithValue("u", userId); await t.ExecuteNonQueryAsync(ct); }
+        if (auditOrg is not null) await AuditLog.Append(conn, tx, "user.password_changed", "user", userId.ToString(), null, ip, ct);
+        await tx.CommitAsync(ct);
     }
 
     // ---------- email tokenlari ----------
@@ -375,6 +396,26 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         await tx.CommitAsync(ct);
     }
 
+    /// <summary>
+    /// Taklif sahifasi uchun ko'rinish: faqat token egasi (havola kelgan odam) korxona nomi va emailni ko'radi.
+    /// Taklif o'zgarmaydi (faqat o'qiladi); yaroqsiz/ishlatilgan/muddati o'tgan bo'lsa null.
+    /// </summary>
+    public async Task<InvitePreviewRow?> PreviewInvite(byte[] tokenHash, CancellationToken ct)
+    {
+        var (conn, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(null, null), ct);
+        await using var _ = conn; await using var __ = tx;
+        await using (var s = Cmd("select set_config('app.invite_hash', @h, true)", conn, tx))
+        { s.Parameters.AddWithValue("h", Convert.ToHexString(tokenHash).ToLowerInvariant()); await s.ExecuteNonQueryAsync(ct); }
+        await using var q = Cmd("""
+            select o.name, i.email, i.expires_at, exists(select 1 from users u where u.email=i.email and u.status='active')
+            from invites i join organizations o on o.id=i.org_id
+            where i.token_hash=@h and i.accepted_at is null and i.expires_at>now() and o.deleted_at is null and o.status='active'
+            """, conn, tx);
+        q.Parameters.AddWithValue("h", tokenHash);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? new(r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2), r.GetBoolean(3)) : null;
+    }
+
     /// <summary>Taklifni qabul qilish: bitta tranzaksiyada. Mavjud foydalanuvchi (email mos bo'lsa) yoki yangi foydalanuvchi.</summary>
     public async Task<(AcceptStatus Status, Guid UserId, Guid OrgId)> AcceptInvite(
         byte[] tokenHash, Guid? existingUserId, (string Name, string PasswordHash)? newUser, CancellationToken ct)
@@ -385,7 +426,7 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         { s.Parameters.AddWithValue("h", Convert.ToHexString(tokenHash).ToLowerInvariant()); await s.ExecuteNonQueryAsync(ct); }
 
         InviteRow? inv = null;
-        await using (var q = Cmd("select id,org_id,email,role_id,team_id,invited_by from invites where token_hash=@h and accepted_at is null and expires_at>now()", conn, tx))
+        await using (var q = Cmd("select i.id,i.org_id,i.email,i.role_id,i.team_id,i.invited_by from invites i join organizations o on o.id=i.org_id where i.token_hash=@h and i.accepted_at is null and i.expires_at>now() and o.deleted_at is null and o.status='active'", conn, tx))
         {
             q.Parameters.AddWithValue("h", tokenHash);
             await using var r = await q.ExecuteReaderAsync(ct);

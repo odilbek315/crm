@@ -20,6 +20,7 @@ public sealed record DisableMfaRequest(string Password, string Code);
 public sealed record InviteRequest(string Email, Guid RoleId);
 public sealed record AcceptInviteRequest(string Token, string? Name, string? Password);
 public sealed record DeleteAccountRequest(string? Password, string? Code);
+public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword, string? Code = null);
 
 public sealed record CaptchaView(string Provider, string SiteKey, bool Register, bool ForgotPassword, bool WebForms);
 public sealed record AuthConfigView(string Registration, CaptchaView? Captcha);
@@ -48,8 +49,10 @@ public static class IdentityEndpoints
         g.MapPost("/forgot-password", ForgotPassword).RequireRateLimiting("auth");
         g.MapPost("/reset-password", ResetPassword).RequireRateLimiting("auth");
         g.MapPost("/login", Login).RequireRateLimiting("auth");
-        g.MapPost("/refresh", Refresh).RequireRateLimiting("auth");
+        g.MapPost("/refresh", Refresh).RequireRateLimiting("refresh");
         g.MapPost("/accept-invite", AcceptInvite).RequireRateLimiting("auth");
+        g.MapPost("/invite-preview", InvitePreview).RequireRateLimiting("auth");
+        g.MapPost("/change-password", ChangePassword).RequireAuthorization().RequireRateLimiting("auth");
         g.MapPost("/logout", Logout);
         g.MapPost("/logout-all", LogoutAll).RequireAuthorization();
         g.MapGet("/sessions", Sessions).RequireAuthorization();
@@ -119,7 +122,7 @@ public static class IdentityEndpoints
         var name = (req.Name ?? "").Trim();
         var org = (req.OrganizationName ?? "").Trim();
         if (!ValidEmail(email) || name.Length is < 1 or > 100 || org.Length is < 1 or > 100 || !ValidPassword(req.Password))
-            return Problem(400, "Ma'lumotlar noto'g'ri (parol kamida 10 belgi)");
+            return Problem(400, "Ma'lumotlar noto'g'ri (parol kamida 10 belgi)", "invalid_input");
         if (!await captcha.Verify("register", req.CaptchaToken, Ip(ctx), ct)) return Problem(400, "CAPTCHA tekshiruvidan o'ting", "captcha_required");
 
         var created = await store.Register(email, name, hasher.Hash(req.Password), org, ct);
@@ -141,9 +144,9 @@ public static class IdentityEndpoints
 
     private static async Task<IResult> VerifyEmail(TokenRequest req, IdentityStore store, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Havola yaroqsiz");
+        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Havola yaroqsiz", "invalid_link");
         var uid = await store.ConsumeEmailToken(TokenService.Hash(req.Token), "verify", ct);
-        if (uid is null) return Problem(400, "Havola yaroqsiz yoki muddati tugagan");
+        if (uid is null) return Problem(400, "Havola yaroqsiz yoki muddati tugagan", "invalid_link");
         await store.MarkEmailVerified(uid.Value, ct);
         return Results.NoContent();
     }
@@ -180,10 +183,10 @@ public static class IdentityEndpoints
 
     private static async Task<IResult> ResetPassword(ResetPasswordRequest req, IdentityStore store, PasswordHasher hasher, CancellationToken ct)
     {
-        if (!ValidPassword(req.Password)) return Problem(400, "Parol kamida 10 belgi bo'lishi kerak");
-        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Havola yaroqsiz");
+        if (!ValidPassword(req.Password)) return Problem(400, "Parol kamida 10 belgi bo'lishi kerak", "weak_password");
+        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Havola yaroqsiz", "invalid_link");
         var uid = await store.ConsumeEmailToken(TokenService.Hash(req.Token), "reset", ct);
-        if (uid is null) return Problem(400, "Havola yaroqsiz yoki muddati tugagan");
+        if (uid is null) return Problem(400, "Havola yaroqsiz yoki muddati tugagan", "invalid_link");
         await store.SetPassword(uid.Value, hasher.Hash(req.Password), ct);
         await store.MarkEmailVerified(uid.Value, ct); // havola emailga kelgan: egalik isbotlangan
         await store.RevokeAllForUser(uid.Value, ct);  // parol o'zgardi: barcha qurilmalardan chiqariladi
@@ -225,11 +228,11 @@ public static class IdentityEndpoints
         // Foydalanuvchi bo'lmasa ham hash hisoblanadi: vaqt farqi orqali email aniqlab bo'lmaydi
         var passwordOk = hasher.Verify(req.Password ?? "", user?.PasswordHash ?? dummy);
         var locked = user?.LockedUntil is { } lu && lu > DateTimeOffset.UtcNow;
-        if (user is null || user.Status != "active" || locked) return (Problem(401, "Email yoki parol noto'g'ri"), true);
+        if (user is null || user.Status != "active" || locked) return (Problem(401, "Email yoki parol noto'g'ri", "invalid_credentials"), true);
         if (!passwordOk)
         {
             await store.RecordFailure(user.Id, o.MaxFailedLogins, o.LockMinutes, ct);
-            return (Problem(401, "Email yoki parol noto'g'ri"), true);
+            return (Problem(401, "Email yoki parol noto'g'ri", "invalid_credentials"), true);
         }
         if (user.TotpEnabled)
         {
@@ -338,7 +341,7 @@ public static class IdentityEndpoints
         var (enc, enabled) = await store.GetTotp(uid, ct);
         if (enc is null || enabled) return Problem(409, "Avval sozlashni boshlang");
         var step = Totp.Verify(dp.Unprotect(enc), req.Code ?? "", DateTimeOffset.UtcNow);
-        if (step is null || !await store.UseTotpStep(uid, step.Value, ct)) return Problem(400, "Kod noto'g'ri");
+        if (step is null || !await store.UseTotpStep(uid, step.Value, ct)) return Problem(400, "Kod noto'g'ri", "mfa_invalid");
         var codes = Enumerable.Range(0, 10).Select(_ => TokenService.Base64Url(RandomNumberGenerator.GetBytes(8)).ToUpperInvariant()).ToList();
         await store.EnableTotp(uid, codes.Select(c => TokenService.Hash(c)), ct);
         acl.InvalidateUser(uid);
@@ -354,7 +357,7 @@ public static class IdentityEndpoints
         if (!hasher.Verify(req.Password ?? "", user.PasswordHash) || !await CheckSecondFactor(store, dp, user, req.Code ?? "", ct))
         {
             await store.RecordFailure(user.Id, o.MaxFailedLogins, o.LockMinutes, ct);
-            return Problem(403, "Parol yoki kod noto'g'ri");
+            return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
         }
         await store.DisableTotp(user.Id, ct);
         acl.InvalidateUser(user.Id); // MFA majburiy korxonalarga kirish darhol to'xtaydi
@@ -391,7 +394,7 @@ public static class IdentityEndpoints
         if (actor is null || !actor.Can("members.invite")) return Problem(403, "Taklif qilish huquqi yo'q");
         if (actor.MfaBlocked) return Problem(403, "Bu korxona ikki bosqichli kirishni talab qiladi", "mfa_enrollment_required");
         var email = (req.Email ?? "").Trim();
-        if (!ValidEmail(email)) return Problem(400, "Email noto'g'ri");
+        if (!ValidEmail(email)) return Problem(400, "Email noto'g'ri", "invalid_email");
         // Rol ko'rinadimi, Owner emasmi, ruxsatlari o'zinikidan oshmaydimi, Adminni faqat Owner beradimi
         if (!await acl.CanAssignRole(actor, req.RoleId, ct)) return Problem(403, "Bu rolni berishga huquqingiz yo'q");
         if (await plans.CheckLimit(org.Value, "users", ct: ct) is { } block)
@@ -403,10 +406,59 @@ public static class IdentityEndpoints
         return Results.Accepted(value: new { message = "Taklif yuborildi" });
     }
 
+    /// <summary>Taklif havolasi ochilganda: qaysi korxona va qaysi email uchun (email yarim yashirin). Faqat token egasiga.</summary>
+    private static async Task<IResult> InvitePreview(TokenRequest req, IdentityStore store, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Taklif yaroqsiz", "invite_invalid");
+        var p = await store.PreviewInvite(TokenService.Hash(req.Token), ct);
+        if (p is null) return Problem(400, "Taklif yaroqsiz yoki muddati tugagan", "invite_invalid");
+        return Results.Ok(new { orgName = p.OrgName, email = MaskEmail(p.Email), expiresAt = p.ExpiresAt, hasAccount = p.HasAccount });
+    }
+
+    /// <summary>
+    /// "ali.valiyev@firma.uz" → "al*****@firma.uz": egasi taniydi, begona to'liq manzilni (hatto uzunligini ham) bilmaydi.
+    /// </summary>
+    public static string MaskEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        if (at <= 0) return "*****";
+        var keep = at <= 2 ? 1 : 2;
+        return email[..keep] + "*****" + email[at..];
+    }
+
+    // ---------- parolni o'zgartirish (tizimga kirgan foydalanuvchi) ----------
+    /// <summary>
+    /// Qayta tasdiqlash: joriy parol (+ 2FA yoqilgan bo'lsa kod) — sessiya o'g'irlangan bo'lsa ham egasini chiqarib yuborib bo'lmaydi.
+    /// Bloklangan hisobda urinish blokni uzaytirmaydi (IReauthVerifier). Muvaffaqiyatda: barcha sessiyalar va tiklash havolalari bekor,
+    /// shu qurilmaga yangi sessiya (korxona a'zoligi qayta tekshiriladi), emailga xabar, audit.
+    /// </summary>
+    private static async Task<IResult> ChangePassword(ChangePasswordRequest req, ClaimsPrincipal u, HttpContext ctx, IdentityStore store,
+        PasswordHasher hasher, TokenService tokens, AuthOptions o, IReauthVerifier reauth, IEmailSender mail, AuthMailQueue queue, CancellationToken ct)
+    {
+        var uid = Claim(u, "sub"); if (uid is null) return Problem(401, "Autentifikatsiya kerak");
+        var user = await store.GetUser(uid.Value, ct); if (user is null || user.Status != "active") return Problem(401, "Autentifikatsiya kerak");
+        if (!ValidPassword(req.NewPassword)) return Problem(400, "Parol kamida 10 belgi bo'lishi kerak", "weak_password");
+        if (user.TotpEnabled && string.IsNullOrWhiteSpace(req.Code)) return Problem(403, "Ikki bosqichli kod kerak", "mfa_required");
+        if (!await reauth.Verify(user.Id, req.CurrentPassword, req.Code, ct)) return Problem(403, "Joriy parol yoki kod noto'g'ri", "reauth_failed");
+        if (req.NewPassword == req.CurrentPassword) return Problem(400, "Yangi parol joriy paroldan farq qilishi kerak", "same_password");
+
+        // Korxona: token'dagi emas, hozirgi a'zolik va MFA siyosati bo'yicha (Refresh bilan bir xil qoida)
+        var orgId = Claim(u, "org") is { } oid && (await store.Memberships(user.Id, ct)).Any(m => m.OrgId == oid && (!m.MfaRequired || user.TotpEnabled))
+            ? oid : (Guid?)null;
+        await store.ChangePassword(user.Id, hasher.Hash(req.NewPassword!), orgId, Ip(ctx));
+        await IssueSession(ctx, store, tokens, o, user.Id, orgId, null, CancellationToken.None);
+        // Egasi bilmagan o'zgarish bo'lsa darhol sezsin
+        var to = user.Email;
+        await queue.Enqueue(jt => mail.Send(to, "CRM: parolingiz o'zgartirildi",
+            "Hisobingiz paroli hozirgina o'zgartirildi va boshqa qurilmalardagi sessiyalar yopildi. "
+            + $"Agar buni siz qilmagan bo'lsangiz, darhol parolni tiklang: {o.AppBaseUrl}/auth/forgot-password", jt), CancellationToken.None);
+        return Results.NoContent();
+    }
+
     private static async Task<IResult> AcceptInvite(AcceptInviteRequest req, ClaimsPrincipal u, HttpContext ctx,
         IdentityStore store, PasswordHasher hasher, TokenService tokens, AuthOptions o, IAccessService acl, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Taklif yaroqsiz");
+        if (string.IsNullOrEmpty(req.Token) || req.Token.Length > 200) return Problem(400, "Taklif yaroqsiz", "invite_invalid");
         Guid? existing = u.Identity?.IsAuthenticated == true ? Claim(u, "sub") : null;
         (string, string)? newUser = null;
         if (existing is null && o.RegistrationMode == "closed")
@@ -414,16 +466,16 @@ public static class IdentityEndpoints
         if (existing is null)
         {
             var name = (req.Name ?? "").Trim();
-            if (name.Length is < 1 or > 100 || !ValidPassword(req.Password)) return Problem(400, "Ism va parol (kamida 10 belgi) kerak");
+            if (name.Length is < 1 or > 100 || !ValidPassword(req.Password)) return Problem(400, "Ism va parol (kamida 10 belgi) kerak", "invalid_input");
             newUser = (name, hasher.Hash(req.Password!));
         }
         var (status, userId, orgId) = await store.AcceptInvite(TokenService.Hash(req.Token), existing, newUser, ct);
         switch (status)
         {
-            case AcceptStatus.InvalidInvite: return Problem(400, "Taklif yaroqsiz yoki muddati tugagan");
-            case AcceptStatus.EmailMismatch: return Problem(403, "Taklif boshqa email uchun yuborilgan");
+            case AcceptStatus.InvalidInvite: return Problem(400, "Taklif yaroqsiz yoki muddati tugagan", "invite_invalid");
+            case AcceptStatus.EmailMismatch: return Problem(403, "Taklif boshqa email uchun yuborilgan", "invite_email_mismatch");
             case AcceptStatus.UserExists: return Problem(409, "Bu email bilan hisob mavjud: avval tizimga kiring", "login_required");
-            case AcceptStatus.AlreadyMember: return Problem(409, "Siz allaqachon a'zosiz");
+            case AcceptStatus.AlreadyMember: return Problem(409, "Siz allaqachon a'zosiz", "already_member");
             case AcceptStatus.InviterRevoked: return Problem(400, "Taklif bekor qilingan: taklif qilgan xodim endi bu huquqqa ega emas", "invite_revoked");
             case AcceptStatus.PlanLimit: return Results.Json(new { title = "Korxona tarifida foydalanuvchilar soni to'lgan — administratorga murojaat qiling", status = 402, code = "plan_limit", limit = "users" }, statusCode: 402);
         }

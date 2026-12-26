@@ -12,6 +12,12 @@ public sealed class AuthOptions
     public int MaxFailedLogins { get; set; } = 5;
     public int LockMinutes { get; set; } = 15;
     public int RateLimitPerMinute { get; set; } = 10;
+    /// <summary>
+    /// /auth/refresh uchun alohida chegara (IP bo'yicha). Har faol sahifa ~AccessMinutes da bir yangilanadi: ofisdagi ko'p xodim
+    /// bitta NAT IP'dan chiqsa, umumiy 10/daq chegarasi ularni tizimdan chiqarib yuborardi. Refresh token 256-bit tasodifiy —
+    /// taxmin qilib bo'lmaydi, chegara faqat DoS'dan himoya. Env: Auth__RefreshRateLimitPerMinute.
+    /// </summary>
+    public int RefreshRateLimitPerMinute { get; set; } = 120;
     public string[] AllowedOrigins { get; set; } = [];
     /// <summary>Ro'yxatdan o'tish rejimi: open — hamma; invite — faqat taklif orqali (o'zi ro'yxatdan o'tish yopiq);
     /// closed — yangi hisob umuman yaratilmaydi (taklifni faqat mavjud foydalanuvchilar qabul qiladi). Env: Auth__Registration.</summary>
