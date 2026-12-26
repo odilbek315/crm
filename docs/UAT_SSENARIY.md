@@ -344,6 +344,13 @@ Mavzu: Sozlamalar → Ko'rinish. Til: yuqoridagi UZ/RU/EN.
 | X27 | OWN | Kalendar belgisi | Brauzer kalendari ochiladi, tanlangan sana `kk.oo.yyyy` ko'rinishida tushadi | |
 | X28 | OWN | EN tilida Faollik va Qo'ng'iroqlar filtri | Sanalar ham `dd.mm.yyyy` (masalan, 27.12.2026, 14:15) | |
 
+**Egalikni topshirish (xavfsizlik)** — sinov uchun alohida korxona egasi bilan bajaring: X29 hisobni 15 daqiqaga qulflaydi
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| X29 | OWN | Sozlamalar → Korxona → "Egalikni topshirish": a'zoni tanlab, 5 marta noto'g'ri parol | Har safar "Parol yoki kod noto'g'ri"; 6-marta to'g'ri parol bilan ham rad etiladi, chiqib qayta kirib ham bo'lmaydi (15 daqiqa) | |
+| X30 | OWN | 2FA yoqilgan egada shu oyna | Parol yonida kod maydoni chiqadi; kodsiz tugma faol emas, noto'g'ri kod rad etiladi, to'g'ri kod (yoki tiklash kodi) bilan topshiriladi | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.
