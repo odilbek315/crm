@@ -244,6 +244,26 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal("too_many", (await J(capped)).GetProperty("code").GetString());
     }
 
+    [Theory]
+    [InlineData("\"Bank: http://evil.example @\"@firma.uz")]
+    [InlineData("ali vali@firma.uz")]
+    [InlineData("ali@@firma.uz")]
+    [InlineData("ali@firma")]
+    public async Task New_email_must_be_a_plain_address(string newEmail)
+    {
+        var (c, _, _) = await IdentityTests.Onboard(f);
+        var r = await c.Post("/api/v1/auth/email-change", new { newEmail, password = IdentityTests.Pw });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal("invalid_email", (await J(r)).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public void Mask_uses_the_last_at_sign()
+    {
+        Assert.Equal("\"B*****@firma.uz", IdentityEndpointsMask("\"Bank http://evil @\"@firma.uz"));
+        Assert.Equal("al*****@firma.uz", IdentityEndpointsMask("ali.valiyev@firma.uz"));
+    }
+
     const int ProfileStore_MaxPerDay = Crm.Modules.Identity.ProfileStore.MaxEmailChangesPerDay;
     static string IdentityEndpointsMask(string email) => Crm.Modules.Identity.IdentityEndpoints.MaskEmail(email);
 

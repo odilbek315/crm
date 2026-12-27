@@ -435,7 +435,7 @@ public static class IdentityEndpoints
     /// </summary>
     public static string MaskEmail(string email)
     {
-        var at = email.IndexOf('@');
+        var at = email.LastIndexOf('@'); // domen — oxirgi "@" dan keyin (qo'shtirnoqli lokal qismda ham "@" bo'lishi mumkin)
         if (at <= 0) return "*****";
         var keep = at <= 2 ? 1 : 2;
         return email[..keep] + "*****" + email[at..];

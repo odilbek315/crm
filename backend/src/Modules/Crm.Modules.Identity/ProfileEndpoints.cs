@@ -62,6 +62,10 @@ public static partial class ProfileEndpoints
         return true;
     }
 
+    /// <summary>Oddiy manzil: qo'shtirnoq, bo'shliq, ikkinchi "@" yo'q (xat matniga begona matn kirmasin).</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$")]
+    internal static partial Regex PlainEmailRe();
+
     [GeneratedRegex(@"^\+?[0-9(][0-9 ()\-]{5,30}$")]
     private static partial Regex PhoneRe();
 
@@ -220,7 +224,7 @@ public static partial class ProfileEndpoints
         var uid = Claim(u, "sub"); if (uid is null) return Problem(401, "Autentifikatsiya kerak");
         var user = await ids.GetUser(uid.Value, ct); if (user is null || user.Status != "active") return Problem(401, "Autentifikatsiya kerak");
         var email = (req.NewEmail ?? "").Trim();
-        if (!(email.Length is > 3 and <= 254 && System.Net.Mail.MailAddress.TryCreate(email, out var m) && m.Address == email))
+        if (!(email.Length is > 3 and <= 254 && PlainEmailRe().IsMatch(email) && System.Net.Mail.MailAddress.TryCreate(email, out var m) && m.Address == email))
             return Problem(400, "Email noto'g'ri", "invalid_email");
         if (string.Equals(email, user.Email, StringComparison.OrdinalIgnoreCase)) return Problem(400, "Bu sizning hozirgi emailingiz", "same_email");
         if (user.TotpEnabled && string.IsNullOrWhiteSpace(req.Code)) return Problem(403, "Ikki bosqichli kod kerak", "mfa_required");
@@ -234,14 +238,14 @@ public static partial class ProfileEndpoints
 
         var oldEmail = user.Email;
         // Tasdiqlanmagan manzilga erkin matn (ism) yuborilmaydi — fishing matni bo'lib qolmasin; faqat yashirilgan eski email
-        var requester = IdentityEndpoints.MaskEmail(oldEmail);
+        var requester = PlainEmailRe().IsMatch(oldEmail) ? IdentityEndpoints.MaskEmail(oldEmail) : null;
         await queue.Enqueue(async jt =>
         {
             var taken = await ids.FindUserByEmail(email, jt);
             // Bitta manzilga tez-tez xat yuborilmasin (so'rovlar har xil hisobdan bo'lsa ham)
             if (taken is null && await ids.TakeMailSlot(email, "email-change", o.MailCooldownSeconds, jt))
                 await mail.Send(email, "CRM: yangi emailni tasdiqlang",
-                    $"CRM hisobining ({requester}) emailini shu manzilga o'zgartirish so'raldi. Tasdiqlash uchun havolani bosing (24 soat amal qiladi):\n\n{o.AppBaseUrl}/auth/confirm-email?token={raw}\n\n"
+                    $"CRM hisobining{(requester is null ? "" : $" ({requester})")} emailini shu manzilga o'zgartirish so'raldi. Tasdiqlash uchun havolani bosing (24 soat amal qiladi):\n\n{o.AppBaseUrl}/auth/confirm-email?token={raw}\n\n"
                     + "Bu hisob sizniki bo'lmasa yoki so'rovni siz yubormagan bo'lsangiz, havolani BOSMANG va xatni e'tiborsiz qoldiring.", jt);
             else if (await ids.TakeMailSlot(email, "exists", o.MailCooldownSeconds, jt))
                 await mail.Send(email, "CRM: hisob allaqachon mavjud",
