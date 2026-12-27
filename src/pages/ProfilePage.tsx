@@ -6,8 +6,8 @@ import { Section, Notice, btnPrimary, btnGhost, btnDanger } from './settings/ui'
 import { TelegramSection } from './settings/NotificationsTab';
 import { Avatar } from '../components/Avatar';
 import { AvatarCropModal } from '../components/AvatarCropModal';
-import { askConfirm } from '../components/ui/dialog';
-import { apiErrorCode } from '../lib/api';
+import { askConfirm, toastInfo } from '../components/ui/dialog';
+import { apiErrorCode, apiErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { roleKeyLabel } from '../lib/i18n-util';
 import { formatDateTime } from '../lib/locale';
@@ -29,22 +29,34 @@ function PhotoBlock({ p }: { p: Profile }) {
   const [image, setImage] = useState<Decoded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => image?.dispose(), [image]);
 
+  const clearAll = () => { setError(null); setOk(null); upload.reset(); remove.reset(); };
   const pick = async (file: File | undefined) => {
-    setError(null); setOk(null);
+    clearAll();
     if (!file) return;
     if (file.size > AVATAR_MAX_INPUT) { setError(t('pf.err.tooBig')); return; }
-    try { setImage(await decodeImage(file)); } catch { setError(t('pf.err.notImage')); }
+    try {
+      const img = await decodeImage(file);
+      if (alive.current) setImage(img); else img.dispose(); // sahifa yopilgan bo'lsa URL bo'shatiladi
+    } catch { if (alive.current) setError(t('pf.err.notImage')); }
   };
-  const save = (blob: Blob) => upload.mutate(blob, {
-    onSuccess: () => { setImage(null); setOk(t('pf.uploaded')); },
-  });
+  const save = (blob: Blob) => {
+    upload.reset();
+    upload.mutate(blob, { onSuccess: () => { setImage(null); setOk(t('pf.uploaded')); } });
+  };
   const drop = async () => {
-    setError(null); setOk(null);
+    clearAll();
     if (await askConfirm({ message: t('pf.removeConfirm'), danger: true, confirmLabel: t('pf.remove') }))
       remove.mutate(undefined, { onSuccess: () => setOk(t('pf.removed')) });
   };
+  // Server rad etsa — tushunarli matn (rasm emas / juda katta), aks holda server xabari
+  const uploadErr = upload.error
+    ? (['invalid_image', 'unsupported_type', 'invalid_dimensions'].includes(apiErrorCode(upload.error) ?? '') ? t('pf.err.notImage')
+      : apiErrorCode(upload.error) === 'too_large' ? t('pf.err.tooBig') : apiErrorMessage(upload.error))
+    : null;
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -63,9 +75,10 @@ function PhotoBlock({ p }: { p: Profile }) {
         <p className="text-xs text-white/50">{t('pf.photoHint')}</p>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden data-testid="avatar-file"
           onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
-        <Notice error={error ?? upload.error ?? remove.error} ok={ok} />
+        <Notice error={error ?? (image ? null : uploadErr) ?? remove.error} ok={ok} />
       </div>
-      {image && <AvatarCropModal image={image} busy={upload.isPending} onCancel={() => setImage(null)} onDone={save} />}
+      {image && <AvatarCropModal image={image} busy={upload.isPending} error={uploadErr}
+        onCancel={() => { setImage(null); upload.reset(); }} onDone={save} />}
     </div>
   );
 }
@@ -99,7 +112,7 @@ function MainSection({ p }: { p: Profile }) {
             onChange={(e) => { setAbout(e.target.value); setDone(false); }} aria-describedby="pf-about-count" />
           <p id="pf-about-count" className="text-xs text-white/40 text-right">{t('pf.chars', { n: about.length, max: 500 })}</p>
         </div>
-        <button type="submit" className={btnPrimary} disabled={!dirty || update.isPending}>{update.isPending ? t('au.checking') : t('pf.save')}</button>
+        <button type="submit" className={btnPrimary} disabled={!dirty || update.isPending}>{update.isPending ? t('pf.saving') : t('pf.save')}</button>
       </form>
     </Section>
   );
@@ -123,14 +136,14 @@ function OrgSection({ p }: { p: Profile }) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault(); setDone(false);
     if (!validate(form.current)) return;
-    update.mutate({ jobTitle: title.trim(), phone: phone.trim(), phoneVisible: visible }, {
+    update.mutate({ jobTitle: title.trim(), phone: phone.trim(), phoneVisible: visible, orgId: org.orgId }, {
       onSuccess: (np) => { setTitle(np.org?.jobTitle ?? ''); setPhone(np.org?.phone ?? ''); setVisible(np.org?.phoneVisible ?? false); setDone(true); },
     });
   };
   return (
     <Section title={t('pf.org')} hint={t('pf.orgHint', { org: orgName })}>
       <form ref={form} noValidate onSubmit={submit} className="space-y-4" data-testid="profile-org">
-        <Notice error={apiErrorCode(update.error) === 'invalid_phone' ? t('pf.v.phone') : update.error} ok={done ? t('pf.saved') : null} />
+        <Notice error={apiErrorCode(update.error) === 'invalid_phone' ? t('pf.v.phone') : apiErrorCode(update.error) === 'org_changed' ? t('pf.orgChanged') : update.error} ok={done ? t('pf.saved') : null} />
         <div className="grid gap-4 md:grid-cols-2">
           <AuthField label={t('pf.jobTitle')} icon={<Briefcase />} value={title} maxLength={100} placeholder={t('pf.jobTitlePh')} autoComplete="organization-title"
             onChange={(e) => { setTitle(e.target.value); setDone(false); }} />
@@ -141,7 +154,7 @@ function OrgSection({ p }: { p: Profile }) {
           <input type="checkbox" className="mt-0.5 size-4 accent-sky-500" checked={visible} onChange={(e) => { setVisible(e.target.checked); setDone(false); }} data-testid="phone-visible" />
           <span>{t('pf.phoneVisible')}<span className="block text-xs text-white/50">{t('pf.phoneVisibleHint')}</span></span>
         </label>
-        <button type="submit" className={btnPrimary} disabled={!dirty || update.isPending}>{update.isPending ? t('au.checking') : t('pf.save')}</button>
+        <button type="submit" className={btnPrimary} disabled={!dirty || update.isPending}>{update.isPending ? t('pf.saving') : t('pf.save')}</button>
       </form>
     </Section>
   );
@@ -162,7 +175,7 @@ function EmailSection({ p }: { p: Profile }) {
     code: () => (p.mfaEnabled ? rules.required(t, code) : undefined),
   });
   const code_ = apiErrorCode(request.error);
-  const err = code_ === 'reauth_failed' ? t('pf.emailWrong') : code_ === 'same_email' ? t('pf.emailSame') : code_ === 'too_soon' ? t('pf.emailSoon') : request.error;
+  const err = code_ === 'reauth_failed' ? t('pf.emailWrong') : code_ === 'same_email' ? t('pf.emailSame') : code_ === 'too_soon' ? t('pf.emailSoon') : code_ === 'too_many' ? t('pf.emailTooMany') : request.error;
   const submit = (e: React.FormEvent) => {
     e.preventDefault(); setSent(null); cancel.reset();
     if (!validate(form.current)) return;
@@ -204,16 +217,14 @@ function OrgsSection() {
   const { t } = useI18n();
   const { organizations, activeOrgId, switchOrg } = useAuth();
   const leave = useLeaveOrg();
-  const [left, setLeft] = useState(false);
   const [switchError, setSwitchError] = useState<unknown>(null);
   const doLeave = async (id: string, name: string) => {
-    setLeft(false);
     if (await askConfirm({ title: t('pf.leaveTitle'), message: t('pf.leaveConfirm', { org: name }), danger: true, confirmLabel: t('pf.leave') }))
-      leave.mutate(id, { onSuccess: () => setLeft(true) });
+      leave.mutate(id, { onSuccess: () => toastInfo(t('pf.left')) }); // joriy korxonadan chiqilsa sahifa qayta quriladi — xabar toast'da
   };
   return (
     <Section title={t('pf.orgs')} hint={t('pf.orgsHint')}>
-      <Notice error={leave.error ?? switchError} ok={left ? t('pf.left') : null} />
+      <Notice error={leave.error ?? switchError} />
       <ul className="divide-y divide-white/5" data-testid="my-orgs">
         {organizations.map((o) => {
           const owner = o.role === 'owner';

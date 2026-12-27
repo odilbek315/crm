@@ -217,7 +217,84 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
         var newLogin = await (await ApiClient.Create(f)).Post("/api/v1/auth/login", new { email = newEmail, password = IdentityTests.Pw });
         Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await J(await c.Get("/api/v1/me/profile"))).GetProperty("pendingEmail").ValueKind);
+        // Email almashgach barcha sessiyalar yopilgan: eski mijoz yangilanish (refresh) bilan qayta kira olmaydi
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.Post("/api/v1/auth/refresh")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Confirm_mail_names_the_requesting_account_and_daily_cap_applies()
+    {
+        var (c, oldEmail, _) = await IdentityTests.Onboard(f);
+        var target = IdentityTests.Email();
+        Assert.Equal(HttpStatusCode.Accepted, (await c.Post("/api/v1/auth/email-change", new { newEmail = target, password = IdentityTests.Pw })).StatusCode);
+        var mail = f.Mail.All.Last(x => x.To == target);
+        Assert.Contains(IdentityEndpointsMask(oldEmail), mail.Body);
+        Assert.Contains("BOSMANG", mail.Body);
+
+        for (var i = 0; i < ProfileStore_MaxPerDay - 1; i++)
+        {
+            await f.Sql("update email_changes set created_at = created_at - interval '2 minutes'");
+            Assert.Equal(HttpStatusCode.Accepted, (await c.Post("/api/v1/auth/email-change", new { newEmail = IdentityTests.Email(), password = IdentityTests.Pw })).StatusCode);
+        }
+        await f.Sql("update email_changes set created_at = created_at - interval '2 minutes'");
+        var capped = await c.Post("/api/v1/auth/email-change", new { newEmail = IdentityTests.Email(), password = IdentityTests.Pw });
+        Assert.Equal(HttpStatusCode.TooManyRequests, capped.StatusCode);
+        Assert.Equal("too_many", (await J(capped)).GetProperty("code").GetString());
+    }
+
+    const int ProfileStore_MaxPerDay = Crm.Modules.Identity.ProfileStore.MaxEmailChangesPerDay;
+    static string IdentityEndpointsMask(string email) => Crm.Modules.Identity.IdentityEndpoints.MaskEmail(email);
+
+    [Fact]
+    public async Task Stale_tab_cannot_write_org_fields_into_another_org()
+    {
+        var (owner, _, orgA) = await IdentityTests.Onboard(f, org: "Oyna A");
+        Assert.Equal(HttpStatusCode.Created, (await owner.Post("/api/v1/orgs", new { name = "Oyna B" })).StatusCode); // joriy — B
+        var r = await owner.Patch("/api/v1/me/profile", new { jobTitle = "Direktor", orgId = orgA });
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal("org_changed", (await J(r)).GetProperty("code").GetString());
+        var cur = (await J(await owner.Get("/api/v1/auth/me"))).GetProperty("activeOrgId").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await owner.Patch("/api/v1/me/profile", new { jobTitle = "Direktor", orgId = cur })).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Ali\u200BValiyev")]   // nol kenglikdagi bo'shliq
+    [InlineData("\uFEFFAli")]          // BOM
+    [InlineData("Ali\u2028Vali")]      // qator ajratgich
+    [InlineData("Ali\u061C")]          // arabcha yo'nalish belgisi
+    [InlineData("Ali\U000E0041")]      // teg belgisi
+    public async Task Invisible_characters_are_rejected_in_names(string name)
+    {
+        var (c, _, _) = await IdentityTests.Onboard(f);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Patch("/api/v1/me/profile", new { name })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Emoji_sequences_allowed_in_about_and_name_change_is_audited_with_old_and_new()
+    {
+        var (c, _, orgId) = await IdentityTests.Onboard(f);
+        Assert.Equal(HttpStatusCode.OK, (await c.Patch("/api/v1/me/profile", new { name = "Eski Ism", about = "Dasturchi 👨\u200D💻" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.Patch("/api/v1/me/profile", new { name = "Yangi Ism" })).StatusCode);
+        var data = (string)(await f.Scalar($"select data::text from audit_log where org_id='{orgId}' and action='user.profile_updated' order by id desc limit 1"))!;
+        Assert.Contains("Eski Ism", data);
+        Assert.Contains("Yangi Ism", data);
+    }
+
+    [Fact]
+    public async Task Api_key_cannot_read_member_directory_or_hidden_phones()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f, org: "Kalit telefon");
+        var (sales, sid, _) = await Member(owner, SystemRoles.Sales, "Sotuvchi");
+        Assert.Equal(HttpStatusCode.OK, (await sales.Patch("/api/v1/me/profile", new { phone = "+998907776655" })).StatusCode);
+        // A'zolar ro'yxati kalitga berilmaydi; boshqa ruxsatli kalit bilan ham /members yopiq
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Post("/api/v1/developer/api-keys", new { name = "ERP", scopes = new[] { "members.read" } })).StatusCode);
+        var key = (await J(await owner.Post("/api/v1/developer/api-keys", new { name = "ERP", scopes = new[] { "customers.read" } }))).GetProperty("key").GetString()!;
+        var http = f.CreateDefaultClient(new Uri("https://localhost"));
+        http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        var r = await http.GetAsync("/api/v1/members");
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+        Assert.DoesNotContain("907776655", await r.Content.ReadAsStringAsync());
+        Assert.Equal("+998907776655", (await MemberOf(owner, sid)).GetProperty("phone").GetString()); // Ega o'zi ko'radi
     }
 
     [Fact]

@@ -14,6 +14,9 @@ export function usePersonName() {
 export function usePeople() {
   const { activeOrgId } = useAuth();
   const can = useCan();
-  const { data: members = [] } = useMembers(activeOrgId, can('members.read'));
-  return (id: string | null | undefined): MemberView | undefined => (id ? members.find((m) => m.userId === id) : undefined);
+  const { data: members = [], isLoading } = useMembers(activeOrgId, can('members.read'));
+  const find = (id: string | null | undefined): MemberView | undefined => (id ? members.find((m) => m.userId === id) : undefined);
+  /** Ro'yxat hali yuklanmoqda ("topilmadi" deb ko'rsatmaslik uchun) */
+  find.loading = isLoading;
+  return find;
 }

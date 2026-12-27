@@ -12,7 +12,7 @@ import { AuthMessage, authButtonClass } from './AuthField';
 export default function ConfirmEmailChangePage() {
   const { t } = useI18n();
   const [params] = useSearchParams();
-  const { isAuthenticated, refreshMe } = useAuth();
+  const { isAuthenticated, logout } = useAuth();
   const token = params.get('token') ?? '';
   const [state, setState] = useState<'idle' | 'busy' | 'ok' | 'error'>(token ? 'idle' : 'error');
   const [email, setEmail] = useState('');
@@ -24,7 +24,8 @@ export default function ConfirmEmailChangePage() {
       const r = (await api.post('/auth/email-change/confirm', { token })).data as { email: string };
       setEmail(r.email);
       setState('ok');
-      if (isAuthenticated) await refreshMe().catch(() => undefined);
+      // Server barcha sessiyalarni yopdi: bu brauzerda ham chiqamiz — yangi email bilan qayta kiriladi
+      if (isAuthenticated) await logout().catch(() => undefined);
     } catch (e) {
       setError(apiErrorCode(e) === 'email_taken' ? t('ce.taken') : t('ce.err'));
       setState('error');
@@ -44,9 +45,9 @@ export default function ConfirmEmailChangePage() {
       )}
       {state === 'ok' && <AuthMessage kind="ok">{t('ce.ok', { email })}</AuthMessage>}
       {state === 'error' && <AuthMessage kind="error">{error}</AuthMessage>}
-      {state !== 'idle' && state !== 'busy' && (isAuthenticated
+      {state === 'error' && isAuthenticated
         ? <Link to="/profile" className="text-sm text-sky-400 hover:text-sky-300">{t('ce.toProfile')}</Link>
-        : <Link to="/auth/login" className="text-sm text-sky-400 hover:text-sky-300">{t('au.signInShort')}</Link>)}
+        : state !== 'idle' && state !== 'busy' && <Link to="/auth/login" className="text-sm text-sky-400 hover:text-sky-300">{t('au.signInShort')}</Link>}
     </div>
   );
 }

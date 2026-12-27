@@ -93,7 +93,8 @@ public static class AccessEndpoints
 
         api.MapGet("/members", async (HttpContext h, AccessStore s, CancellationToken ct) =>
             Results.Ok(await s.Members(h.Access().OrgId, h.Access().UserId, ct,
-                seeAllPhones: h.Access().IsOwner || h.Access().RoleId == SystemRoles.Admin))).RequirePermission("members.read");
+                // Yashirilgan telefonlar — faqat Ega/Admin o'zi (API kalit — tashqi tizim, unga hech qachon)
+                seeAllPhones: !h.User.HasClaim(c => c.Type == AuthSchemes.KeyClaim) && (h.Access().IsOwner || h.Access().RoleId == SystemRoles.Admin)))).RequirePermission("members.read");
         api.MapPatch("/members/{userId:guid}", PatchMember).RequirePermission("members.manage");
         api.MapDelete("/members/{userId:guid}", RemoveMember).RequirePermission("members.manage");
         api.MapPost("/org/leave", Leave).RequireAuthorization();

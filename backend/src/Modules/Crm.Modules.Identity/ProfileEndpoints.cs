@@ -11,7 +11,8 @@ using Microsoft.Extensions.Logging;
 namespace Crm.Modules.Identity;
 
 /// <summary>null — o'zgarmaydi; "" — tozalaydi (ism bundan mustasno: ismni bo'sh qilib bo'lmaydi).</summary>
-public sealed record ProfilePatch(string? Name, string? About, string? JobTitle, string? Phone, bool? PhoneVisible);
+/// <summary>OrgId — forma qaysi korxona uchun ochilgan (boshqa oynada korxona almashgan bo'lsa, ma'lumot boshqasiga yozilmasin).</summary>
+public sealed record ProfilePatch(string? Name, string? About, string? JobTitle, string? Phone, bool? PhoneVisible, Guid? OrgId = null);
 public sealed record EmailChangeRequest(string? NewEmail, string? Password, string? Code);
 
 /// <summary>
@@ -28,7 +29,7 @@ public static partial class ProfileEndpoints
     {
         api.MapGet("/me/profile", Get).RequireAuthorization();
         api.MapPatch("/me/profile", Patch).RequireAuthorization();
-        api.MapPut("/me/avatar", PutAvatar).RequireAuthorization();
+        api.MapPut("/me/avatar", PutAvatar).RequireAuthorization().RequireRateLimiting("upload");
         api.MapDelete("/me/avatar", DeleteAvatar).RequireAuthorization();
         api.MapGet("/users/{id:guid}/avatar", GetAvatar).RequireAuthorization();
         api.MapPost("/auth/email-change", RequestEmailChange).RequireAuthorization().RequireRateLimiting("auth");
@@ -44,9 +45,22 @@ public static partial class ProfileEndpoints
     private static string? Ip(HttpContext h) => h.Connection.RemoteIpAddress?.ToString();
 
     // ---------- tekshiruvlar ----------
-    /// <summary>Boshqaruv belgilari (yangi qatordan tashqari) va ko'rinmas yo'nalish belgilari taqiqlanadi.</summary>
-    internal static bool CleanText(string s, bool allowNewlines) =>
-        s.All(ch => !(char.IsControl(ch) && !(allowNewlines && ch is '\n' or '\r' or '\t')) && ch is not ('\u202A' or '\u202B' or '\u202C' or '\u202D' or '\u202E' or '\u2066' or '\u2067' or '\u2068' or '\u2069'));
+    /// <summary>
+    /// Boshqaruv belgilari (ko'p qatorli matnda yangi qatordan tashqari), ko'rinmas "format" belgilari (yo'nalish, nol kenglikdagi,
+    /// U+FEFF, teglar) va qator/xatboshi ajratgichlari taqiqlanadi — ko'rinmas yoki aldamchi ismlar bo'lmasin. Ko'p qatorli matnda
+    /// emoji birikmalari uchun U+200D/U+200C ruxsat.
+    /// </summary>
+    internal static bool CleanText(string s, bool allowNewlines)
+    {
+        foreach (var r in s.EnumerateRunes())
+        {
+            var cat = System.Text.Rune.GetUnicodeCategory(r);
+            if (cat == System.Globalization.UnicodeCategory.Control && !(allowNewlines && r.Value is '\n' or '\r' or '\t')) return false;
+            if (cat is System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator) return false;
+            if (cat == System.Globalization.UnicodeCategory.Format && !(allowNewlines && r.Value is 0x200D or 0x200C)) return false;
+        }
+        return true;
+    }
 
     [GeneratedRegex(@"^\+?[0-9(][0-9 ()\-]{5,30}$")]
     private static partial Regex PhoneRe();
@@ -114,6 +128,8 @@ public static partial class ProfileEndpoints
 
         var orgFields = req.JobTitle is not null || req.Phone is not null || req.PhoneVisible is not null;
         if (orgFields && org is null) return Problem(400, "Lavozim va telefon korxona tanlanganda saqlanadi", "no_org");
+        if (orgFields && req.OrgId is { } formOrg && formOrg != org)
+            return Problem(409, "Boshqa oynada korxona almashtirilgan. Sahifani yangilang.", "org_changed");
         if (changed.Count > 0 && !await s.Update(uid.Value, org, name, about, req.About is not null, title, req.JobTitle is not null,
                 phone, req.Phone is not null, req.PhoneVisible, changed, Ip(h), ct))
             return Problem(403, "Bu korxonaga a'zo emassiz", "not_member");
@@ -213,15 +229,19 @@ public static partial class ProfileEndpoints
         var raw = TokenService.Base64Url(RandomNumberGenerator.GetBytes(32));
         var status = await s.RequestEmailChange(user.Id, user.Email, email, TokenService.Hash(raw), EmailChangeMinutes, user.CredentialsChangedAt, Claim(u, "org"), Ip(h), ct);
         if (status == EmailRequestStatus.TooSoon) return Problem(429, "Birozdan keyin qayta urining", "too_soon");
+        if (status == EmailRequestStatus.TooMany) return Problem(429, "Bugun juda ko'p so'rov yuborildi, ertaga urining", "too_many");
         if (status == EmailRequestStatus.Stale) return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
 
         var oldEmail = user.Email;
+        var requester = $"{user.Name} ({IdentityEndpoints.MaskEmail(oldEmail)})";
         await queue.Enqueue(async jt =>
         {
             var taken = await ids.FindUserByEmail(email, jt);
-            if (taken is null)
+            // Bitta manzilga tez-tez xat yuborilmasin (so'rovlar har xil hisobdan bo'lsa ham)
+            if (taken is null && await ids.TakeMailSlot(email, "email-change", o.MailCooldownSeconds, jt))
                 await mail.Send(email, "CRM: yangi emailni tasdiqlang",
-                    $"Hisobingiz emailini shu manzilga o'zgartirish so'raldi. Tasdiqlash uchun havolani bosing (24 soat amal qiladi):\n\n{o.AppBaseUrl}/auth/confirm-email?token={raw}\n\nAgar bu so'rovni siz yubormagan bo'lsangiz, xatni e'tiborsiz qoldiring.", jt);
+                    $"{requester} hisobining emailini shu manzilga o'zgartirish so'raldi. Tasdiqlash uchun havolani bosing (24 soat amal qiladi):\n\n{o.AppBaseUrl}/auth/confirm-email?token={raw}\n\n"
+                    + "Bu hisob sizniki bo'lmasa yoki so'rovni siz yubormagan bo'lsangiz, havolani BOSMANG va xatni e'tiborsiz qoldiring.", jt);
             else if (await ids.TakeMailSlot(email, "exists", o.MailCooldownSeconds, jt))
                 await mail.Send(email, "CRM: hisob allaqachon mavjud",
                     "Boshqa hisob emailini shu manzilga o'zgartirishga urinish bo'ldi, lekin bu manzil bilan hisob allaqachon mavjud. Hech narsa o'zgarmadi.", jt);
@@ -232,10 +252,10 @@ public static partial class ProfileEndpoints
         return Results.Accepted(value: new { pendingEmail = email });
     }
 
-    private static async Task<IResult> CancelEmailChange(ClaimsPrincipal u, ProfileStore s, CancellationToken ct)
+    private static async Task<IResult> CancelEmailChange(ClaimsPrincipal u, HttpContext h, ProfileStore s, CancellationToken ct)
     {
         var uid = Claim(u, "sub"); if (uid is null) return Problem(401, "Autentifikatsiya kerak");
-        await s.CancelEmailChange(uid.Value, ct);
+        await s.CancelEmailChange(uid.Value, Claim(u, "org"), Ip(h), ct);
         return Results.NoContent();
     }
 

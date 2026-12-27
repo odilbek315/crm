@@ -88,12 +88,17 @@ test('Profil: rasm, lavozim/telefon, email almashtirish va kartochka', async ({ 
   await expect(page.getByTestId('confirm-email')).toBeVisible(); // avtomatik yuborilmaydi
   await page.getByTestId('confirm-email').click();
   await expect(page.getByText(newEmail, { exact: false })).toBeVisible();
+  await expect(page.getByText('qayta kiring', { exact: false })).toBeVisible();
 
   // Bir martalik: qayta ishlatib bo'lmaydi
   await page.goto(`/auth/confirm-email?token=${token}`);
   await page.getByTestId('confirm-email').click();
   await expect(page.getByRole('alert')).toBeVisible();
 
+  // Hamma qurilmada chiqildi: himoyalangan sahifa kirishga yuboradi; yangi email bilan kiriladi
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/auth\/login/);
+  await login(page, newEmail, password);
   await page.goto('/profile');
   await expect(page.getByTestId('current-email')).toHaveText(newEmail);
 });

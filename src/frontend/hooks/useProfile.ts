@@ -16,7 +16,7 @@ export interface Profile {
 }
 
 /** null — o'zgarmaydi; "" — tozalaydi. */
-export interface ProfilePatch { name?: string; about?: string; jobTitle?: string; phone?: string; phoneVisible?: boolean }
+export interface ProfilePatch { name?: string; about?: string; jobTitle?: string; phone?: string; phoneVisible?: boolean; orgId?: string }
 
 const profileKey = (orgId: string | null) => ['me', 'profile', orgId] as const;
 
@@ -33,7 +33,7 @@ function useAfterChange() {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['me', 'profile'] }),
       qc.invalidateQueries({ predicate: (q) => q.queryKey.includes('members') }),
-      refreshMe(),
+      refreshMe().catch(() => undefined), // saqlash muvaffaqiyatli; sarlavha yangilanmasa ham xato ko'rsatilmaydi
     ]);
   };
 }
@@ -79,18 +79,22 @@ export function useCancelEmailChange() {
  * shuning uchun boshqa korxonaga o'tiladi yoki sessiya yangilanadi.
  */
 export function useLeaveOrg() {
-  const { activeOrgId, organizations, switchOrg, refreshMe } = useAuth();
+  const { user, activeOrgId, organizations, switchOrg, refreshMe } = useAuth();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (orgId: string) => { await api.post(`/orgs/${orgId}/leave`); return orgId; },
     onSuccess: async (orgId) => {
       if (orgId === activeOrgId) {
-        const next = organizations.find((o) => o.id !== orgId);
-        if (next) { await switchOrg(next.id); return; }
+        // Kirish mumkin bo'lgan korxona birinchi (2FA talab qilsa-yu, foydalanuvchida yo'q bo'lsa — keyin)
+        const rest = organizations.filter((o) => o.id !== orgId);
+        const next = rest.find((o) => !o.mfaRequired || user?.mfaEnabled) ?? rest[0];
+        if (next) {
+          try { await switchOrg(next.id); return; } catch { /* o'tib bo'lmadi — quyida sessiya yangilanadi */ }
+        }
         await api.post('/auth/refresh').catch(() => undefined);
         qc.clear();
       }
-      await refreshMe();
+      await refreshMe().catch(() => undefined);
     },
   });
 }

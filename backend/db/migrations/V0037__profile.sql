@@ -12,6 +12,10 @@ alter table memberships
   add column phone text check (char_length(phone) <= 32),
   add column phone_visible boolean not null default false;
 
+-- Yangi manzilga tasdiqlash xati ham bir manzilga tez-tez yuborilmasin
+alter table auth_mail_cooldown drop constraint auth_mail_cooldown_kind_check;
+alter table auth_mail_cooldown add constraint auth_mail_cooldown_kind_check check (kind in ('verify', 'reset', 'exists', 'email-change'));
+
 -- Email almashtirish: yangi manzilga bir martalik havola. old_email — so'rov paytidagi manzil (o'shandan beri email
 -- o'zgargan bo'lsa havola yaroqsiz). audit_org_id — audit qaysi korxona jurnaliga yoziladi (so'rov paytidagi faol korxona);
 -- korxona ma'lumoti emas (foydalanuvchiniki), shuning uchun RLS'siz — ilova faqat user_id/token_hash bo'yicha ishlaydi.
@@ -34,7 +38,7 @@ grant select, insert, update on email_changes to crm_app;
 -- Hisob o'chirilganda profil ma'lumoti ham yo'qoladi (rasm fayli ilova tomonidan o'chiriladi).
 create or replace function user_delete_account(p_user uuid) returns void
 language plpgsql security definer set search_path = pg_catalog, public as $$
-declare v_email text; v_org uuid; v_orgs uuid[]; v_anon text := 'deleted-' || replace(p_user::text, '-', '') || '@deleted.invalid';
+declare v_email text; v_old text; v_org uuid; v_orgs uuid[]; v_anon text := 'deleted-' || replace(p_user::text, '-', '') || '@deleted.invalid';
 begin
   if p_user is null or p_user is distinct from app_user_id() then
     raise exception 'user_delete_account: faqat o''z hisobi' using errcode = '42501';
@@ -62,6 +66,11 @@ begin
   delete from telegram_link_codes where user_id = p_user;
   delete from pbx_extensions where user_id = p_user;
   delete from email_tokens where user_id = p_user;
+  -- Avvalgi emaillar (almashtirishdan oldingi manzillar) ham taklif va jurnal yozuvlaridan tozalanadi
+  for v_old in select distinct old_email::text from email_changes where user_id = p_user and lower(old_email::text) <> lower(v_email) loop
+    delete from invites where email = v_old::citext and accepted_at is null;
+    perform audit_anonymize_user(p_user, v_old, v_anon, v_orgs);
+  end loop;
   delete from email_changes where user_id = p_user;
   delete from recovery_codes where user_id = p_user;
   delete from invites where email = v_email::citext and accepted_at is null;

@@ -51,6 +51,10 @@ public static class IdentityServiceExtensions
             rl.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = o.RateLimitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Profil rasmi yuklash: IP bo'yicha daqiqasiga 30 ta (cheklovchi autentifikatsiyadan oldin ishlaydi — foydalanuvchi hali noma'lum)
+            rl.AddPolicy("upload", http => RateLimitPartition.GetFixedWindowLimiter(
+                "up:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             rl.AddPolicy("refresh", http => RateLimitPartition.GetFixedWindowLimiter(
                 "rt:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = o.RefreshRateLimitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));

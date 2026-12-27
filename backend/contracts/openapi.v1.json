@@ -6192,6 +6192,13 @@
               "null",
               "boolean"
             ]
+          },
+          "orgId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "additionalProperties": false

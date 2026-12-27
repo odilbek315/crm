@@ -9,7 +9,7 @@ import { ChatConversation, ChatMessage, PAGE, convKey, msgKey, pageVisible, useC
 import { useConfirm, useDialog } from '../components/ui/dialog';
 import { Avatar } from '../components/Avatar';
 import { usePeople } from '../frontend/hooks/usePersonName';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 /** Suhbat rasmi: shaxsiy suhbatda — suhbatdoshning profil rasmi, guruhda — nomining bosh harflari. */
 function ConvAvatar({ c, myId, title, size = 40 }: { c: ChatConversation; myId: string | null; title: string; size?: number }) {
@@ -120,18 +120,23 @@ export function ChatPage() {
 
   const { data: conversations = [], isLoading } = useConversations(orgId);
 
-  // ?dm=<userId> (hamkasb kartochkasidagi "Chatda yozish"): shaxsiy suhbat ochiladi (mavjud bo'lsa — o'sha), so'ng parametr olib tashlanadi
-  const [params, setParams] = useSearchParams();
-  const dm = params.get('dm');
+  // Hamkasb kartochkasidagi "Chatda yozish": router holatida { dm: userId } keladi (URL'da emas — begona havola suhbat ochtira olmaydi).
+  // Shaxsiy suhbat ochiladi (mavjud bo'lsa — o'sha), so'ng holat tozalanadi.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const dm = (location.state as { dm?: string } | null)?.dm ?? null;
   const dmStarted = useRef<string | null>(null);
   useEffect(() => {
-    if (!dm || !orgId || dm === myId || dmStarted.current === dm) return;
+    if (!dm) { dmStarted.current = null; return; }
+    if (!orgId || dm === myId || dmStarted.current === dm) return;
     dmStarted.current = dm;
+    let alive = true;
+    navigate('/chat', { replace: true, state: null });
     api.post('/chat/conversations', { kind: 'direct', userId: dm })
-      .then((r) => { setActiveId((r.data as { id: string }).id); qc.invalidateQueries({ queryKey: convKey(orgId) }); })
-      .catch((e) => setError(apiErrorMessage(e, tr('ch.sendFail'))))
-      .finally(() => setParams((p) => { const n = new URLSearchParams(p); n.delete('dm'); return n; }, { replace: true }));
-  }, [dm, orgId, myId, qc, setParams, tr]);
+      .then((r) => { if (!alive) return; setActiveId((r.data as { id: string }).id); qc.invalidateQueries({ queryKey: convKey(orgId) }); })
+      .catch((e) => { if (alive) setError(apiErrorMessage(e, tr('ch.sendFail'))); });
+    return () => { alive = false; };
+  }, [dm, orgId, myId, qc, navigate, tr]);
   const { data: messages = [] } = useMessages(orgId, activeId);
   const { connected, typing, sendTyping } = useChatSocket(orgId, activeId, myId);
   const active = conversations.find((c) => c.id === activeId) ?? null;
@@ -217,6 +222,8 @@ export function ChatPage() {
             <button onClick={() => setShowNew(true)} aria-label={tr('ch.newChat')} className="p-1.5 rounded-lg text-sky-300 hover:bg-white/10"><MessageSquarePlus className="size-5" /></button>
           </div>
         </div>
+        {/* Suhbat ochilmagan holatdagi xato (masalan, kartochkadan "Chatda yozish" muvaffaqiyatsiz) — telefonda ham ko'rinsin */}
+        {error && !activeId && <p role="alert" className="md:hidden px-3 py-2 text-sm text-red-300 border-b border-white/10">{error}</p>}
         <ul className="flex-1 overflow-y-auto">
           {isLoading && <li className="p-4 text-sm text-white/50">{tr('c.loading')}</li>}
           {!isLoading && conversations.length === 0 && <li className="p-4 text-sm text-white/50">{tr('ch.noChats')}</li>}
@@ -246,7 +253,10 @@ export function ChatPage() {
       {/* Suhbat */}
       <section className={`${activeId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0`}>
         {!active ? (
-          <div className="flex-1 flex items-center justify-center text-white/40 text-sm">{tr('ch.pick')}</div>
+          <div className="flex-1 flex flex-col gap-2 items-center justify-center text-white/40 text-sm p-4 text-center">
+            {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+            {tr('ch.pick')}
+          </div>
         ) : (
           <>
             <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-3">

@@ -11,7 +11,7 @@ public sealed record ProfileRow(Guid Id, string Email, string Name, string? Abou
 public sealed record AvatarRow(string Key, string ContentType, DateTimeOffset UpdatedAt);
 public sealed record EmailChangeResult(EmailChangeStatus Status, Guid UserId = default, string? OldEmail = null, string? NewEmail = null);
 public enum EmailChangeStatus { Ok, Invalid, Taken }
-public enum EmailRequestStatus { Ok, TooSoon, Stale }
+public enum EmailRequestStatus { Ok, TooSoon, TooMany, Stale }
 
 /// <summary>
 /// Profil ma'lumotlari. Ism, "o'zim haqimda" va rasm — users jadvalida (hamma korxonada bir xil); lavozim, telefon va telefon
@@ -19,6 +19,7 @@ public enum EmailRequestStatus { Ok, TooSoon, Stale }
 /// </summary>
 public sealed class ProfileStore(NpgsqlDataSource ds)
 {
+    public const int MaxEmailChangesPerDay = 5;
     private static NpgsqlCommand Cmd(string sql, NpgsqlConnection c, NpgsqlTransaction? t = null) => new(sql, c, t);
 
     public async Task<ProfileRow?> Get(Guid userId, Guid? orgId, CancellationToken ct)
@@ -62,6 +63,13 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
     {
         var (c, t) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, userId), ct);
         await using var _ = c; await using var __ = t;
+        string? oldName = null;
+        if (name is not null)
+        {
+            await using var on = Cmd("select name from users where id=@u for update", c, t);
+            on.Parameters.AddWithValue("u", userId);
+            oldName = await on.ExecuteScalarAsync(ct) as string;
+        }
         if (name is not null || setAbout)
         {
             await using var u = Cmd("""
@@ -90,11 +98,22 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
             m.Parameters.AddWithValue("o", orgId.Value); m.Parameters.AddWithValue("u", userId);
             if (await m.ExecuteNonQueryAsync(ct) == 0) return false;
         }
-        // Jurnalga qiymatlar emas, faqat qaysi maydonlar o'zgargani (telefon va matn shaxsiy ma'lumot)
-        if (orgId is not null && changed.Count > 0)
-            await AuditLog.Append(c, t, "user.profile_updated", "user", userId.ToString(), new { fields = changed }, ip, ct);
+        // Jurnalga qiymatlar emas, faqat qaysi maydonlar o'zgargani (telefon va matn shaxsiy ma'lumot). Ism almashsa — eski va yangisi
+        // (birovning ismini olib, keyin qaytarish izsiz qolmasin). Faqat shu korxonaning faol a'zosi uchun.
+        if (orgId is not null && changed.Count > 0 && await ActiveMember(c, t, orgId.Value, userId, ct))
+        {
+            object data = name is not null && oldName != name ? new { fields = changed, name = new { from = oldName, to = name } } : new { fields = changed };
+            await AuditLog.Append(c, t, "user.profile_updated", "user", userId.ToString(), data, ip, ct);
+        }
         await t.CommitAsync(ct);
         return true;
+    }
+
+    private static async Task<bool> ActiveMember(NpgsqlConnection c, NpgsqlTransaction t, Guid org, Guid user, CancellationToken ct)
+    {
+        await using var q = Cmd("select exists(select 1 from memberships where org_id=@o and user_id=@u and status='active')", c, t);
+        q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("u", user);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
     // ---------- rasm ----------
@@ -140,7 +159,8 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
     }
 
     /// <summary>
-    /// Rasmni ko'rish huquqi: o'zi yoki ikkalasi ham joriy korxonaning faol a'zosi. Begona korxona a'zosi yoki o'chirilgan
+    /// Rasmni ko'rish huquqi: o'zi yoki ikkalasi ham joriy korxonaning faol a'zosi (korxona faol, 2FA talab qilinsa — ko'ruvchida yoqilgan,
+    /// boshqa bo'limlar bilan bir xil qoida). Begona korxona a'zosi yoki o'chirilgan
     /// hisob rasmi ko'rinmaydi (null — "topilmadi", mavjudligi oshkor qilinmaydi).
     /// </summary>
     public async Task<AvatarRow?> AvatarFor(Guid viewer, Guid? orgId, Guid target, CancellationToken ct)
@@ -151,6 +171,9 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
             select u.avatar_key, u.avatar_type, u.avatar_updated_at from users u
             where u.id=@t and u.status='active' and u.avatar_key is not null and (
               @t = @v or (@o::uuid is not null
+                and exists (select 1 from organizations o where o.id=@o and o.status='active'
+                  and (coalesce((o.settings->>'mfa_required')::boolean, false) = false
+                       or (select v.totp_enabled from users v where v.id=@v)))
                 and exists (select 1 from memberships m where m.org_id=@o and m.user_id=@v and m.status='active')
                 and exists (select 1 from memberships m where m.org_id=@o and m.user_id=@t and m.status='active')))
             """, c, t);
@@ -179,6 +202,9 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
         }
         await using (var rec = Cmd("select exists(select 1 from email_changes where user_id=@u and created_at > now() - interval '60 seconds')", c, t))
         { rec.Parameters.AddWithValue("u", userId); if ((bool)(await rec.ExecuteScalarAsync(ct))!) return EmailRequestStatus.TooSoon; }
+        // Kuniga ko'pi bilan 5 ta so'rov: begona manzillarga xat yuborish vositasiga aylanmasin
+        await using (var day = Cmd("select count(*) from email_changes where user_id=@u and created_at > now() - interval '24 hours'", c, t))
+        { day.Parameters.AddWithValue("u", userId); if ((long)(await day.ExecuteScalarAsync(ct))! >= MaxEmailChangesPerDay) return EmailRequestStatus.TooMany; }
         await using (var old = Cmd("update email_changes set used_at=now() where user_id=@u and used_at is null", c, t))
         { old.Parameters.AddWithValue("u", userId); await old.ExecuteNonQueryAsync(ct); }
         await using (var ins = Cmd("""
@@ -192,36 +218,51 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
             ins.Parameters.Add(new NpgsqlParameter("o", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)orgId ?? DBNull.Value });
             await ins.ExecuteNonQueryAsync(ct);
         }
-        if (orgId is not null)
+        if (orgId is not null && await ActiveMember(c, t, orgId.Value, userId, ct))
             await AuditLog.Append(c, t, "user.email_change_requested", "user", userId.ToString(), new { to = IdentityEndpoints.MaskEmail(newEmail) }, ip, ct);
         await t.CommitAsync(ct);
         return EmailRequestStatus.Ok;
     }
 
-    public async Task<bool> CancelEmailChange(Guid userId, CancellationToken ct)
+    public async Task<bool> CancelEmailChange(Guid userId, Guid? orgId, string? ip, CancellationToken ct)
     {
-        await using var c = await ds.OpenConnectionAsync(ct);
-        await using var q = Cmd("update email_changes set used_at=now() where user_id=@u and used_at is null and expires_at>now()", c);
+        var (c, t) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, userId), ct);
+        await using var _ = c; await using var __ = t;
+        await using var q = Cmd("update email_changes set used_at=now() where user_id=@u and used_at is null and expires_at>now()", c, t);
         q.Parameters.AddWithValue("u", userId);
-        return await q.ExecuteNonQueryAsync(ct) > 0;
+        var n = await q.ExecuteNonQueryAsync(ct);
+        if (n > 0 && orgId is not null && await ActiveMember(c, t, orgId.Value, userId, ct))
+            await AuditLog.Append(c, t, "user.email_change_cancelled", "user", userId.ToString(), null, ip, ct);
+        await t.CommitAsync(ct);
+        return n > 0;
     }
 
     /// <summary>
     /// Havolani bir martalik sarflaydi va emailni almashtiradi (bitta tranzaksiya). Havola yaroqsiz: muddati o'tgan, ishlatilgan,
     /// hisob faol emas, so'rovdan beri email o'zgargan yoki parol almashgan (parolni bilgan begona so'rov yuborgan bo'lsa,
     /// egasi parolni tiklashi havolani ham bekor qiladi). Yangi manzil boshqa hisobda band bo'lsa — Taken (havola baribir sarflanadi).
+    /// Muvaffaqiyatda foydalanuvchining barcha sessiyalari yopiladi.
     /// </summary>
     public async Task<EmailChangeResult> ConfirmEmailChange(byte[] tokenHash, string? ip, CancellationToken ct)
     {
         await using var c = await ds.OpenConnectionAsync(ct);
         await using var t = await c.BeginTransactionAsync(ct);
         Guid id, userId; string oldEmail, newEmail; Guid? orgId;
+        // Qulflar tartibi boshqa joylardagidek: avval users, keyin email_changes (aks holda o'zaro qulflanish mumkin)
+        await using (var pre = Cmd("select user_id from email_changes where token_hash=@h", c, t))
+        {
+            pre.Parameters.AddWithValue("h", tokenHash);
+            if (await pre.ExecuteScalarAsync(ct) is not Guid owner) return new(EmailChangeStatus.Invalid);
+            await using var lk = Cmd("select 1 from users where id=@u for update", c, t);
+            lk.Parameters.AddWithValue("u", owner);
+            await lk.ExecuteNonQueryAsync(ct);
+        }
         await using (var q = Cmd("""
             select e.id, e.user_id, e.old_email, e.new_email, e.audit_org_id from email_changes e
             join users u on u.id=e.user_id and u.status='active' and u.email=e.old_email
               and u.credentials_changed_at is not distinct from e.credentials_seen
             where e.token_hash=@h and e.used_at is null and e.expires_at>now()
-            for update of e, u
+            for update of e
             """, c, t))
         {
             q.Parameters.AddWithValue("h", tokenHash);
@@ -247,6 +288,9 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
         // Eski manzil uchun ishlatilmagan tasdiqlash/tiklash havolalari bekor: ular eski pochtaga yuborilgan
         await using (var tok = Cmd("update email_tokens set used_at=now() where user_id=@u and used_at is null", c, t))
         { tok.Parameters.AddWithValue("u", userId); await tok.ExecuteNonQueryAsync(ct); }
+        // Barcha sessiyalar yopiladi: kirish manzili o'zgardi — hamma qurilmada yangi email bilan qayta kiriladi
+        await using (var ses = Cmd("update sessions set revoked_at=now() where user_id=@u and revoked_at is null", c, t))
+        { ses.Parameters.AddWithValue("u", userId); await ses.ExecuteNonQueryAsync(ct); }
         if (orgId is { } o)
         {
             await using var ctx = Cmd("select set_config('app.org_id', @o, true), set_config('app.user_id', @u, true)", c, t);
