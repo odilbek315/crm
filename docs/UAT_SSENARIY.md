@@ -373,6 +373,37 @@ Avvalgi hisobotdagi xatolar (N9, N10, I5, X3, X15, X16, C5, E8) yuqoridagi o'z q
 | Y14 | OWN | Mijozlar → Import → "UAT import U1.xlsx" | Sinov: 8 yaratiladi, 2 o'tkaziladi (takror email), hech narsa yozilmaydi; "Import qilish" → 8 ta qo'shiladi | |
 | Y15 | OWN | Import → "UAT import U2.xlsx" | "3-qator: Email noto'g'ri: xato-email"; 1 yaratiladi, 1 xato | |
 
+## Z. Profil (2026-12-27, `feat/profile`)
+
+Profil: o'ng yuqoridagi ism → **Profil**. Rasm, ism va "O'zim haqimda" hamma korxonada bir xil; lavozim va telefon — har korxonada alohida.
+
+| ID | Kim | Qadam | Kutilgan natija | ✅/❌ |
+|---|---|---|---|---|
+| Z1 | S1 | Menyu → Profil | `/profile` ochiladi: Asosiy, Shu korxonada, Email, Korxonalarim, Telegram, Xavfsizlik bo'limlari | |
+| Z2 | S1 | "Rasm yuklash" → telefon/kompyuterdagi JPG yoki PNG | Kesish oynasi: surish, kattalashtirish (slayder, +/−, strelkalar); "Saqlash" → "Rasm yangilandi", sarlavhada rasm | |
+| Z3 | S1 | 15 MB dan katta fayl yoki .txt / .pdf ni rasm deb tanlash | "Fayl juda katta" yoki "rasm emas" xabari; hech narsa yuklanmaydi | |
+| Z4 | MEN | Sozlamalar → A'zolar, Vazifalar, Chat | S1 ning rasmi ko'rinadi (sahifa yangilangach) | |
+| Z5 | S1 | "Olib tashlash" (rasm ostida) → tasdiqlash | Bosh harflarga qaytadi; MEN da ham rasm yo'qoladi | |
+| Z6 | S1 | Ism va "O'zim haqimda" ni o'zgartirib saqlash | "Saqlandi"; sarlavhadagi ism yangilanadi; 500 belgidan ortig'ini yozib bo'lmaydi | |
+| Z7 | S1 | "Shu korxonada": lavozim "Sotuv menejeri", telefon "abc" | Telefon xatosi ko'rinadi, saqlanmaydi | |
+| Z8 | S1 | Telefon "+998 90 123 45 67" (yoki "(71) 200-00-00"), "ko'rsatish" belgisi **o'chiq**, saqlash | "Saqlandi" | |
+| Z9 | S2 | A'zolar yoki vazifadagi S1 ismini bosish | Kartochka: rasm, ism, lavozim, rol, email; telefon o'rnida "Telefon yashirilgan"; "Qo'ng'iroq qilish" tugmasi yo'q | |
+| Z10 | OWN | Xuddi shu kartochka | OWN telefonni ko'radi (Ega va Admin yashirilganini ham ko'radi) | |
+| Z11 | S1 | "Telefonimni hamkasblarga ko'rsatish" ni yoqib saqlash; S2 kartochkani qayta ochadi | S2 telefonni ko'radi, "Qo'ng'iroq qilish" (tel:) tugmasi bor | |
+| Z12 | S2 | Kartochkada "Chatda yozish" | Chat ochiladi, S1 bilan shaxsiy suhbat tanlangan (ikkinchi marta bosilsa yangi suhbat yaratilmaydi) | |
+| Z13 | S1 | Ikkinchi korxonaga o'tib (agar a'zo bo'lsa) profilni ochish | Lavozim/telefon bo'sh yoki o'sha korxonaniki; rasm va ism o'sha | |
+| Z14 | S1 | Email bo'limi: yangi email + **noto'g'ri** parol | "Parol yoki kod noto'g'ri"; xat ketmaydi | |
+| Z15 | S1 | Yangi email + to'g'ri parol (2FA yoqilgan bo'lsa — kod ham) | Sariq "tasdiqlanishini kutmoqda" qatori; yangi manzilga havola, eski manzilga ogohlantirish xati keladi | |
+| Z16 | S1 | Havolani ochish | Sahifa avtomatik o'zgartirmaydi — "Emailni tasdiqlash" tugmasi bosilgach "Email almashtirildi" | |
+| Z17 | S1 | Chiqib, **yangi** email bilan kirish; eski email bilan kirishga urinish | Yangisi bilan kiradi; eskisi bilan kira olmaydi | |
+| Z18 | S1 | Havolani qayta ochib tugmani bosish | "Havola yaroqsiz yoki muddati tugagan" | |
+| Z19 | S1 | Yangi so'rov yuborib, havolani ochmasdan "Parolni unutdingizmi?" orqali parolni almashtirish, keyin havolani bosish | Havola yaroqsiz (parol almashgani uchun bekor bo'lgan) | |
+| Z20 | S1 | Band emailga (masalan MEN ning emailiga) almashtirish | Ekranda farq yo'q ("kutmoqda"); MEN pochtasiga havola o'rniga "bu manzil band" xati — kimligi oshkor bo'lmaydi | |
+| Z21 | S2 | Korxonalarim → "Chiqish" (OWN korxonasidan) → tasdiqlash | S2 korxonadan chiqadi; boshqa korxonasi bo'lsa o'shanga o'tadi, bo'lmasa "korxona yo'q" sahifasi; OWN A'zolar ro'yxatida S2 yo'q | |
+| Z22 | OWN | Korxonalarim | O'z korxonasida "Chiqish" o'rniga "Egasi chiqa olmaydi: avval egalikni boshqaga topshiring" | |
+| Z23 | — | Z1–Z12 ni **yorug'** va qorong'i mavzuda, telefon o'lchamida (≈375 px) | Matnlar o'qiladi, hech narsa ekrandan chiqib ketmaydi, kesish oynasi barmoq bilan ishlaydi | |
+| Z24 | — | Z1, Z9 ni RU, EN, ЎЗ tillarida | Hamma yozuv tarjima qilingan, kalit nomlari ("pf.…") ko'rinmaydi | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.
@@ -390,5 +421,6 @@ Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, v
 - H va N bo'limlari o'tgan.
 - O, P, T (T1–T5, T8, T9), U (U1–U4), V va W (W1–W4, W6, W7) o'tgan; **[tashqi]** qadamlar hisob paydo bo'lganda alohida.
 - X bo'limi (interfeys yangilanishi) to'liq o'tgan.
+- Z bo'limi (profil) to'liq o'tgan; Z9–Z11, Z19, Z20 (maxfiylik va xavfsizlik) — majburiy.
 
 Sinovchi: ______________  Sana: ______________  Qaror: ☐ qabul qilindi ☐ qayta sinov
