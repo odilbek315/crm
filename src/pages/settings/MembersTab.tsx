@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/core/auth/AuthContext';
 import { MyAccess, useInvites, useMembers, useOrgMutation, useRoles, useTeams } from '../../frontend/hooks/useOrgAdmin';
 import { Section, Notice, selectClass, inputClass, btnPrimary, btnDanger } from './ui';
 import { askConfirm } from '../../components/ui/dialog';
+import { PersonLink } from '../../components/PersonCard';
 
 export function MembersTab({ access }: { access: MyAccess }) {
   const { t: tr } = useI18n();
@@ -77,7 +78,7 @@ export function MembersTab({ access }: { access: MyAccess }) {
                 const editable = can('members.manage') && !m.isOwner && m.userId !== user?.id;
                 return (
                   <tr key={m.userId}>
-                    <td className="py-2"><p className="text-white">{m.name}</p><p className="text-xs text-white/50">{m.email}</p></td>
+                    <td className="py-2"><PersonLink userId={m.userId} name={m.name} size={32} className="text-white"><span className="min-w-0"><span className="block truncate">{m.name}</span><span className="block text-xs text-white/50 truncate">{m.jobTitle ? `${m.jobTitle} · ` : ''}{m.email}</span></span></PersonLink></td>
                     <td>
                       {editable ? (
                         <select className={selectClass} value={m.roleId} onChange={(e) => patch.mutate({ id: m.userId, body: { roleId: e.target.value } })}>

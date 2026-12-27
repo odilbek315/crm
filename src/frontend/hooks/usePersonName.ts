@@ -1,6 +1,6 @@
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { useCan } from './useCan';
-import { useMembers } from './useOrgAdmin';
+import { MemberView, useMembers } from './useOrgAdmin';
 
 /** Foydalanuvchi ID → ismi (a'zolar ro'yxatidan; huquq bo'lmasa so'ralmaydi va undefined qaytadi). */
 export function usePersonName() {
@@ -8,4 +8,12 @@ export function usePersonName() {
   const can = useCan();
   const { data: members = [] } = useMembers(activeOrgId, can('members.read'));
   return (id: string) => members.find((m) => m.userId === id)?.name;
+}
+
+/** Foydalanuvchi ID → a'zo yozuvi (rasm versiyasi, lavozim, telefon...). Huquq bo'lmasa — undefined. */
+export function usePeople() {
+  const { activeOrgId } = useAuth();
+  const can = useCan();
+  const { data: members = [] } = useMembers(activeOrgId, can('members.read'));
+  return (id: string | null | undefined): MemberView | undefined => (id ? members.find((m) => m.userId === id) : undefined);
 }

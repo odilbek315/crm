@@ -15,6 +15,8 @@ export interface AuthUser {
   email: string;
   name: string;
   mfaEnabled: boolean;
+  /** Profil rasmi versiyasi (rasm URL'ida ?v=); rasm yo'q — null */
+  avatarV: number | null;
   /** Joriy korxonadagi rol kaliti (owner/admin/...) yoki maxsus rol nomi */
   role: string;
 }
@@ -59,7 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setOrganizations(orgs);
       setActiveOrgId(data.activeOrgId);
       const role = orgs.find((o) => o.id === data.activeOrgId)?.role ?? '';
-      setUser({ id: data.user.id, email: data.user.email, name: data.user.name, mfaEnabled: data.user.mfaEnabled, role });
+      setUser({ id: data.user.id, email: data.user.email, name: data.user.name, mfaEnabled: data.user.mfaEnabled, avatarV: data.user.avatarV ?? null, role });
     } catch (e) {
       // Faqat sessiya haqiqatan yaroqsiz bo'lsa (401) chiqaramiz; tarmoq/server xatosida holat saqlanadi
       if (axios.isAxiosError(e) && e.response?.status === 401) clear();

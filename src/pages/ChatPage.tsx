@@ -7,16 +7,15 @@ import { useMembers } from '../frontend/hooks/useOrgAdmin';
 import { useI18n } from '../lib/i18n';
 import { ChatConversation, ChatMessage, PAGE, convKey, msgKey, pageVisible, useChatSocket, useConversations, useMessages, useOlderMessages } from '../frontend/hooks/useChat';
 import { useConfirm, useDialog } from '../components/ui/dialog';
+import { Avatar } from '../components/Avatar';
+import { usePeople } from '../frontend/hooks/usePersonName';
+import { useSearchParams } from 'react-router-dom';
 
-const COLORS = ['bg-sky-500', 'bg-emerald-500', 'bg-violet-500', 'bg-amber-500', 'bg-rose-500', 'bg-teal-500', 'bg-indigo-500'];
-const colorFor = (s: string) => COLORS[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
-
-function Avatar({ name, size = 40 }: { name: string; size?: number }) {
-  return (
-    <div className={`${colorFor(name)} rounded-full flex items-center justify-center text-white font-semibold shrink-0`} style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden>
-      {name.trim().slice(0, 1).toUpperCase() || '?'}
-    </div>
-  );
+/** Suhbat rasmi: shaxsiy suhbatda — suhbatdoshning profil rasmi, guruhda — nomining bosh harflari. */
+function ConvAvatar({ c, myId, title, size = 40 }: { c: ChatConversation; myId: string | null; title: string; size?: number }) {
+  const people = usePeople();
+  const other = c.kind === 'direct' ? c.members.find((m) => m.userId !== myId)?.userId : undefined;
+  return <Avatar userId={other ?? c.id} name={title} avatarV={other ? people(other)?.avatarV : null} size={size} />;
 }
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -55,7 +54,7 @@ function NewChatDialog({ orgId, myId, onClose, onCreated }: { orgId: string; myI
             <li key={m.userId}>
               <button className="w-full flex items-center gap-3 py-2 px-1 hover:bg-white/5 rounded-lg text-left"
                 onClick={() => group ? setPicked((p) => p.includes(m.userId) ? p.filter((x) => x !== m.userId) : [...p, m.userId]) : create.mutate({ kind: 'direct', userId: m.userId })}>
-                <Avatar name={m.name} size={36} />
+                <Avatar userId={m.userId} name={m.name} avatarV={m.avatarV} size={36} />
                 <span className="flex-1 min-w-0"><span className="block text-sm text-white truncate">{m.name}</span><span className="block text-xs text-white/50 truncate">{m.email}</span></span>
                 {group && picked.includes(m.userId) && <Check className="size-4 text-sky-400" />}
               </button>
@@ -120,6 +119,19 @@ export function ChatPage() {
   const keepScroll = useRef<number | null>(null);
 
   const { data: conversations = [], isLoading } = useConversations(orgId);
+
+  // ?dm=<userId> (hamkasb kartochkasidagi "Chatda yozish"): shaxsiy suhbat ochiladi (mavjud bo'lsa — o'sha), so'ng parametr olib tashlanadi
+  const [params, setParams] = useSearchParams();
+  const dm = params.get('dm');
+  const dmStarted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!dm || !orgId || dm === myId || dmStarted.current === dm) return;
+    dmStarted.current = dm;
+    api.post('/chat/conversations', { kind: 'direct', userId: dm })
+      .then((r) => { setActiveId((r.data as { id: string }).id); qc.invalidateQueries({ queryKey: convKey(orgId) }); })
+      .catch((e) => setError(apiErrorMessage(e, tr('ch.sendFail'))))
+      .finally(() => setParams((p) => { const n = new URLSearchParams(p); n.delete('dm'); return n; }, { replace: true }));
+  }, [dm, orgId, myId, qc, setParams, tr]);
   const { data: messages = [] } = useMessages(orgId, activeId);
   const { connected, typing, sendTyping } = useChatSocket(orgId, activeId, myId);
   const active = conversations.find((c) => c.id === activeId) ?? null;
@@ -213,7 +225,7 @@ export function ChatPage() {
             return (
               <li key={c.id}>
                 <button onClick={() => { setActiveId(c.id); setEditing(null); setText(''); }} className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-white/5 ${c.id === activeId ? 'bg-white/10' : ''}`}>
-                  <Avatar name={title} />
+                  <ConvAvatar c={c} myId={myId} title={title} />
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium text-white truncate flex items-center gap-1">{c.kind === 'group' && <Users className="size-3.5 text-white/50 shrink-0" />}{title}</span>
@@ -239,7 +251,7 @@ export function ChatPage() {
           <>
             <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-3">
               <button className="md:hidden text-white/70 p-1 -ml-1" onClick={() => setActiveId(null)} aria-label={tr('ch.back')}><ChevronLeft className="size-5" /></button>
-              <Avatar name={titleOf(active, myId, tr)} size={36} />
+              <ConvAvatar c={active} myId={myId} title={titleOf(active, myId, tr)} size={36} />
               <div className="min-w-0">
                 <p className="text-white font-medium truncate">{titleOf(active, myId, tr)}</p>
                 <p className="text-xs text-white/50 h-4">{typingNow ? tr('ch.typing', { name: typingNow }) : active.kind === 'group' ? tr('ch.membersCount', { n: active.members.length }) : connected ? tr('ch.online') : tr('ch.connecting')}</p>

@@ -41,6 +41,7 @@ const ChatPage = lazy(() => import('./pages/ChatPage').then(res => ({ default: r
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then(res => ({ default: res.ApprovalsPage })));
 const ActivityPage = lazy(() => import('./pages/ActivityPage').then(res => ({ default: res.ActivityPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(res => ({ default: res.SettingsPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then(res => ({ default: res.ProfilePage })));
 
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(res => ({ default: res.AnalyticsPage })));
 const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(res => ({ default: res.MarketplacePage })));
@@ -59,6 +60,7 @@ const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
 const AcceptInvitePage = lazy(() => import('./pages/auth/AcceptInvitePage'));
+const ConfirmEmailChangePage = lazy(() => import('./pages/auth/ConfirmEmailChangePage'));
 
 // Fallback loader
 const GlobalLoader = () => (
@@ -88,6 +90,7 @@ export default function App() {
                 <Route path="reset-password" element={<ResetPasswordPage />} />
                 <Route path="verify-email" element={<VerifyEmailPage />} />
                 <Route path="accept-invite" element={<AcceptInvitePage />} />
+                <Route path="confirm-email" element={<ConfirmEmailChangePage />} />
               </Route>
 
               <Route path="/login" element={<Navigate to="/auth/login" replace />} />
@@ -115,6 +118,7 @@ export default function App() {
                   <Route path="documents" element={<DocumentsPage />} />
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="settings" element={<SettingsPage />} />
+                  <Route path="profile" element={<ProfilePage />} />
                   <Route path="audit" element={<AuditLogPage />} />
                   <Route path="approvals" element={<ApprovalsPage />} />
                   <Route path="chat" element={<ChatPage />} />

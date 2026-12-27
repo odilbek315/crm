@@ -66,6 +66,10 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(JsonValueKind.Null, p3.GetProperty("org").GetProperty("phone").ValueKind);
         Assert.Equal("Menejer", p3.GetProperty("org").GetProperty("jobTitle").GetString());
         Assert.Equal("Sotuv bo'yicha\nmutaxassis", p3.GetProperty("about").GetString());
+
+        // Shahar kodi qavsda (Toshkent shahar raqami), ortiqcha bo'shliqlar bittaga qisqaradi
+        var p4 = await J(await m.Patch("/api/v1/me/profile", new { phone = " (71)   200-00-00 " }));
+        Assert.Equal("(71) 200-00-00", p4.GetProperty("org").GetProperty("phone").GetString());
     }
 
     [Theory]
@@ -74,6 +78,7 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     [InlineData("{\"name\":\"Ali\\u202Eila\"}", "invalid_name")]
     [InlineData("{\"jobTitle\":\"x\\ny\"}", "invalid_job_title")]
     [InlineData("{\"phone\":\"abc\"}", "invalid_phone")]
+    [InlineData("{\"phone\":\")71( 2000000\"}", "invalid_phone")]
     [InlineData("{\"phone\":\"12345\"}", "invalid_phone")]
     [InlineData("{\"phone\":\"+998 90 123 45 67 89 01 23\"}", "invalid_phone")]
     public async Task Invalid_profile_input_is_rejected(string body, string code)

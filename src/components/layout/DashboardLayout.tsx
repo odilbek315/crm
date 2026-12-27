@@ -58,6 +58,7 @@ import {
   Plug,
   Code2 } from 'lucide-react';
 import { usePlatformMe } from '../../frontend/hooks/usePlatform';
+import { Avatar } from '../Avatar';
 import { cn } from '../../lib/utils';
 import { comingSoon } from '../../lib/comingSoon';
 import { Button } from '../ui/button';
@@ -256,7 +257,6 @@ export function DashboardLayout() {
   const results = searchQuery.trim().length >= 2 ? searchResults : [];
   const currentLanguage = languages.find((item) => item.code === language) ?? languages[0];
   const displayName = user?.name || user?.email || t('nav.user');
-  const avatarInitial = displayName.trim()[0]?.toUpperCase() || '?';
 
   const handleLogout = () => {
     logout();
@@ -439,9 +439,7 @@ export function DashboardLayout() {
           
           <div className="relative flex items-center pl-2 sm:pl-4 sm:border-l border-white/10" ref={profileRef}>
             <button onClick={() => setShowProfile(!showProfile)} aria-label={t('profile.menu')} aria-haspopup="menu" aria-expanded={showProfile} className="flex items-center gap-3 hover:bg-white/5 p-1 rounded-full transition-colors group">
-              <div className="size-8 rounded-full bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xs font-medium border border-indigo-500/30 group-hover:border-indigo-400/50 transition-colors">
-                {avatarInitial}
-              </div>
+              <Avatar userId={user?.id} name={displayName} avatarV={user?.avatarV} size={32} className="group-hover:ring-2 group-hover:ring-indigo-400/40 transition-shadow" />
               <div className="hidden sm:block text-left mr-1">
                 <p className="text-sm font-medium leading-none text-white">{displayName}</p>
                 <p className="text-[11px] text-white/50 mt-1 uppercase tracking-wider">{currentTenant?.name}</p>
@@ -451,11 +449,14 @@ export function DashboardLayout() {
 
             {showProfile && (
               <div className="absolute right-0 top-full mt-2 w-64 bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-1 z-50">
-                <div className="px-4 py-4 border-b border-white/10 bg-gradient-to-br from-indigo-500/10 to-transparent">
-                  <p className="text-sm font-medium text-white">{displayName}</p>
-                  <p className="text-xs text-white/50 mt-1">{user?.email}</p>
+                <div className="px-4 py-4 border-b border-white/10 bg-gradient-to-br from-indigo-500/10 to-transparent flex gap-3 items-start">
+                  <Avatar userId={user?.id} name={displayName} avatarV={user?.avatarV} size={40} />
+                  <div className="min-w-0">
+                  <p className="text-sm font-medium text-white truncate">{displayName}</p>
+                  <p className="text-xs text-white/50 mt-1 truncate">{user?.email}</p>
                   <div className="mt-2 text-[11px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 rounded inline-block px-1.5 py-0.5">
                     {user?.role}
+                  </div>
                   </div>
                 </div>
 
@@ -482,7 +483,7 @@ export function DashboardLayout() {
                 </div>
 
                 <div className="p-1.5 border-b border-white/10">
-                  <NavLink onClick={() => setShowProfile(false)} to="/settings" className="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
+                  <NavLink onClick={() => setShowProfile(false)} to="/profile" data-testid="menu-profile" className="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
                     <UserIcon className="size-4" /> {t('profile.profile')}
                   </NavLink>
                   <NavLink onClick={() => setShowProfile(false)} to="/settings" className="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors">

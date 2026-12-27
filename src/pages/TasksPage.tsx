@@ -17,6 +17,7 @@ import { useI18n } from '../lib/i18n';
 import { useConfirm, useDialog, useToast } from '../components/ui/dialog';
 import { TruncatedNotice } from '../components/TruncatedNotice';
 import { useNewParam } from '../lib/useNewParam';
+import { PersonLink } from '../components/PersonCard';
 
 const TASK_STAGES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
 
@@ -167,7 +168,7 @@ export function TasksPage() {
                   <tr key={task.id} className="hover:bg-white/[0.03] transition-colors group">
                     <td className="px-6 py-4">
                       <button type="button" disabled={!can('tasks.write')} onClick={() => setEditing(task)} className="font-medium text-white text-left enabled:hover:text-sky-300">{task.title}</button>
-                      {task.assigneeUserId && <div className="text-[11px] text-white/40">{nameOf(task.assigneeUserId)}</div>}
+                      {task.assigneeUserId && <div className="text-[11px] text-white/40 mt-0.5"><PersonLink userId={task.assigneeUserId} name={nameOf(task.assigneeUserId)} size={16} /></div>}
                       <div className="text-xs text-white/50 mt-1 truncate max-w-xs">{task.description ? <TaskDescription text={task.description} /> : tr('tk.noDesc')}</div>
                     </td>
                     <td className="px-6 py-4">
@@ -329,7 +330,7 @@ function TaskCard({ task, onStatusChange, onOpen, assignee }: { task: any; onSta
            <Clock className="size-3" />
            <span className="text-[11px] font-mono">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : tr('tk.dueNA')}</span>
         </div>
-        {assignee && <span className="text-[11px] text-white/50 truncate max-w-[110px]">{assignee}</span>}
+        {assignee && task.assigneeUserId && <span className="text-[11px] text-white/50 max-w-[130px] min-w-0"><PersonLink userId={task.assigneeUserId} name={assignee} size={16} /></span>}
       </div>
     </div>
   );

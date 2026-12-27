@@ -12,7 +12,17 @@ export interface MyAccess {
 }
 export interface PermissionDef { code: string; description: string; scoped: boolean; ownerOnly: boolean }
 export interface RoleView { id: string; name: string; key: string | null; isSystem: boolean; members: number; permissions: Record<string, Scope> }
-export interface MemberView { userId: string; name: string; email: string; roleId: string; roleName: string; isOwner: boolean; teamId: string | null; status: string }
+export interface MemberView {
+  userId: string; name: string; email: string; roleId: string; roleName: string; isOwner: boolean; teamId: string | null; status: string;
+  /** Lavozim (shu korxonada) */
+  jobTitle?: string | null;
+  /** Telefon: egasi yashirgan bo'lsa server yubormaydi (faqat o'ziga, Ega va Adminlarga) */
+  phone?: string | null;
+  phoneVisible?: boolean;
+  about?: string | null;
+  /** Rasm versiyasi; rasm yo'q — null */
+  avatarV?: number | null;
+}
 export interface TeamView { id: string; parentId: string | null; name: string; kind: 'branch' | 'department' | 'group'; path: string }
 export interface OrgSettings {
   mfaRequired: boolean; crossOrgTasksEnabled: boolean; teamScopeIncludesChildren: boolean; aiEnabled: boolean; notificationEmails: boolean; currency: string; vatMode: VatMode; vatRate: number; cbuRates: boolean;

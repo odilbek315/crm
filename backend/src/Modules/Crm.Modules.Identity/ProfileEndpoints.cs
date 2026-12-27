@@ -48,10 +48,10 @@ public static partial class ProfileEndpoints
     internal static bool CleanText(string s, bool allowNewlines) =>
         s.All(ch => !(char.IsControl(ch) && !(allowNewlines && ch is '\n' or '\r' or '\t')) && ch is not ('\u202A' or '\u202B' or '\u202C' or '\u202D' or '\u202E' or '\u2066' or '\u2067' or '\u2068' or '\u2069'));
 
-    [GeneratedRegex(@"^\+?[0-9][0-9 ()\-]{5,30}$")]
+    [GeneratedRegex(@"^\+?[0-9(][0-9 ()\-]{5,30}$")]
     private static partial Regex PhoneRe();
 
-    /// <summary>Telefon: raqamlar, bo'shliq, qavs, tire, boshida "+"; kamida 7 ta raqam.</summary>
+    /// <summary>Telefon: raqamlar, bo'shliq, qavs, tire; boshida "+" yoki "(" bo'lishi mumkin; 7–15 raqam.</summary>
     internal static bool ValidPhone(string p) => p.Length <= 32 && PhoneRe().IsMatch(p) && p.Count(char.IsAsciiDigit) is >= 7 and <= 15;
 
     private static object View(ProfileRow p) => new

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -6,8 +6,8 @@ import { useI18n } from '../../lib/i18n';
 import { useMyTelegram } from '../../frontend/hooks/useAutomation';
 import { Section, Notice, btnPrimary, btnDanger } from './ui';
 
-/** Xodimning shaxsiy bildirishnomalari: korxona boti orqali Telegram'ga. */
-export function NotificationsTab() {
+/** Telegram ulash bo'limi (Sozlamalar va Profil sahifasida bir xil). */
+export function TelegramSection({ title }: { title?: string }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const { data } = useMyTelegram();
@@ -28,8 +28,7 @@ export function NotificationsTab() {
   };
 
   return (
-    <div className="space-y-6">
-      <Section title={t('nf.telegram')} hint={t('nf.telegramHint')}>
+      <Section title={title ?? t('nf.telegram')} hint={t('nf.telegramHint')}>
         <Notice error={error} />
         {data && !data.botEnabled && <p className="text-sm text-white/50" data-testid="tg-status">{t('nf.noBot')}</p>}
         {data?.botEnabled && data.linked && (
@@ -47,6 +46,10 @@ export function NotificationsTab() {
           </div>
         )}
       </Section>
-    </div>
   );
+}
+
+/** Xodimning shaxsiy bildirishnomalari: korxona boti orqali Telegram'ga. */
+export function NotificationsTab() {
+  return <div className="space-y-6"><TelegramSection /></div>;
 }
