@@ -320,7 +320,7 @@ Mavzu: Sozlamalar → Ko'rinish. Til: yuqoridagi UZ/RU/EN.
 | ID | Kim | Qadam | Kutilgan natija | Natija |
 |---|---|---|---|---|
 | X15 | OWN | Faollik markazi va Audit jurnali | Tafsilot matn bilan: "Maydonlar: Sarlavha, Muhimlik…", "Muzokara → Yutildi"; xom JSON va ID yo'q | |
-| X16 | KUZ | Faollik (a'zolarni ko'rish huquqi yo'q) | Sahifa ishlaydi, xato chiqmaydi | |
+| X16 | KUZ | Menyu va `/activity` manzili (Kuzatuvchida audit huquqi yo'q) | "Faollik" menyuda yo'q; manzil bilan ochilsa — "Bu bo'limga ruxsatingiz yo'q" (xato xabari emas) | |
 | X17 | OWN | Bosh sahifa: "AI yordamchi" kartasi → "AI bilan gaplashish" | AI oynasi ochiladi; karta o'ng pastdagi AI tugmasini to'smaydi; "NAMUNA" yozuvi yo'q | |
 | X18 | OWN | Tilni RU/EN ga almashtiring: Savdo (bosqichlar), AI markazi (imkoniyatlar), Sozlamalar → A'zolar (rollar) | Standart nomlar shu tilda ("Переговоры", "Владелец"); o'zingiz o'zgartirgan nomlar o'zgarishsiz | |
 | X19 | OWN | Ctrl+K | "Lid qo'shish" (Lead emas) | |

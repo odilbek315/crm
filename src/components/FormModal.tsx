@@ -70,7 +70,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
             const common = { id, required: f.required, disabled: f.disabled, value: values[f.name], className: `${field} disabled:opacity-50` };
             return (
               <div key={f.name}>
-                <label htmlFor={id} className="block text-xs text-white/70 mb-1 font-medium">{f.label}{f.required ? ' *' : ''}</label>
+                <label htmlFor={id} className="block text-xs text-white/70 mb-1 font-medium">{f.label.replace(/\s*\*$/, '')}{f.required ? ' *' : ''}</label>
                 {f.type === 'textarea' ? (
                   <textarea {...common} maxLength={f.maxLength ?? 5000} onChange={(e) => set(f.name, e.target.value)} className={`${field} h-20`} />
                 ) : f.type === 'select' ? (

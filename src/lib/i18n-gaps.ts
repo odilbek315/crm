@@ -74,7 +74,7 @@ const G: Record<string, Row> = {
   "ld.callAria": ["Qo'ng'iroq qilish: {v}", "Позвонить: {v}", "Call {v}"],
   "pl.dealCount": ["{n} ta bitim", "Сделок: {n}", "{n} deals"],
   "pl.stageDeleteConfirm": ["«{name}» bosqichi o'chirilsinmi?", "Удалить этап «{name}»?", "Delete stage \"{name}\"?"],
-  "pl.archiveConfirm": ["«{name}» varonkasi arxivlansinmi? Unda yangi bitim ochib bo'lmaydi.", "Отправить воронку «{name}» в архив? Новые сделки в ней создать будет нельзя.", "Archive pipeline \"{name}\"? New deals can no longer be created in it."],
+  "pl.archiveConfirm": ["«{name}» voronkasi arxivlansinmi? Unda yangi bitim ochib bo'lmaydi.", "Отправить воронку «{name}» в архив? Новые сделки в ней создать будет нельзя.", "Archive pipeline \"{name}\"? New deals can no longer be created in it."],
   "pl.reasonArchiveConfirm": ["«{name}» sababi arxivlansinmi?", "Отправить причину «{name}» в архив?", "Archive reason \"{name}\"?"],
   "au.deleteAria": ["Qoidani o'chirish: {name}", "Удалить правило: {name}", "Delete rule: {name}"],
   "au.deleteConfirm": ["«{name}» avtomatlashtirish qoidasi o'chirilsinmi?", "Удалить правило автоматизации «{name}»?", "Delete automation rule \"{name}\"?"],

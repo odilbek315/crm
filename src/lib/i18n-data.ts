@@ -71,7 +71,7 @@ const P: Record<string, Row> = {
   'dr.pending.canceled': ['Bekor qilindi — korxona tiklandi.', 'Отменено — компания восстановлена.', 'Canceled — the company has been restored.'],
   'dr.acc.title': ["Hisobni o'chirish", 'Удаление аккаунта', 'Delete account'],
   'dr.acc.hint': ["Barcha korxonalardagi a'zoligingiz o'chadi, ismingiz va emailingiz anonimlashtiriladi. Audit yozuvlari ism-emailsiz saqlanib qoladi. Qaytarib bo'lmaydi.", 'Ваше членство во всех компаниях будет удалено, имя и email обезличены. Записи аудита сохранятся без имени и email. Это необратимо.', 'Your membership in every company is removed and your name and email are anonymised. Audit entries are kept without them. This cannot be undone.'],
-  'dr.acc.owner': ["Siz korxona egasisiz ({orgs}). Avval ownerlikni boshqa a'zoga topshiring yoki korxonani o'chiring.", 'Вы владелец компании ({orgs}). Сначала передайте права владельца или удалите компанию.', 'You own a company ({orgs}). Transfer ownership or delete the company first.'],
+  'dr.acc.owner': ["Siz korxona egasisiz ({orgs}). Avval egalikni boshqa a'zoga topshiring yoki korxonani o'chiring.", 'Вы владелец компании ({orgs}). Сначала передайте права владельца или удалите компанию.', 'You own a company ({orgs}). Transfer ownership or delete the company first.'],
   'dr.acc.understand': ["Tushunaman: bu amalni qaytarib bo'lmaydi", 'Понимаю: действие необратимо', 'I understand this cannot be undone'],
   'dr.acc.button': ["Hisobimni o'chirish", 'Удалить мой аккаунт', 'Delete my account'],
   // ---------- platforma ----------

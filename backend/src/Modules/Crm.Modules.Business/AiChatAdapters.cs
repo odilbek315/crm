@@ -65,7 +65,7 @@ public sealed class GeminiChat(IHttpClientFactory f) : IAiChat
                 ["generationConfig"] = new JsonObject { ["temperature"] = 0.3, ["maxOutputTokens"] = 8192 },
             };
             if (decl.Count > 0) body["tools"] = new JsonArray(new JsonObject { ["functionDeclarations"] = decl.DeepClone() });
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"{Base}/{Uri.EscapeDataString(model ?? DefaultModel)}:generateContent");
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{Base}/{Uri.EscapeDataString(AiHttp.Pick(model, DefaultModel))}:generateContent");
             req.Headers.Add("x-goog-api-key", apiKey);
             req.Content = new StringContent(body.ToJsonString(AiChatLimits.Json), System.Text.Encoding.UTF8, "application/json");
             using var doc = await AiHttp.Send(http, req, ct);
@@ -116,7 +116,7 @@ public sealed class OpenAiChat(IHttpClientFactory f) : IAiChat
         for (var step = 0; step < AiChatLimits.MaxSteps; step++)
         {
             beforeRequest?.Invoke();
-            var body = new JsonObject { ["model"] = model ?? DefaultModel, ["messages"] = messages.DeepClone(), ["max_completion_tokens"] = 4096 };
+            var body = new JsonObject { ["model"] = AiHttp.Pick(model, DefaultModel), ["messages"] = messages.DeepClone(), ["max_completion_tokens"] = 4096 };
             if (fns.Count > 0) body["tools"] = fns.DeepClone();
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{Base}/chat/completions");
             req.Headers.Authorization = new("Bearer", apiKey);
@@ -170,7 +170,7 @@ public sealed class ClaudeChat(IHttpClientFactory f) : IAiChat
             {
                 res = await client.Messages.Create(new MessageCreateParams
                 {
-                    Model = model ?? DefaultModel,
+                    Model = AiHttp.Pick(model, DefaultModel),
                     MaxTokens = 16000,
                     System = system,
                     Messages = messages,

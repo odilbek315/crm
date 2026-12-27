@@ -141,7 +141,7 @@ public static class BusinessEndpoints
         api.MapGet("/analytics/overview", (HttpContext h, ReportStore s, CancellationToken ct) => s.Overview(h, ct)).RequirePermission("analytics.read");
         api.MapGet("/analytics/forecast", (HttpContext h, ReportStore s, CancellationToken ct) => s.Forecast(h, ct)).RequirePermission("analytics.read");
         api.MapGet("/analytics/finance", (HttpContext h, BusinessStore s, CancellationToken ct) => s.FinanceStats(h, ct)).RequirePermission("invoices.read");
-        api.MapGet("/analytics/dashboard-summary", (HttpContext h, BusinessStore s, CancellationToken ct) => s.Dashboard(h, ct)).RequirePermission("analytics.read");
+        api.MapGet("/analytics/dashboard-summary", (HttpContext h, BusinessStore s, CancellationToken ct) => s.Dashboard(h, ct)).RequireMember(); // har bo'lim o'z o'qish huquqi bilan (Dashboard ichida): maxsus rolda ham panel ochiladi
     }
 
     private static void MapResource(IEndpointRouteBuilder api, ResourceDef d)

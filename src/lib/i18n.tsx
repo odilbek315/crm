@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 
 import uzDictionary from 'virtual:i18n/uz';
 import { setAppLocale } from './locale';
+import { installValidationMessages } from './validationMessages';
 
 export type Language = 'uz' | 'uz-Cyrl' | 'ru' | 'en';
 
@@ -75,6 +76,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       },
     };
   }, [active]);
+
+  useEffect(() => installValidationMessages(value.t), [value]);
 
   if (!language) return null;
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

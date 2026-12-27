@@ -1,5 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Crm.IntegrationTests;
@@ -11,6 +15,32 @@ public class AiByokTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     {
         Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
         return (await ApiClient.Json(r)).GetProperty("id").GetGuid();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Blank_platform_model_setting_falls_back_to_default_model(string model)
+    {
+        // UAT'dagi holat: Ai__Model= bo'sh qator — avval so'rov ".../models/:generateContent" ga ketib 404 ("Model topilmadi") qaytardi
+        f.AiHttp.Status = HttpStatusCode.OK;
+        using var app = f.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Ai:Model", model);
+            b.ConfigureTestServices(sv =>
+            {
+                sv.RemoveAll<Crm.Modules.Business.IAiProvider>();
+                sv.AddSingleton<Crm.Modules.Business.IAiProvider, Crm.Modules.Business.PlatformAiProvider>(); // haqiqiy platforma provayderi
+            });
+        });
+        var (_, email, _) = await IdentityTests.Onboard(f);
+        var c = await ApiClient.Create(app);
+        Assert.Equal(HttpStatusCode.OK, (await c.Post("/api/v1/auth/login", new { email, password = IdentityTests.Pw })).StatusCode);
+        var cid = await Id(await c.Post("/api/v1/customers", new { name = "Model Mijoz", email = IdentityTests.Email() }));
+        var r = await c.Post($"/api/v1/ai/customers/{cid}/insight", new { });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var req = f.AiHttp.All.Last(x => x.Method == "POST" && x.Url.Contains("generativelanguage.googleapis.com") && x.Body.Contains("Model Mijoz"));
+        Assert.Contains("/models/gemini-3.5-flash-lite:generateContent", req.Url);
     }
 
     [Theory]

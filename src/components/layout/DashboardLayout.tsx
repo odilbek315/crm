@@ -122,7 +122,7 @@ const navGroups = [
 const PAGE_PERMISSION: Record<string, string> = {
   leads: 'leads.read', 'lead-sources': 'leads.read', calls: 'calls.read', customers: 'customers.read', sales: 'deals.read', deals: 'deals.read', tasks: 'tasks.read',
   hr: 'employees.read', warehouse: 'products.read', finance: 'invoices.read', documents: 'documents.read',
-  approvals: 'approvals.read', analytics: 'analytics.read', audit: 'audit.read', chat: 'chat.use',
+  approvals: 'approvals.read', analytics: 'analytics.read', audit: 'audit.read', activity: 'audit.read', chat: 'chat.use',
   integrations: 'integrations.manage', developer: 'integrations.manage',
 };
 
@@ -142,10 +142,16 @@ export function DashboardLayout() {
   const { user, logout, activeOrgId } = useAuth();
   const access = useMyAccess(activeOrgId);
   const { data: platformMe } = usePlatformMe();
-  const removed = (access.error as { response?: { status?: number } } | null)?.response?.status === 403;
+  // A'zolik yo'q: faol korxona 403 qaytardi (chiqarilgan) yoki foydalanuvchida birorta korxona qolmagan
+  const removed = (!!user && !activeOrgId) || (access.error as { response?: { status?: number } } | null)?.response?.status === 403;
   const section = useLocation().pathname.split('/')[1] ?? '';
   const required = PAGE_PERMISSION[section];
   const denied = !!required && !!access.data && !(required in access.data.permissions);
+  // Menyuda faqat ochish huquqi bor bo'limlar; huquqlar yuklanguncha ruxsat talab qiladiganlari yashirin (yopiq bo'lim bir lahza ham ko'rinmasin)
+  const canOpen = (href: string) => {
+    const p = PAGE_PERMISSION[href.split('/')[1] ?? ''];
+    return !p || (!!access.data && p in access.data.permissions);
+  };
   const { currentTenant, availableTenants, setCurrentTenant } = useTenant();
   const { language, setLanguage, t } = useI18n();
   const { setPrefs, resolved } = useTheme();
@@ -518,7 +524,8 @@ export function DashboardLayout() {
           </div>
 
           <nav className={cn("relative z-10 flex-1 overflow-y-auto pb-4 flex flex-col gap-2 custom-scrollbar", isMobile ? "pt-6 px-3" : "pt-24", !isMobile && (sidebarOpen ? "px-4" : "px-2"))}>
-            {(platformMe?.admin ? [...navGroups, { titleKey: 'nav.group.platform', items: [{ icon: Server, labelKey: 'nav.platform', href: '/platform' }] }] : navGroups).map((group, i) => (
+            {(removed ? [] : (platformMe?.admin ? [...navGroups, { titleKey: 'nav.group.platform', items: [{ icon: Server, labelKey: 'nav.platform', href: '/platform' }] }] : navGroups)
+              .map((g) => ({ ...g, items: g.items.filter((it) => it.href === '/platform' || canOpen(it.href)) })).filter((g) => g.items.length > 0)).map((group, i) => (
               <div key={i} className="mb-2">
                 <p className={cn("text-[11px] uppercase font-semibold text-white/30 tracking-wider mb-2 px-3", !sidebarOpen && "hidden")}>
                   {t(group.titleKey)}
@@ -553,7 +560,7 @@ export function DashboardLayout() {
                 </div>
               </div>
             ))}
-            {sidebarOpen && (
+            {sidebarOpen && !removed && (
               <div className="mb-2">
                 <button type="button" onClick={() => setShowSoon((v) => !v)} aria-expanded={showSoon}
                   className="w-full flex items-center justify-between text-[11px] uppercase font-semibold text-white/30 hover:text-white/60 tracking-wider py-2 px-3">

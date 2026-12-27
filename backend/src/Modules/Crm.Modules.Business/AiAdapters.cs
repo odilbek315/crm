@@ -25,6 +25,9 @@ internal static class AiHttp
     public static string Key(IReadOnlyDictionary<string, string> secrets) =>
         secrets.TryGetValue("apiKey", out var k) && !string.IsNullOrWhiteSpace(k) ? k : throw new AiUnavailableException("AI kaliti kiritilmagan");
 
+    /// <summary>Bo'sh yoki faqat bo'shliqdan iborat model nomi "berilmagan" hisoblanadi (masalan, Ai__Model= bo'sh muhit o'zgaruvchisi).</summary>
+    public static string Pick(string? model, string fallback) => string.IsNullOrWhiteSpace(model) ? fallback : model.Trim();
+
     public static string? Model(IReadOnlyDictionary<string, string> config) =>
         config.TryGetValue("model", out var m) && !string.IsNullOrWhiteSpace(m) ? m.Trim() : null;
 
@@ -69,7 +72,7 @@ public sealed class GeminiAdapter(IHttpClientFactory f) : IAiAdapter
 
     public async Task<string> GenerateJson(string apiKey, string? model, string system, string prompt, CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"{Base}/{Uri.EscapeDataString(model ?? DefaultModel)}:generateContent");
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{Base}/{Uri.EscapeDataString(AiHttp.Pick(model, DefaultModel))}:generateContent");
         req.Headers.Add("x-goog-api-key", apiKey);
         req.Content = JsonContent.Create(new
         {
@@ -103,7 +106,7 @@ public sealed class OpenAiAdapter(IHttpClientFactory f) : IAiAdapter
         req.Headers.Authorization = new("Bearer", apiKey);
         req.Content = JsonContent.Create(new
         {
-            model = model ?? DefaultModel,
+            model = AiHttp.Pick(model, DefaultModel),
             messages = new object[] { new { role = "system", content = system }, new { role = "user", content = prompt } },
             response_format = new { type = "json_object" },
             max_completion_tokens = 4096,
@@ -140,7 +143,7 @@ public sealed class ClaudeAdapter(IHttpClientFactory f) : IAiAdapter
 
     public async Task<string> GenerateJson(string apiKey, string? model, string system, string prompt, CancellationToken ct)
     {
-        var m = model ?? DefaultModel;
+        var m = AiHttp.Pick(model, DefaultModel);
         var fallback = FallbackModels.Contains(m);
         var p = new Beta::MessageCreateParams
         {

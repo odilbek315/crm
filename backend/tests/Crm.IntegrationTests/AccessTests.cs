@@ -281,6 +281,51 @@ public class AccessTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await owner.Post("/api/v1/org/transfer-ownership", new { userId = adminId, password = IdentityTests.Pw, code = recovery })).StatusCode);
     }
 
+    // ---------- UAT N9: sotuvchi o'z tasdiq so'rovini yaratadi va ko'radi, boshqanikini ko'rmaydi, tasdiqlay olmaydi ----------
+    [Fact]
+    public async Task Sales_sees_own_approvals_only_and_cannot_decide()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var (s1, _, _) = await AddMember(owner, SystemRoles.Sales);
+        var (s2, _, _) = await AddMember(owner, SystemRoles.Sales);
+        var mine = await Id(await s1.Post("/api/v1/approvals", new { title = "S1 chegirma", amount = 100 }));
+        var other = await Id(await s2.Post("/api/v1/approvals", new { title = "S2 chegirma", amount = 200 }));
+
+        var access = await ApiClient.Json(await s1.Get("/api/v1/org/access"));
+        Assert.Equal("own", access.GetProperty("permissions").GetProperty("approvals.read").GetString());
+        Assert.False(access.GetProperty("permissions").TryGetProperty("approvals.decide", out _));
+
+        var list = await s1.Get("/api/v1/approvals");
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        var ids = (await ApiClient.Json(list)).GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(mine, ids);
+        Assert.DoesNotContain(other, ids);
+        Assert.Equal(HttpStatusCode.NotFound, (await s1.Get($"/api/v1/approvals/{other}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await s1.Post($"/api/v1/approvals/{mine}/decision", new { status = "Approved" })).StatusCode);
+
+        var all = (await ApiClient.Json(await owner.Get("/api/v1/approvals"))).GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(mine, all); Assert.Contains(other, all);
+    }
+
+    // ---------- UAT C5: faqat mijozlarni ko'radigan maxsus rolda bosh sahifa xatosiz, boshqa bo'limlar ma'lumoti chiqmaydi ----------
+    [Fact]
+    public async Task Dashboard_works_for_custom_role_without_analytics_and_shows_only_permitted_parts()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        await owner.Post("/api/v1/customers", new { name = "Ko'rinadigan mijoz", email = Email() });
+        await owner.Post("/api/v1/leads", new { name = "Yashirin lid", email = Email() });
+        var rid = await Id(await owner.Post("/api/v1/roles", new { name = "Faqat mijozlar", permissions = new Dictionary<string, string> { ["customers.read"] = "org" } }));
+        var (m, _, _) = await AddMember(owner, rid);
+
+        var r = await m.Get("/api/v1/analytics/dashboard-summary");
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var d = await ApiClient.Json(r);
+        Assert.True(d.GetProperty("customers").GetProperty("count").GetInt32() >= 1);
+        foreach (var hidden in new[] { "leads", "deals", "tasksToday", "revenue", "topSellers" })
+            Assert.True(!d.TryGetProperty(hidden, out var v) || v.ValueKind == System.Text.Json.JsonValueKind.Null, hidden);
+        Assert.Equal(HttpStatusCode.Forbidden, (await m.Get("/api/v1/leads")).StatusCode);
+    }
+
     [Fact]
     public async Task Owner_cannot_leave_but_member_can()
     {

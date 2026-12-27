@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { downloadCsv } from '../lib/csv';
 import { Card } from '../components/ui/card';
 import { useAuditLogs } from '../frontend/hooks/useAuditLogs';
@@ -9,6 +10,9 @@ import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
 import { usePersonName } from '../frontend/hooks/usePersonName';
 import { actionLabel, actionTone, tv, describeChanges } from '../lib/i18n-util';
+
+/** Ichki ID o'rniga — yozuvni ochish havolasi (sahifasi bor obyektlar uchun). CSV eksportida ID saqlanadi. */
+const ENTITY_ROUTE: Record<string, string> = { customer: '/customers', deal: '/deals', lead: '/leads' };
 
 export function AuditLogPage() {
   const { t: tr } = useI18n();
@@ -96,10 +100,12 @@ export function AuditLogPage() {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex flex-col">
                           <span className="text-white/80">{tv(tr, 'act.e.', log.entityType)}</span>
-                          <span className="text-white/40 font-mono text-[11px]">ID: {log.entityId}</span>
+                          {ENTITY_ROUTE[log.entityType] && /^[0-9a-f-]{36}$/i.test(log.entityId) && !/deleted$/.test(log.action) && (
+                            <Link to={`${ENTITY_ROUTE[log.entityType]}/${log.entityId}`} className="text-[11px] text-sky-400 hover:underline">{tr('dc.open')}</Link>
+                          )}
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-white/70 text-xs max-w-sm break-words" title={log.changes ? JSON.stringify(log.changes) : undefined}>
+                      <td className="px-6 py-4 text-white/70 text-xs max-w-sm break-words">
                         {detailsText}
                       </td>
                     </tr>

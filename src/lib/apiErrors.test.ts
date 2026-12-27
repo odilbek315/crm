@@ -11,7 +11,7 @@ describe('apiErrorMessage', () => {
 
   it('translates known codes into the current language', () => {
     setLang('ru');
-    expect(apiErrorMessage(err(401, { title: "Email yoki parol noto'g'ri", code: 'invalid_credentials' }))).toBe('Неверный email или пароль');
+    expect(apiErrorMessage(err(401, { title: "Email yoki parol noto'g'ri", code: 'invalid_credentials' }))).toBe('Неверный email или пароль. После нескольких неудачных попыток вход временно блокируется.');
     setLang('en');
     expect(apiErrorMessage(err(400, { title: 'x', code: 'invite_invalid' }))).toMatch(/invitation link is invalid/);
   });

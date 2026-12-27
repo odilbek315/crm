@@ -9,7 +9,7 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useApprovals, useUpdateApprovalStatus } from '../frontend/hooks/useApprovals';
 import { useI18n } from '../lib/i18n';
-import { tv } from '../lib/i18n-util';
+import { tv, roleKeyLabel } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 import { apiErrorMessage } from '../lib/api';
 import { Modal, useConfirm, useToast } from '../components/ui/dialog';
@@ -102,7 +102,7 @@ export function ApprovalsPage() {
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="text-sm font-medium text-white truncate">{requester?.name || tr('ap2.user')}</span>
-                      {requester?.role && <span className="text-[11px] text-white/40 uppercase tracking-wider truncate">{requester.role}</span>}
+                      {requester?.role && <span className="text-[11px] text-white/50 truncate">{roleKeyLabel(tr, requester.roleKey, requester.role)}</span>}
                     </div>
                   </div>
 
@@ -156,7 +156,7 @@ export function ApprovalsPage() {
             {viewing.type && <><dt className="text-white/50">{tr('ap2.f.type')}</dt><dd className="text-white">{viewing.type}</dd></>}
             {viewing.amount != null && <><dt className="text-white/50">{tr('sl.amount')}</dt><dd className="text-white font-mono">{money(viewing.amount, viewing.currency)}</dd></>}
             <dt className="text-white/50">{tr('ap2.requester')}</dt>
-            <dd className="text-white">{viewing.requester?.name || '—'}{viewing.requester?.role ? ` · ${viewing.requester.role}` : ''}{viewing.requester?.email && <span className="block text-xs text-white/50">{viewing.requester.email}</span>}</dd>
+            <dd className="text-white">{viewing.requester?.name || '—'}{viewing.requester?.role ? ` · ${roleKeyLabel(tr, viewing.requester.roleKey, viewing.requester.role)}` : ''}{viewing.requester?.email && <span className="block text-xs text-white/50">{viewing.requester.email}</span>}</dd>
             <dt className="text-white/50">{tr('ap2.created')}</dt><dd className="text-white">{viewing.createdAt ? new Date(viewing.createdAt).toLocaleString() : '—'}</dd>
             {viewing.decidedAt && <><dt className="text-white/50">{tr('ap2.decided')}</dt><dd className="text-white">{new Date(viewing.decidedAt).toLocaleString()}{viewing.decidedByName ? ` · ${viewing.decidedByName}` : ''}</dd></>}
           </dl>

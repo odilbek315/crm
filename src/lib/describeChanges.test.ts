@@ -4,6 +4,8 @@ import { describeChanges, fieldLabel } from './i18n-util';
 const dict: Record<string, string> = {
   'f.title': 'Sarlavha', 'f.priority': 'Muhimlik', 'f.due_date': 'Muddat', 'f.customer_id': 'Mijoz', 'f.email': 'Email',
   'f.role_id': 'Rol', 'f.rate': 'Kurs', 'chg.fields': 'Maydonlar: {list}', 'chg.role.a4': 'Sotuvchi', 'chg.v.own-org': "o'z korxonasi", 'chg.v.all': 'hammasi', 'chg.v.own': "o'ziniki", 'chg.v.false': "yo'q", 'f.enabled': 'Yoqilgan',
+  'f.trigger': 'Hodisa', 'chg.v.deal.won': 'bitim yutilganda', 'f.status': 'Holat', 'chg.v.Approved': 'tasdiqlandi', 'chg.v.customers': 'mijozlar', 'perm.v.read': "ko'rish",
+  'f.permissions': 'Ruxsatlar', 'f.scopes': 'Ruxsatlar', 'f.effective_from': 'Amal qilish boshlanishi', 'f.config': 'Sozlamalar', 'chg.v.autoLead': "qo'ng'iroqdan lid",
 };
 const t = (k: string, p?: Record<string, string | number>) => (dict[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => String(p?.[n] ?? ''));
 
@@ -33,7 +35,7 @@ describe('describeChanges', () => {
   });
   it('translates system values only, keeps user-entered text as typed', () => {
     expect(describeChanges(t, { name: 'all' })).toBe('name: all');
-    expect(describeChanges(t, { scopes: ['all'] })).toBe('scopes: hammasi');
+    expect(describeChanges(t, { scopes: ['all'] })).toBe('Ruxsatlar: hammasi');
     expect(describeChanges(t, { permissions: { 'deals.read': 'own' } })).toContain("o'ziniki");
   });
   it('shows false explicitly', () => {
@@ -41,5 +43,15 @@ describe('describeChanges', () => {
   });
   it('fieldLabel humanizes unknown keys', () => {
     expect(fieldLabel(t, 'pipelineId')).toBe('pipeline');
+  });
+  it('UAT X15: no raw codes — triggers, statuses, permission codes, technical ids, ISO timestamps', () => {
+    expect(describeChanges(t, { name: 'UAT qoida', trigger: 'deal.won' })).toBe('name: UAT qoida · Hodisa: bitim yutilganda');
+    expect(describeChanges(t, { status: 'Approved' })).toBe('Holat: tasdiqlandi');
+    expect(describeChanges(t, { permissions: { 'customers.read': 'own' } })).toBe("Ruxsatlar: mijozlar — ko'rish: o'ziniki");
+    expect(describeChanges(t, { scopes: ['customers.read'], keyId: '4g6ppe56c5jr' })).toBe("Ruxsatlar: mijozlar — ko'rish");
+    expect(describeChanges(t, { EntityId: 'x', ExternalId: null, secretsChanged: [] })).toBe('');
+    expect(describeChanges(t, { config: ['autoLead'] })).toBe("Sozlamalar: qo'ng'iroqdan lid");
+    const d = describeChanges(t, { effectiveFrom: '2026-12-27T00:10:48.0076945+00:00' });
+    expect(d).toMatch(/^Amal qilish boshlanishi: \d{2}\.\d{2}\.2026, \d{2}:\d{2}$/);
   });
 });

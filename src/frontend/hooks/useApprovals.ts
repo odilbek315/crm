@@ -15,7 +15,7 @@ export interface ApprovalData {
   decidedByName?: string | null;
   requester?: {
     name: string;
-    role: string;
+    role: string; roleKey?: string;
     email: string;
   };
 }
@@ -28,7 +28,7 @@ export function useApprovals() {
       return items.map((a) => ({
         ...a,
         requesterId: a.ownerUserId,
-        requester: { name: a.requesterName ?? '', role: a.requesterRole ?? '', email: a.requesterEmail ?? '' },
+        requester: { name: a.requesterName ?? '', role: a.requesterRole ?? '', roleKey: a.requesterRoleKey ?? undefined, email: a.requesterEmail ?? '' },
       }));
     }
   });

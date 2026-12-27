@@ -23,7 +23,7 @@ export function OwnerSelect({ resource, id, ownerUserId }: { resource: 'customer
 
   return (
     <div className="ml-auto flex flex-col items-end gap-1">
-      <label className="flex items-center gap-2 text-sm text-white/60">
+      <label className="flex items-center gap-2 text-sm text-white/80 rounded-xl bg-black/40 backdrop-blur-md border border-white/10 px-3 py-1.5">
         <UserRound className="size-4" /> {t('ow.label')}
         {canChange ? (
           <select className={selectClass} value={ownerUserId ?? ''} disabled={change.isPending}

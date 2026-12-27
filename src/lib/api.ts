@@ -130,7 +130,8 @@ const CODE: Record<string, [string, string, string]> = {
   invalid_link: ["Havola yaroqsiz yoki muddati tugagan", 'Ссылка недействительна или устарела', 'The link is invalid or has expired'],
   weak_password: ["Parol kamida 10 belgidan iborat bo'lishi kerak", 'Пароль должен содержать не менее 10 символов', 'Password must be at least 10 characters'],
   same_password: ['Yangi parol joriy paroldan farq qilishi kerak', 'Новый пароль должен отличаться от текущего', 'The new password must differ from the current one'],
-  invalid_credentials: ["Email yoki parol noto'g'ri", 'Неверный email или пароль', 'Incorrect email or password'],
+  // Qulf haqida aniq aytilmaydi (hisob borligini oshkor qilmaslik uchun), lekin foydalanuvchi sababni taxmin qila oladi
+  invalid_credentials: ["Email yoki parol noto'g'ri. Bir necha marta xato kiritilsa, hisob vaqtincha qulflanadi.", 'Неверный email или пароль. После нескольких неудачных попыток вход временно блокируется.', 'Incorrect email or password. After several failed attempts the account is temporarily locked.'],
   org_limit: ["Korxonalar soni chegarasi to'lgan", 'Лимит числа компаний исчерпан', 'The company limit has been reached'],
   registration_closed: ["Yangi korxona yaratish hozir yopiq", 'Создание новых компаний сейчас закрыто', 'Creating new companies is closed right now'],
   mfa_required: ['Ikki bosqichli kod kerak', 'Нужен код двухэтапной проверки', 'A two-step code is required'],

@@ -1,3 +1,5 @@
+import { formatDateTime } from './locale';
+
 /** Server qiymatini (masalan, status) tarjima qiladi; kalit topilmasa — qiymatning o'zi. */
 export function tv(t: (k: string, p?: Record<string, string | number>) => string, prefix: string, value: string | null | undefined): string {
   if (!value) return '';
@@ -24,9 +26,21 @@ type T = (k: string, p?: Record<string, string | number>) => string;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SYSTEM_ROLE = /^0{8}-0{4}-0{4}-0{4}-0{10}(a[1-6])$/i;
 
-/** "dueDate" / "due_date" → "Muddat" (f.* lug'ati); noma'lum bo'lsa "due date". */
+const snakeOf = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+/** Ruxsat kodi: "customers.read" → "mijozlar — ko'rish". */
+const PERM = /^([a-z_]+)\.(read|write|delete|decide|manage|invite|use|transfer|settings|billing)$/;
+export function permLabel(t: T, code: string): string {
+  const m = PERM.exec(code);
+  return m ? `${tv(t, 'chg.v.', m[1])} — ${tv(t, 'perm.v.', m[2])}` : code;
+}
+/** Foydalanuvchiga ma'nosiz texnik identifikatorlar (tafsilotda ko'rsatilmaydi). */
+const HIDDEN_KEYS = new Set(['key_id', 'invite_id', 'entity_id', 'external_id', 'secrets_changed']);
+const ISO_DT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/** "dueDate" / "due_date" → "Muddat" (f.* lug'ati); noma'lum bo'lsa "due date". Ruxsat kodi — ruxsat nomi. */
 export function fieldLabel(t: T, key: string): string {
-  const snake = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+  if (PERM.test(key)) return permLabel(t, key);
+  const snake = snakeOf(key);
   const r = tv(t, 'f.', snake);
   return r === snake ? snake.replace(/_id$/, '').replace(/_/g, ' ') : r;
 }
@@ -38,7 +52,7 @@ export function fieldLabel(t: T, key: string): string {
  */
 /** Qiymati tizim kodi bo'lgan kalitlar (tarjima qilinadi); `from`/`to` — bosqich yoki holat o'tishi. */
 const ENUM_KEYS = new Set(['from', 'to', 'status', 'statuses', 'kind', 'type', 'outcome', 'priority', 'direction', 'mode', 'ai_chat_mode', 'aiChatMode',
-  'stage', 'source', 'plan', 'scopes', 'permissions', 'channel', 'entity', 'resource', 'scope', 'action', 'trigger', 'event', 'events', 'currency', 'role', 'state', 'reason']);
+  'stage', 'source', 'plan', 'scopes', 'permissions', 'channel', 'entity', 'resource', 'scope', 'action', 'trigger', 'event', 'events', 'currency', 'role', 'state', 'reason', 'config']);
 
 export function describeChanges(t: T, data: unknown, person?: (id: string) => string | undefined): string {
   if (data === null || data === undefined) return '';
@@ -55,7 +69,11 @@ export function describeChanges(t: T, data: unknown, person?: (id: string) => st
       if (UUID.test(v)) return person?.(v) ?? null;
       if (key === 'tool') return tv(t, 'ai.tool.', v);
       // Faqat holat/tur kabi tizim qiymatlari tarjima qilinadi; foydalanuvchi kiritgan matn (nom, izoh) o'zgarishsiz
-      if (key && (ENUM_KEYS.has(key) || key.includes('.'))) return dataLabel(t, tv(t, 'chg.v.', v));
+      if (ISO_DT.test(v)) return formatDateTime(v);
+      if (key && (ENUM_KEYS.has(key) || key.includes('.'))) {
+        const tr = tv(t, 'chg.v.', v);
+        return tr === v && PERM.test(v) ? permLabel(t, v) : dataLabel(t, tr);
+      }
       return v;
     }
     if (typeof v === 'number') return v.toLocaleString();
@@ -71,7 +89,7 @@ export function describeChanges(t: T, data: unknown, person?: (id: string) => st
     if (from || to) parts.push(`${from || '—'} → ${to || '—'}`);
   }
   for (const [k, v] of Object.entries(o)) {
-    if (k === 'fields' || k === 'from' || k === 'to') continue;
+    if (k === 'fields' || k === 'from' || k === 'to' || HIDDEN_KEYS.has(snakeOf(k))) continue;
     const s = value(v, k);
     if (s === null) continue;
     parts.push(s === '' ? fieldLabel(t, k) : `${fieldLabel(t, k)}: ${s}`);
@@ -85,6 +103,13 @@ export function describeChanges(t: T, data: unknown, person?: (id: string) => st
  */
 export function dataLabel(t: T, name: string | null | undefined): string {
   return name ? tv(t, 'dflt.', name) : '';
+}
+
+const ROLE_KEY: Record<string, string> = { owner: 'a1', admin: 'a2', manager: 'a3', sales: 'a4', accountant: 'a5', viewer: 'a6' };
+/** Tizim roli kaliti ("manager") bo'yicha joriy tilda; maxsus rol (kalitsiz) — o'z nomi bilan. */
+export function roleKeyLabel(t: T, key: string | null | undefined, name: string): string {
+  const s = key ? ROLE_KEY[key] : undefined;
+  return s ? t(`chg.role.${s}`) : name;
 }
 
 /** Tizim rollari (ID bo'yicha) joriy tilda; maxsus rollar — o'z nomi bilan. */
