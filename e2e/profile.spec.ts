@@ -37,6 +37,9 @@ test('Profil: rasm, lavozim/telefon, email almashtirish va kartochka', async ({ 
   // Rasm: tanlash → kesish oynasi → saqlash → sarlavhada rasm chiqadi
   await page.getByTestId('avatar-file').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png(600, 400) });
   await expect(page.getByTestId('crop-area')).toBeVisible();
+  // Oyna foni butun ekranni yopadi (karta ichiga qamalib qolmaydi)
+  const backdrop = await page.getByRole('dialog').evaluate((d) => { const r = d.parentElement!.getBoundingClientRect(); return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight }; });
+  expect(backdrop.w).toBe(backdrop.vw); expect(backdrop.h).toBe(backdrop.vh);
   await page.getByTestId('crop-area').focus();
   await page.keyboard.press('+');
   await page.getByTestId('crop-save').click();

@@ -59,6 +59,7 @@ import {
   Code2 } from 'lucide-react';
 import { usePlatformMe } from '../../frontend/hooks/usePlatform';
 import { Avatar } from '../Avatar';
+import { roleKeyLabel } from '../../lib/i18n-util';
 import { cn } from '../../lib/utils';
 import { comingSoon } from '../../lib/comingSoon';
 import { Button } from '../ui/button';
@@ -455,7 +456,7 @@ export function DashboardLayout() {
                   <p className="text-sm font-medium text-white truncate">{displayName}</p>
                   <p className="text-xs text-white/50 mt-1 truncate">{user?.email}</p>
                   <div className="mt-2 text-[11px] uppercase tracking-wider font-semibold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 rounded inline-block px-1.5 py-0.5">
-                    {user?.role}
+                    {user?.role ? roleKeyLabel(t, user.role, user.role) : null}
                   </div>
                   </div>
                 </div>

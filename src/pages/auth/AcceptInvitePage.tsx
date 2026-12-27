@@ -19,7 +19,7 @@ export default function AcceptInvitePage() {
   const { t } = useI18n();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
-  const { isAuthenticated, refreshMe } = useAuth();
+  const { isAuthenticated, refreshMe, switchOrg } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -49,8 +49,11 @@ export default function AcceptInvitePage() {
     if (!validate(formRef.current)) return;
     setLoading(true);
     try {
-      await api.post('/auth/accept-invite', isAuthenticated ? { token } : { token, name: name.trim(), password });
-      await refreshMe();
+      const { data } = await api.post<{ orgId?: string }>('/auth/accept-invite', isAuthenticated ? { token } : { token, name: name.trim(), password });
+      // Hisobi bor foydalanuvchi: sessiya eski (yoki hech qaysi) korxonada qoladi — yangi korxonaga o'tkazamiz (UAT 3-raund).
+      // Korxona MFA talab qilsa server rad etadi: unda shunchaki holat yangilanadi, korxonani menyudan tanlaydi.
+      if (isAuthenticated && data?.orgId) await switchOrg(data.orgId).catch(() => refreshMe());
+      else await refreshMe();
       navigate('/');
     } catch (err: any) {
       const code = err?.response?.data?.code;

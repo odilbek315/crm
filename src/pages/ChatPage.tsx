@@ -125,17 +125,23 @@ export function ChatPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const dm = (location.state as { dm?: string } | null)?.dm ?? null;
-  const dmStarted = useRef<string | null>(null);
+  // Holat tozalangach effekt qayta ishlaydi — so'rov javobi shu sababli bekor bo'lmasligi kerak (UAT Z12):
+  // natija faqat sahifa yopilgan yoki korxona almashgan bo'lsa tashlab yuboriladi.
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const orgRef = useRef(orgId);
+  useEffect(() => { orgRef.current = orgId; }, [orgId]);
   useEffect(() => {
-    if (!dm) { dmStarted.current = null; return; }
-    if (!orgId || dm === myId || dmStarted.current === dm) return;
-    dmStarted.current = dm;
-    let alive = true;
+    if (!dm || !orgId || dm === myId) return;
     navigate('/chat', { replace: true, state: null });
+    const startedIn = orgId;
     api.post('/chat/conversations', { kind: 'direct', userId: dm })
-      .then((r) => { if (!alive) return; setActiveId((r.data as { id: string }).id); qc.invalidateQueries({ queryKey: convKey(orgId) }); })
-      .catch((e) => { if (alive) setError(apiErrorMessage(e, tr('ch.sendFail'))); });
-    return () => { alive = false; };
+      .then((r) => {
+        if (!mounted.current || orgRef.current !== startedIn) return;
+        setActiveId((r.data as { id: string }).id);
+        qc.invalidateQueries({ queryKey: convKey(startedIn) });
+      })
+      .catch((e) => { if (mounted.current && orgRef.current === startedIn) setError(apiErrorMessage(e, tr('ch.sendFail'))); });
   }, [dm, orgId, myId, qc, navigate, tr]);
   const { data: messages = [] } = useMessages(orgId, activeId);
   const { connected, typing, sendTyping } = useChatSocket(orgId, activeId, myId);

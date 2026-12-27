@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mailToken, randomPassword, selectByText, STATE, uniqueEmail } from './helpers';
+import { login, mailToken, randomPassword, registerAndVerify, selectByText, STATE, uniqueEmail } from './helpers';
 
 test('Owner sotuvchini taklif qiladi; sotuvchi taqiqlangan bo\'limda "ruxsat yo\'q" ko\'radi', async ({ browser }) => {
   const sellerEmail = uniqueEmail('sotuvchi');
@@ -34,4 +34,34 @@ test('Owner sotuvchini taklif qiladi; sotuvchi taqiqlangan bo\'limda "ruxsat yo\
   await sp.goto('/bunday-sahifa-yoq');
   await expect(sp.getByText(/topilmadi/i).first()).toBeVisible();
   await seller.close();
+});
+
+// UAT 3-raund: hisobi bor foydalanuvchi taklifni qabul qilgach "a'zo emassiz" ekranida qolmaydi — yangi korxonaga o'tadi
+test("Hisobi bor foydalanuvchi taklifni qabul qilgach taklif qilgan korxonaga o'tadi", async ({ browser }) => {
+  const email = uniqueEmail('mavjud');
+  const pw = randomPassword();
+  const user = await browser.newContext();
+  const up = await user.newPage();
+  await registerAndVerify(up, `Oz korxonam ${Date.now()}`, 'Mavjud Foydalanuvchi', email, pw);
+  await expect(up.getByText('Email tasdiqlandi')).toBeVisible();
+  await login(up, email, pw);
+  const before = (await (await up.request.get('/api/v1/auth/me')).json()).activeOrgId as string;
+
+  const owner = await browser.newContext({ storageState: STATE });
+  const op = await owner.newPage();
+  const ownerOrg = (await (await op.request.get('/api/v1/auth/me')).json()).activeOrgId as string;
+  await op.goto('/settings?tab=members');
+  await op.getByLabel('Email').fill(email);
+  await selectByText(op.getByLabel('Rol'), 'Sotuvchi');
+  await op.getByRole('button', { name: 'Yuborish' }).click();
+  await expect(op.getByText('Taklif yuborildi')).toBeVisible();
+  await owner.close();
+
+  const token = await mailToken(email);
+  await up.goto(`/auth/accept-invite?token=${token}`);
+  await up.getByRole('button', { name: 'Qabul qilish' }).click();
+  await expect(up).toHaveURL(/\/$/);
+  await expect.poll(async () => (await (await up.request.get('/api/v1/auth/me')).json()).activeOrgId).toBe(ownerOrg);
+  expect(ownerOrg).not.toBe(before);
+  await user.close();
 });

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { Modal } from './ui/dialog';
 import { useI18n } from '../lib/i18n';
@@ -65,7 +66,8 @@ export function AvatarCropModal({ image, busy, error, onCancel, onDone }: {
     }
   };
 
-  return (
+  // Portal: profil kartasidagi backdrop-filter "fixed" oynani karta ichiga qamab qo'yardi (fon butun ekranni yopmas, AI tugmasi ustida qolardi — UAT 3-raund)
+  return createPortal(
     <Modal title={t('pf.crop.title')} onClose={onCancel} closeOnBackdrop={false} className="max-w-sm">
       <div className="p-5 space-y-4">
         <p id="crop-hint" className="text-xs text-white/60">{t('pf.crop.hint')}</p>
@@ -114,6 +116,7 @@ export function AvatarCropModal({ image, busy, error, onCancel, onDone }: {
           </button>
         </div>
       </div>
-    </Modal>
+    </Modal>,
+    document.body,
   );
 }
