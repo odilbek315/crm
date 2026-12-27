@@ -360,7 +360,13 @@ public class ChatTests(DbApiFactory f) : IClassFixture<DbApiFactory>
 
         // a tomonda eski suhbat tarix sifatida qoladi (faqat a o'zi a'zo), yangisida ikkalasi
         var aList = (await J(await a.Get("/api/v1/chat/conversations"))).EnumerateArray().ToList();
-        Assert.Equal(1, aList.Single(x => x.GetProperty("id").GetGuid() == conv).GetProperty("members").GetArrayLength());
-        Assert.Equal(2, aList.Single(x => x.GetProperty("id").GetGuid() == fresh).GetProperty("members").GetArrayLength());
+        var old = aList.Single(x => x.GetProperty("id").GetGuid() == conv);
+        Assert.Equal(1, old.GetProperty("members").GetArrayLength());
+        // Arxiv suhbat kim bilan ekani ko'rinadi (bir nechta sobiq hamkasb bo'lsa adashmaslik uchun)
+        var bName = (await J(await b.Get("/api/v1/auth/me"))).GetProperty("user").GetProperty("name").GetString();
+        Assert.Equal(bName, old.GetProperty("formerPeer").GetString());
+        var cur = aList.Single(x => x.GetProperty("id").GetGuid() == fresh);
+        Assert.Equal(2, cur.GetProperty("members").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, cur.GetProperty("formerPeer").ValueKind);
     }
 }

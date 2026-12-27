@@ -6,7 +6,8 @@ namespace Crm.Modules.Chat;
 
 public sealed record MemberInfo(Guid UserId, string Name, string Role, long LastRead);
 public sealed record MessageView(long Id, Guid ConversationId, Guid SenderId, string Body, long? ReplyTo, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, bool Deleted);
-public sealed record ConversationView(Guid Id, string Kind, string? Title, DateTimeOffset? LastMessageAt, int Unread, MessageView? Last, List<MemberInfo> Members);
+/// <param name="FormerPeer">Shaxsiy suhbatning ikkinchi tomoni korxonadan chiqqan bo'lsa — uning ismi (suhbat faqat tarix); aks holda null.</param>
+public sealed record ConversationView(Guid Id, string Kind, string? Title, DateTimeOffset? LastMessageAt, int Unread, MessageView? Last, List<MemberInfo> Members, string? FormerPeer = null);
 public enum ChatError { None, NotMember, NotFound, Forbidden }
 
 public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
@@ -61,10 +62,11 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        var rows = new List<(Guid Id, string Kind, string? Title, DateTimeOffset? Last, int Unread)>();
+        var rows = new List<(Guid Id, string Kind, string? Title, DateTimeOffset? Last, int Unread, string? DirectKey)>();
         await using (var q = Cmd("""
             select c.id, c.kind, c.title, c.last_message_at,
-              (select count(*) from chat_messages m where m.conversation_id = c.id and m.id > cm.last_read_message_id and m.sender_id <> @me and m.deleted_at is null)
+              (select count(*) from chat_messages m where m.conversation_id = c.id and m.id > cm.last_read_message_id and m.sender_id <> @me and m.deleted_at is null),
+              c.direct_key
             from chat_conversations c join chat_members cm on cm.conversation_id = c.id and cm.user_id = @me
             order by c.last_message_at desc nulls last, c.created_at desc limit 200
             """, c, t))
@@ -72,7 +74,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             q.Parameters.AddWithValue("me", me);
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
-                rows.Add((r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), (int)r.GetInt64(4)));
+                rows.Add((r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), (int)r.GetInt64(4), r.IsDBNull(5) ? null : r.GetString(5)));
         }
         var members = new Dictionary<Guid, List<MemberInfo>>();
         await using (var q = Cmd("select cm.conversation_id, cm.user_id, u.name, cm.role, cm.last_read_message_id from chat_members cm join users u on u.id = cm.user_id", c, t))
@@ -93,7 +95,30 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) { var mv = ReadMessage(r, org); lastByConv[mv.ConversationId] = mv; }
         }
-        return rows.Select(x => new ConversationView(x.Id, x.Kind, x.Title, x.Last, x.Unread, lastByConv.GetValueOrDefault(x.Id), members.GetValueOrDefault(x.Id) ?? [])).ToList();
+        // Ikkinchi tomoni chiqib ketgan shaxsiy suhbatlar: kim bilan ekanini direct_key'dan topamiz (faqat o'zi a'zo bo'lgan suhbatlar — RLS)
+        var formerPeer = new Dictionary<Guid, Guid>();
+        foreach (var x in rows)
+            if (x.Kind == "direct" && (members.GetValueOrDefault(x.Id)?.Count ?? 0) < 2 && PeerFromKey(x.DirectKey, me) is { } peer)
+                formerPeer[x.Id] = peer;
+        var formerNames = new Dictionary<Guid, string>();
+        if (formerPeer.Count > 0)
+        {
+            await using var q = Cmd("select id, name from users where id = any(@ids)", c, t);
+            q.Parameters.AddWithValue("ids", formerPeer.Values.Distinct().ToArray());
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) formerNames[r.GetGuid(0)] = r.GetString(1);
+        }
+        return rows.Select(x => new ConversationView(x.Id, x.Kind, x.Title, x.Last, x.Unread, lastByConv.GetValueOrDefault(x.Id), members.GetValueOrDefault(x.Id) ?? [],
+            formerPeer.TryGetValue(x.Id, out var p) ? formerNames.GetValueOrDefault(p) : null)).ToList();
+    }
+
+    /// <summary>"uidA:uidB" (arxivda "uidA:uidB#archived:…") kalitidan ikkinchi tomon.</summary>
+    internal static Guid? PeerFromKey(string? key, Guid me)
+    {
+        if (key is null) return null;
+        var parts = key.Split('#', 2)[0].Split(':');
+        if (parts.Length != 2 || !Guid.TryParse(parts[0], out var a) || !Guid.TryParse(parts[1], out var b)) return null;
+        return a == me ? b : b == me ? a : null;
     }
 
     private MessageView ReadMessage(NpgsqlDataReader r, Guid org)

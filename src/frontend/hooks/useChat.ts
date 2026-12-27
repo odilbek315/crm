@@ -6,7 +6,9 @@ import { useRealtime } from './useRealtime';
 
 export interface ChatMember { userId: string; name: string; role: string; lastRead: number }
 export interface ChatMessage { id: number; conversationId: string; senderId: string; body: string; replyTo: number | null; createdAt: string; editedAt: string | null; deleted: boolean }
-export interface ChatConversation { id: string; kind: 'direct' | 'group'; title: string | null; lastMessageAt: string | null; unread: number; last: ChatMessage | null; members: ChatMember[] }
+export interface ChatConversation { id: string; kind: 'direct' | 'group'; title: string | null; lastMessageAt: string | null; unread: number; last: ChatMessage | null; members: ChatMember[];
+  /** Shaxsiy suhbatning ikkinchi tomoni korxonadan chiqqan bo'lsa — uning ismi (suhbat faqat tarix) */
+  formerPeer?: string | null }
 
 type ServerEvent =
   | { type: 'message.new' | 'message.edited'; data: ChatMessage }

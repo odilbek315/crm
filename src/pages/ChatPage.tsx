@@ -21,9 +21,12 @@ function ConvAvatar({ c, myId, title, size = 40 }: { c: ChatConversation; myId: 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-function titleOf(c: ChatConversation, myId: string | null, tr: (k: string) => string) {
+function titleOf(c: ChatConversation, myId: string | null, tr: (k: string, p?: Record<string, string | number>) => string) {
   if (c.kind === 'group') return c.title ?? tr('ch.group');
-  return c.members.find((m) => m.userId !== myId)?.name ?? tr(isFormerDirect(c, myId) ? 'ch.former' : 'ch.chat');
+  const peer = c.members.find((m) => m.userId !== myId)?.name;
+  if (peer) return peer;
+  if (!isFormerDirect(c, myId)) return tr('ch.chat');
+  return c.formerPeer ? tr('ch.formerNamed', { name: c.formerPeer }) : tr('ch.former');
 }
 
 /** Shaxsiy suhbatning ikkinchi tomoni korxonadan chiqqan: suhbat faqat tarix (yozib bo'lmaydi; qaytsa yangi suhbat ochiladi). */
