@@ -168,8 +168,8 @@ Oldin OWN Ombor bo'limida narxi 100 000 UZS mahsulot qo'shsin (N1).
 | ID | Qadam | Kutilgan natija | Natija |
 |---|---|---|---|
 | M1 | Kompyuterni qayta yoqing | Sayt o'zi ochiladi (bo'lmasa `docker compose -f compose.uat.yml --profile mailpit up -d`) | |
-| M2 | `./smoke.sh https://192.168.1.226` | Hammasi OK | |
-| M3 | `backups/` ni tekshiring | Bugungi zaxira bor | |
+| M2 | `./smoke.sh <sayt manzili>` (UAT'ning `PUBLIC_URL`'i, masalan `https://localhost:8453`) | Hammasi OK; "sertifikat ishonchli" OGOH bo'lishi normal (ichki sertifikat) | |
+| M3 | `backups/` ni tekshiring, keyin `./restore-drill.sh backups/<bugungi fayl>` | Bugungi zaxira bor, fayllar faqat egasiga ochiq (`-rw-------`); mashq oxirida "MASHQ OK" (ishlayotgan bazaga tegmaydi) | |
 | M4 | Sinov oxirida: yozuv qo'shing, `./restore.sh backups/<fayl> --yes` (**joriy ma'lumot o'rniga zaxira keladi**) | Zaxiradan keyingi yozuv yo'q, qolgani joyida | |
 
 ## N. Mahsulot, lid, tasdiqlash, xodim
