@@ -22,6 +22,8 @@ create table email_changes (
   new_email citext not null,
   token_hash bytea not null unique,
   audit_org_id uuid references organizations(id) on delete set null,
+  -- so'rov paytida (parol tekshirilganda) ko'rilgan users.credentials_changed_at: tasdiqlashda o'zgarmagan bo'lishi shart
+  credentials_seen timestamptz,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
   used_at timestamptz

@@ -11,6 +11,7 @@ public sealed record ProfileRow(Guid Id, string Email, string Name, string? Abou
 public sealed record AvatarRow(string Key, string ContentType, DateTimeOffset UpdatedAt);
 public sealed record EmailChangeResult(EmailChangeStatus Status, Guid UserId = default, string? OldEmail = null, string? NewEmail = null);
 public enum EmailChangeStatus { Ok, Invalid, Taken }
+public enum EmailRequestStatus { Ok, TooSoon, Stale }
 
 /// <summary>
 /// Profil ma'lumotlari. Ism, "o'zim haqimda" va rasm — users jadvalida (hamma korxonada bir xil); lavozim, telefon va telefon
@@ -161,22 +162,31 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
 
     // ---------- email almashtirish ----------
     /// <summary>
-    /// Yangi so'rov: avvalgi kutilayotganlari bekor bo'ladi. 60 soniya ichida ikkinchisi yaratilmaydi (false). Audit — joriy korxonada.
+    /// Yangi so'rov: avvalgi kutilayotganlari bekor bo'ladi. 60 soniya ichida ikkinchisi yaratilmaydi (TooSoon). Parol tekshirilgandan
+    /// keyin parol almashgan (yoki email/holat o'zgargan) bo'lsa — Stale, so'rov yozilmaydi. Audit — joriy korxonada.
     /// </summary>
-    public async Task<bool> RequestEmailChange(Guid userId, string oldEmail, string newEmail, byte[] tokenHash, int minutes, Guid? orgId, string? ip, CancellationToken ct)
+    public async Task<EmailRequestStatus> RequestEmailChange(Guid userId, string oldEmail, string newEmail, byte[] tokenHash, int minutes,
+        DateTimeOffset? seenCredentials, Guid? orgId, string? ip, CancellationToken ct)
     {
         var (c, t) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, userId), ct);
         await using var _ = c; await using var __ = t;
-        await using (var lk = Cmd("select 1 from users where id=@u for update", c, t)) { lk.Parameters.AddWithValue("u", userId); await lk.ExecuteNonQueryAsync(ct); }
+        // Qulf ostida: parol versiyasi tekshiruv paytidagi bilan bir xil (CreateSession bilan bir xil qoida)
+        await using (var lk = Cmd("select status='active' and email=@oe and credentials_changed_at is not distinct from @seen from users where id=@u for update", c, t))
+        {
+            lk.Parameters.AddWithValue("u", userId); lk.Parameters.AddWithValue("oe", oldEmail);
+            lk.Parameters.Add(new NpgsqlParameter("seen", NpgsqlTypes.NpgsqlDbType.TimestampTz) { Value = (object?)seenCredentials ?? DBNull.Value });
+            if (await lk.ExecuteScalarAsync(ct) is not true) return EmailRequestStatus.Stale;
+        }
         await using (var rec = Cmd("select exists(select 1 from email_changes where user_id=@u and created_at > now() - interval '60 seconds')", c, t))
-        { rec.Parameters.AddWithValue("u", userId); if ((bool)(await rec.ExecuteScalarAsync(ct))!) return false; }
+        { rec.Parameters.AddWithValue("u", userId); if ((bool)(await rec.ExecuteScalarAsync(ct))!) return EmailRequestStatus.TooSoon; }
         await using (var old = Cmd("update email_changes set used_at=now() where user_id=@u and used_at is null", c, t))
         { old.Parameters.AddWithValue("u", userId); await old.ExecuteNonQueryAsync(ct); }
         await using (var ins = Cmd("""
-            insert into email_changes(user_id, old_email, new_email, token_hash, audit_org_id, expires_at)
-            values (@u, @oe, @ne, @h, @o, now() + make_interval(mins => @m))
+            insert into email_changes(user_id, old_email, new_email, token_hash, audit_org_id, credentials_seen, expires_at)
+            values (@u, @oe, @ne, @h, @o, @seen, now() + make_interval(mins => @m))
             """, c, t))
         {
+            ins.Parameters.Add(new NpgsqlParameter("seen", NpgsqlTypes.NpgsqlDbType.TimestampTz) { Value = (object?)seenCredentials ?? DBNull.Value });
             ins.Parameters.AddWithValue("u", userId); ins.Parameters.AddWithValue("oe", oldEmail); ins.Parameters.AddWithValue("ne", newEmail);
             ins.Parameters.AddWithValue("h", tokenHash); ins.Parameters.AddWithValue("m", minutes);
             ins.Parameters.Add(new NpgsqlParameter("o", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)orgId ?? DBNull.Value });
@@ -185,7 +195,7 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
         if (orgId is not null)
             await AuditLog.Append(c, t, "user.email_change_requested", "user", userId.ToString(), new { to = IdentityEndpoints.MaskEmail(newEmail) }, ip, ct);
         await t.CommitAsync(ct);
-        return true;
+        return EmailRequestStatus.Ok;
     }
 
     public async Task<bool> CancelEmailChange(Guid userId, CancellationToken ct)
@@ -209,7 +219,7 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
         await using (var q = Cmd("""
             select e.id, e.user_id, e.old_email, e.new_email, e.audit_org_id from email_changes e
             join users u on u.id=e.user_id and u.status='active' and u.email=e.old_email
-              and (u.credentials_changed_at is null or e.created_at > u.credentials_changed_at)
+              and u.credentials_changed_at is not distinct from e.credentials_seen
             where e.token_hash=@h and e.used_at is null and e.expires_at>now()
             for update of e, u
             """, c, t))

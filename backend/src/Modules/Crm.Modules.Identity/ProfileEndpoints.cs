@@ -211,8 +211,9 @@ public static partial class ProfileEndpoints
         if (!await reauth.Verify(user.Id, req.Password, req.Code, ct)) return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
 
         var raw = TokenService.Base64Url(RandomNumberGenerator.GetBytes(32));
-        if (!await s.RequestEmailChange(user.Id, user.Email, email, TokenService.Hash(raw), EmailChangeMinutes, Claim(u, "org"), Ip(h), ct))
-            return Problem(429, "Birozdan keyin qayta urining", "too_soon");
+        var status = await s.RequestEmailChange(user.Id, user.Email, email, TokenService.Hash(raw), EmailChangeMinutes, user.CredentialsChangedAt, Claim(u, "org"), Ip(h), ct);
+        if (status == EmailRequestStatus.TooSoon) return Problem(429, "Birozdan keyin qayta urining", "too_soon");
+        if (status == EmailRequestStatus.Stale) return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
 
         var oldEmail = user.Email;
         await queue.Enqueue(async jt =>

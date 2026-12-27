@@ -270,7 +270,7 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, (await (await ApiClient.Create(f)).Post("/api/v1/auth/email-change/confirm", new { token })).StatusCode);
         Assert.Equal(1L, await f.Scalar($"select count(*) from users where email='{email}'"));
 
-        // Bekor qilish ustunini chetlab o'tsa ham (masalan, poyga): parol almashgandan oldingi havola yaroqsiz
+        // Bekor qilishni chetlab o'tsa ham (masalan, poyga): havola so'rov paytidagi parol versiyasiga bog'langan
         var (c2, email2, _) = await IdentityTests.Onboard(f);
         var other = IdentityTests.Email();
         Assert.Equal(HttpStatusCode.Accepted, (await c2.Post("/api/v1/auth/email-change", new { newEmail = other, password = IdentityTests.Pw })).StatusCode);
