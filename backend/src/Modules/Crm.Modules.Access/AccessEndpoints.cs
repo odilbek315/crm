@@ -92,10 +92,12 @@ public static class AccessEndpoints
         api.MapDelete("/roles/{id:guid}", DeleteRole).RequirePermission("roles.manage");
 
         api.MapGet("/members", async (HttpContext h, AccessStore s, CancellationToken ct) =>
-            Results.Ok(await s.Members(h.Access().OrgId, h.Access().UserId, ct))).RequirePermission("members.read");
+            Results.Ok(await s.Members(h.Access().OrgId, h.Access().UserId, ct,
+                seeAllPhones: h.Access().IsOwner || h.Access().RoleId == SystemRoles.Admin))).RequirePermission("members.read");
         api.MapPatch("/members/{userId:guid}", PatchMember).RequirePermission("members.manage");
         api.MapDelete("/members/{userId:guid}", RemoveMember).RequirePermission("members.manage");
         api.MapPost("/org/leave", Leave).RequireAuthorization();
+        api.MapPost("/orgs/{orgId:guid}/leave", LeaveOrg).RequireAuthorization();
         // Kutilayotgan takliflar (yaratish — Identity moduli: POST /orgs/current/invites)
         api.MapGet("/orgs/current/invites", async (HttpContext h, AccessStore s, CancellationToken ct) =>
             Results.Ok(await s.PendingInvites(h.Access().OrgId, h.Access().UserId, ct))).RequirePermission("members.invite");
@@ -228,6 +230,21 @@ public static class AccessEndpoints
         if (me.IsOwner) return Problem(409, "Owner chiqib keta olmaydi: avval ownerlikni topshiring");
         await s.RemoveMember(org, uid, uid, "member.left", Ip(h), ct);
         acl.Invalidate(org);
+        return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Profil → Korxonalarim: istalgan (joriy bo'lmagan ham) korxonadan chiqish. Owner chiqa olmaydi. Joriy korxonadan chiqilsa
+    /// sessiya korxonasiz qoladi — interfeys boshqa korxonaga o'tkazadi.
+    /// </summary>
+    private static async Task<IResult> LeaveOrg(Guid orgId, ClaimsPrincipal u, HttpContext h, AccessStore s, IAccessService acl, CancellationToken ct)
+    {
+        if (!Guid.TryParse(u.FindFirstValue("sub"), out var uid)) return Problem(401, "Autentifikatsiya kerak");
+        var me = await acl.Get(orgId, uid, ct);
+        if (me is null) return Problem(404, "Korxona topilmadi");
+        if (me.IsOwner) return Problem(409, "Owner chiqib keta olmaydi: avval ownerlikni topshiring", "owner_cannot_leave");
+        if (!await s.RemoveMember(orgId, uid, uid, "member.left", Ip(h), ct)) return Problem(404, "Korxona topilmadi");
+        acl.Invalidate(orgId);
         return Results.NoContent();
     }
 

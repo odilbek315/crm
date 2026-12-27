@@ -6,7 +6,8 @@ namespace Crm.Modules.Access;
 
 public sealed record PermissionDef(string Code, string Description, bool Scoped, bool OwnerOnly);
 public sealed record RoleView(Guid Id, string Name, string? Key, bool IsSystem, int Members, Dictionary<string, string> Permissions);
-public sealed record MemberView(Guid UserId, string Name, string Email, Guid RoleId, string RoleName, bool IsOwner, Guid? TeamId, string Status);
+public sealed record MemberView(Guid UserId, string Name, string Email, Guid RoleId, string RoleName, bool IsOwner, Guid? TeamId, string Status,
+    string? JobTitle = null, string? Phone = null, bool PhoneVisible = false, string? About = null, long? AvatarV = null);
 public sealed record InviteView(Guid Id, string Email, Guid RoleId, string RoleName, Guid InvitedBy, string? InvitedByName, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
 public sealed record TeamView(Guid Id, Guid? ParentId, string Name, string Kind, string Path);
 /// <summary>Sms*: null — server sozlamasidagi standart qiymat (Sms:DailyLimitPerOrg, Sms:DailyLimitPerNumber, Sms:PublicPlaceholders).</summary>
@@ -207,20 +208,28 @@ public sealed class AccessStore(NpgsqlDataSource ds)
     }
 
     // ---------- a'zolar ----------
-    public async Task<List<MemberView>> Members(Guid org, Guid user, CancellationToken ct)
+    /// <summary>
+    /// A'zolar ro'yxati (hamkasblar kartochkasi ham shundan). Telefon: egasi "ko'rsatish"ni yoqqan bo'lsa hammaga, aks holda faqat
+    /// o'ziga va <paramref name="seeAllPhones"/> (Ega/Admin) bo'lsa — qolganlarga javobda umuman yuborilmaydi.
+    /// </summary>
+    public async Task<List<MemberView>> Members(Guid org, Guid user, CancellationToken ct, bool seeAllPhones = false)
     {
         var (c, t) = await Open(org, user, ct);
         await using var _ = c; await using var __ = t;
         await using var q = Cmd("""
-            select m.user_id, u.name, u.email, m.role_id, r.name, m.is_owner, m.team_id, m.status
+            select m.user_id, u.name, u.email, m.role_id, r.name, m.is_owner, m.team_id, m.status,
+                   m.job_title, case when m.phone_visible or m.user_id=@me or @all then m.phone end, m.phone_visible, u.about,
+                   (extract(epoch from u.avatar_updated_at) * 1000)::bigint
             from memberships m join users u on u.id=m.user_id join roles r on r.id=m.role_id
             where m.org_id=@o order by m.created_at
             """, c, t);
-        q.Parameters.AddWithValue("o", org);
+        q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("me", user); q.Parameters.AddWithValue("all", seeAllPhones);
         var l = new List<MemberView>();
         await using var r = await q.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
-            l.Add(new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetGuid(6), r.GetString(7)));
+            l.Add(new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetGuid(6), r.GetString(7),
+                r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9), r.GetBoolean(10), r.IsDBNull(11) ? null : r.GetString(11),
+                r.IsDBNull(12) ? null : r.GetInt64(12)));
         return l;
     }
 

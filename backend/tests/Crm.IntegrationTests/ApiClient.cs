@@ -42,6 +42,17 @@ public sealed class ApiClient
         return Http.SendAsync(req);
     }
 
+    /// <summary>Xom tana (masalan, rasm) bilan so'rov — CSRF va Origin bilan.</summary>
+    public Task<HttpResponseMessage> SendRaw(HttpMethod method, string url, byte[] body, string contentType)
+    {
+        var content = new ByteArrayContent(body);
+        content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(contentType);
+        var req = new HttpRequestMessage(method, url) { Content = content };
+        req.Headers.Add("Origin", Origin);
+        if (Csrf is not null) req.Headers.Add("X-CSRF-Token", Csrf);
+        return Http.SendAsync(req);
+    }
+
     public Task<HttpResponseMessage> Patch(string url, object body) => Send(HttpMethod.Patch, url, body);
     public Task<HttpResponseMessage> Put(string url, object body) => Send(HttpMethod.Put, url, body);
     public Task<HttpResponseMessage> Delete(string url) => Send(HttpMethod.Delete, url);

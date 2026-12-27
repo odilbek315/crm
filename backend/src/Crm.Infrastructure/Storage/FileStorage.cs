@@ -28,6 +28,8 @@ public static partial class StorageKeys
     public static string OrgPrefix(Guid org) => $"orgs/{org:N}/";
     public static string NewDocument(Guid org) => $"orgs/{org:N}/docs/{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
     public static string Export(Guid org, Guid exportId) => $"orgs/{org:N}/exports/{exportId:N}.zip";
+    /// <summary>Profil rasmi: foydalanuvchiga tegishli (korxonaga emas), har yuklashda yangi tasodifiy nom.</summary>
+    public static string NewAvatar(Guid user) => $"users/{user:N}/avatar-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
 
     /// <summary>Kalit faqat kichik lotin harf, raqam va / _ . - dan iborat; ".." va "//" yo'q.</summary>
     public static void Validate(string key)

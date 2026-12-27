@@ -67,6 +67,7 @@ public static class IdentityEndpoints
 
         api.MapPost("/orgs/current/invites", CreateInvite).RequireAuthorization();
         api.MapPost("/orgs", CreateOrg).RequireAuthorization().RequireRateLimiting("auth");
+        api.MapProfile();
     }
 
     // ---------- yordamchilar ----------
@@ -313,7 +314,7 @@ public static class IdentityEndpoints
         var orgs = await store.Memberships(user.Id, ct);
         return Results.Ok(new
         {
-            user = new { user.Id, user.Email, user.Name, mfaEnabled = user.TotpEnabled },
+            user = new { user.Id, user.Email, user.Name, mfaEnabled = user.TotpEnabled, avatarV = ProfileEndpoints.AvatarVersion(user.AvatarUpdatedAt) },
             activeOrgId = Claim(u, "org"),
             organizations = orgs.Select(m => new { id = m.OrgId, name = m.OrgName, role = m.Role, mfaRequired = m.MfaRequired }),
         });
@@ -381,15 +382,18 @@ public static class IdentityEndpoints
     /// o'chirish kerak. A'zoliklar o'chadi, shaxsiy ma'lumot anonimlashtiriladi; audit yozuvlari qoladi (ism/email almashtiriladi).
     /// </summary>
     private static async Task<IResult> DeleteAccount(DeleteAccountRequest req, ClaimsPrincipal u, HttpContext ctx, IdentityStore store,
-        IReauthVerifier reauth, IAccessService acl, CancellationToken ct)
+        IReauthVerifier reauth, IAccessService acl, ProfileStore profiles, Crm.Infrastructure.Storage.IFileStorage storage,
+        Microsoft.Extensions.Logging.ILoggerFactory lf, CancellationToken ct)
     {
         var uid = Claim(u, "sub"); if (uid is null) return Problem(401, "Autentifikatsiya kerak");
         var owned = await store.OwnedActiveOrgs(uid.Value, ct);
         if (owned.Count > 0)
             return Results.Json(new { title = "Siz korxona egasisiz: avval ownerlikni topshiring yoki korxonani o'chiring", status = 409, code = "owner_of_org", organizations = owned }, statusCode: 409);
         if (!await reauth.Verify(uid.Value, req.Password, req.Code, ct)) return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
+        var avatar = await profiles.AvatarKey(uid.Value, ct);
         if (!await store.DeleteAccount(uid.Value, ct))
             return Results.Json(new { title = "Siz korxona egasisiz: avval ownerlikni topshiring yoki korxonani o'chiring", status = 409, code = "owner_of_org" }, statusCode: 409);
+        if (avatar is not null) await ProfileEndpoints.TryDelete(storage, avatar, lf.CreateLogger("Crm.Profile"));
         acl.InvalidateUser(uid.Value);
         ClearCookies(ctx);
         return Results.NoContent();

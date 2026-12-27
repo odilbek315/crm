@@ -5,7 +5,7 @@ using Npgsql;
 namespace Crm.Modules.Identity;
 
 public sealed record UserRow(Guid Id, string Email, string Name, string PasswordHash, string Status, DateTimeOffset? LockedUntil,
-    bool EmailVerified, bool TotpEnabled, DateTimeOffset? CredentialsChangedAt = null);
+    bool EmailVerified, bool TotpEnabled, DateTimeOffset? CredentialsChangedAt = null, DateTimeOffset? AvatarUpdatedAt = null);
 public sealed record MembershipRow(Guid OrgId, string OrgName, string Role, bool MfaRequired);
 public sealed record SessionRow(Guid Id, Guid UserId, Guid FamilyId, Guid? OrgId, DateTimeOffset CreatedAt = default);
 public sealed record SessionInfo(Guid Id, string? Ip, string? UserAgent, DateTimeOffset LastActive, DateTimeOffset ExpiresAt);
@@ -18,7 +18,7 @@ public enum AcceptStatus { Ok, InvalidInvite, EmailMismatch, UserExists, Already
 public sealed class IdentityStore(NpgsqlDataSource ds)
 {
     private static NpgsqlCommand Cmd(string sql, NpgsqlConnection c, NpgsqlTransaction? t = null) => new(sql, c, t);
-    private const string UserCols = "id,email,name,password_hash,status,locked_until,email_verified_at is not null,totp_enabled,credentials_changed_at";
+    private const string UserCols = "id,email,name,password_hash,status,locked_until,email_verified_at is not null,totp_enabled,credentials_changed_at,avatar_updated_at";
 
     // ---------- foydalanuvchi ----------
     public async Task<UserRow?> FindUserByEmail(string email, CancellationToken ct)
@@ -42,7 +42,7 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
     private static UserRow ReadUser(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
             r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetBoolean(6), r.GetBoolean(7),
-            r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
+            r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9));
 
     /// <summary>
     /// Tizimga kirgan foydalanuvchi o'z korxonasini yaratadi: Owner bo'ladi, korxona darhol bepul tarifda (sinovsiz).
