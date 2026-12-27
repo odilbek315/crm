@@ -258,6 +258,28 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Email_change_link_dies_when_owner_resets_or_changes_password()
+    {
+        // Parolni bilgan begona o'z manziliga almashtirishni boshladi; egasi parolni tiklasa havola ishlamaydi
+        var (c, email, _) = await IdentityTests.Onboard(f);
+        var attacker = IdentityTests.Email();
+        Assert.Equal(HttpStatusCode.Accepted, (await c.Post("/api/v1/auth/email-change", new { newEmail = attacker, password = IdentityTests.Pw })).StatusCode);
+        var token = f.Mail.Token(attacker);
+        Assert.Equal(HttpStatusCode.Accepted, (await (await ApiClient.Create(f)).Post("/api/v1/auth/forgot-password", new { email })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await (await ApiClient.Create(f)).Post("/api/v1/auth/reset-password", new { token = f.Mail.Token(email), password = "brand-new-password-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await (await ApiClient.Create(f)).Post("/api/v1/auth/email-change/confirm", new { token })).StatusCode);
+        Assert.Equal(1L, await f.Scalar($"select count(*) from users where email='{email}'"));
+
+        // Bekor qilish ustunini chetlab o'tsa ham (masalan, poyga): parol almashgandan oldingi havola yaroqsiz
+        var (c2, email2, _) = await IdentityTests.Onboard(f);
+        var other = IdentityTests.Email();
+        Assert.Equal(HttpStatusCode.Accepted, (await c2.Post("/api/v1/auth/email-change", new { newEmail = other, password = IdentityTests.Pw })).StatusCode);
+        var token2 = f.Mail.Token(other);
+        await f.Sql($"update users set credentials_changed_at = clock_timestamp() where email='{email2}'");
+        Assert.Equal(HttpStatusCode.BadRequest, (await (await ApiClient.Create(f)).Post("/api/v1/auth/email-change/confirm", new { token = token2 })).StatusCode);
+    }
+
+    [Fact]
     public async Task Leave_any_org_from_profile_but_owner_cannot()
     {
         var (owner, _, orgA) = await IdentityTests.Onboard(f, org: "Chiqish A");

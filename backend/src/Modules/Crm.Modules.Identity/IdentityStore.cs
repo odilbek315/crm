@@ -129,8 +129,8 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
     }
 
     /// <summary>
-    /// Parolni almashtirish bitta tranzaksiyada: yangi xesh, barcha sessiyalar bekor, ishlatilmagan tiklash havolalari bekor
-    /// (eski havola bilan qayta egallab bo'lmaydi), faol korxona bo'lsa — audit yozuvi. Bekor qilinmaydi (CancellationToken.None):
+    /// Parolni almashtirish bitta tranzaksiyada: yangi xesh, barcha sessiyalar bekor, ishlatilmagan tiklash havolalari va
+    /// kutilayotgan email almashtirish bekor (eski havola bilan qayta egallab bo'lmaydi), faol korxona bo'lsa — audit yozuvi. Bekor qilinmaydi (CancellationToken.None):
     /// yarim bajarilgan holat (parol yangi, sessiyalar eski) qolmasin.
     /// </summary>
     public async Task ChangePassword(Guid userId, string hash, Guid? auditOrg, string? ip)
@@ -144,6 +144,9 @@ public sealed class IdentityStore(NpgsqlDataSource ds)
         { s.Parameters.AddWithValue("u", userId); await s.ExecuteNonQueryAsync(ct); }
         await using (var t = Cmd("update email_tokens set used_at=now() where user_id=@u and purpose='reset' and used_at is null", conn, tx))
         { t.Parameters.AddWithValue("u", userId); await t.ExecuteNonQueryAsync(ct); }
+        // Kutilayotgan email almashtirish ham bekor (parolni bilgan begona boshlagan bo'lishi mumkin)
+        await using (var e = Cmd("update email_changes set used_at=now() where user_id=@u and used_at is null", conn, tx))
+        { e.Parameters.AddWithValue("u", userId); await e.ExecuteNonQueryAsync(ct); }
         if (auditOrg is not null) await AuditLog.Append(conn, tx, "user.password_changed", "user", userId.ToString(), null, ip, ct);
         await tx.CommitAsync(ct);
     }

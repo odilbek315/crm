@@ -219,7 +219,7 @@ public sealed class AccessStore(NpgsqlDataSource ds)
         await using var q = Cmd("""
             select m.user_id, u.name, u.email, m.role_id, r.name, m.is_owner, m.team_id, m.status,
                    m.job_title, case when m.phone_visible or m.user_id=@me or @all then m.phone end, m.phone_visible, u.about,
-                   (extract(epoch from u.avatar_updated_at) * 1000)::bigint
+                   floor(extract(epoch from u.avatar_updated_at) * 1000)::bigint
             from memberships m join users u on u.id=m.user_id join roles r on r.id=m.role_id
             where m.org_id=@o order by m.created_at
             """, c, t);

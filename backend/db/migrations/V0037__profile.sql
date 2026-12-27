@@ -13,14 +13,15 @@ alter table memberships
   add column phone_visible boolean not null default false;
 
 -- Email almashtirish: yangi manzilga bir martalik havola. old_email — so'rov paytidagi manzil (o'shandan beri email
--- o'zgargan bo'lsa havola yaroqsiz). org_id — audit qaysi korxona jurnaliga yoziladi (so'rov paytidagi faol korxona).
+-- o'zgargan bo'lsa havola yaroqsiz). audit_org_id — audit qaysi korxona jurnaliga yoziladi (so'rov paytidagi faol korxona);
+-- korxona ma'lumoti emas (foydalanuvchiniki), shuning uchun RLS'siz — ilova faqat user_id/token_hash bo'yicha ishlaydi.
 create table email_changes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id),
   old_email citext not null,
   new_email citext not null,
   token_hash bytea not null unique,
-  org_id uuid references organizations(id),
+  audit_org_id uuid references organizations(id) on delete set null,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
   used_at timestamptz

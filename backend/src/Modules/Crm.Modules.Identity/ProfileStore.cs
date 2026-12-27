@@ -110,7 +110,7 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
             if (!await r.ReadAsync(ct)) return (false, null);
             old = r.IsDBNull(0) ? null : r.GetString(0);
         }
-        await using (var u = Cmd("update users set avatar_key=@k, avatar_type=@t, avatar_updated_at=clock_timestamp() where id=@u", c, t))
+        await using (var u = Cmd("update users set avatar_key=@k, avatar_type=@t, avatar_updated_at=date_trunc('milliseconds', clock_timestamp()) where id=@u", c, t))
         { u.Parameters.AddWithValue("k", key); u.Parameters.AddWithValue("t", type); u.Parameters.AddWithValue("u", userId); await u.ExecuteNonQueryAsync(ct); }
         await t.CommitAsync(ct);
         return (true, old);
@@ -173,7 +173,7 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
         await using (var old = Cmd("update email_changes set used_at=now() where user_id=@u and used_at is null", c, t))
         { old.Parameters.AddWithValue("u", userId); await old.ExecuteNonQueryAsync(ct); }
         await using (var ins = Cmd("""
-            insert into email_changes(user_id, old_email, new_email, token_hash, org_id, expires_at)
+            insert into email_changes(user_id, old_email, new_email, token_hash, audit_org_id, expires_at)
             values (@u, @oe, @ne, @h, @o, now() + make_interval(mins => @m))
             """, c, t))
         {
@@ -198,7 +198,8 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
 
     /// <summary>
     /// Havolani bir martalik sarflaydi va emailni almashtiradi (bitta tranzaksiya). Havola yaroqsiz: muddati o'tgan, ishlatilgan,
-    /// hisob faol emas yoki so'rovdan beri email o'zgargan. Yangi manzil boshqa hisobda band bo'lsa — Taken (havola baribir sarflanadi).
+    /// hisob faol emas, so'rovdan beri email o'zgargan yoki parol almashgan (parolni bilgan begona so'rov yuborgan bo'lsa,
+    /// egasi parolni tiklashi havolani ham bekor qiladi). Yangi manzil boshqa hisobda band bo'lsa — Taken (havola baribir sarflanadi).
     /// </summary>
     public async Task<EmailChangeResult> ConfirmEmailChange(byte[] tokenHash, string? ip, CancellationToken ct)
     {
@@ -206,8 +207,9 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
         await using var t = await c.BeginTransactionAsync(ct);
         Guid id, userId; string oldEmail, newEmail; Guid? orgId;
         await using (var q = Cmd("""
-            select e.id, e.user_id, e.old_email, e.new_email, e.org_id from email_changes e
+            select e.id, e.user_id, e.old_email, e.new_email, e.audit_org_id from email_changes e
             join users u on u.id=e.user_id and u.status='active' and u.email=e.old_email
+              and (u.credentials_changed_at is null or e.created_at > u.credentials_changed_at)
             where e.token_hash=@h and e.used_at is null and e.expires_at>now()
             for update of e, u
             """, c, t))
