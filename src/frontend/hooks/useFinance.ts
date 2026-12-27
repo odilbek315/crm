@@ -73,7 +73,7 @@ export interface FinanceStatsResponse {
   totalInvoicesCount: number;
   paidRatio: number;
   inventoryValuation: number;
-  cashFlow: { month: string; income: number; expense: number }[];
+  cashFlow: { month: string; income: number; pending: number }[];
 }
 
 export interface CreateInvoicePayload {

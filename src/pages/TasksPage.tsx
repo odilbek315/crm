@@ -1,3 +1,4 @@
+import { TaskDescription } from '../components/RefName';
 import React, { useState } from 'react';
 import { DateInput } from '../components/DateInput';
 import { FormModal, toBody, type FormValues } from '../components/FormModal';
@@ -167,7 +168,7 @@ export function TasksPage() {
                     <td className="px-6 py-4">
                       <button type="button" disabled={!can('tasks.write')} onClick={() => setEditing(task)} className="font-medium text-white text-left enabled:hover:text-sky-300">{task.title}</button>
                       {task.assigneeUserId && <div className="text-[11px] text-white/40">{nameOf(task.assigneeUserId)}</div>}
-                      <div className="text-xs text-white/50 mt-1 truncate max-w-xs">{task.description || tr('tk.noDesc')}</div>
+                      <div className="text-xs text-white/50 mt-1 truncate max-w-xs">{task.description ? <TaskDescription text={task.description} /> : tr('tk.noDesc')}</div>
                     </td>
                     <td className="px-6 py-4">
                       <select 
@@ -321,7 +322,7 @@ function TaskCard({ task, onStatusChange, onOpen, assignee }: { task: any; onSta
       <h4 className="font-semibold text-white text-sm group-hover:text-sky-300 transition-colors mb-1">
         <button type="button" disabled={!can('tasks.write')} onClick={() => onOpen(task)} className="text-left">{task.title}</button>
       </h4>
-      <p className="text-xs text-white/50 mt-0.5 line-clamp-2">{task.description || tr('tk.noDesc')}</p>
+      <p className="text-xs text-white/50 mt-0.5 line-clamp-2">{task.description ? <TaskDescription text={task.description} /> : tr('tk.noDesc')}</p>
       
       <div className="flex items-center justify-between mt-4 border-t border-white/10 pt-3">
         <div className="flex gap-2 items-center text-white/40">

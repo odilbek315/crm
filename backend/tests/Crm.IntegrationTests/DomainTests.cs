@@ -392,7 +392,20 @@ public class DomainTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var st = await J(await o.Get("/api/v1/analytics/finance"));
         Assert.Equal(250m, st.GetProperty("totalRevenue").GetDecimal());
         Assert.Equal(1, st.GetProperty("paidCount").GetInt32());
-        Assert.Equal(6, st.GetProperty("cashFlow").GetArrayLength());
+        // 5 o'tgan oy + joriy + keyingi 2 oy
+        Assert.Equal(8, st.GetProperty("cashFlow").GetArrayLength());
         Assert.Equal(250m, st.GetProperty("cashFlow")[5].GetProperty("income").GetDecimal());
+        Assert.Equal(0m, st.GetProperty("cashFlow")[5].GetProperty("pending").GetDecimal());
+
+        // kutilayotgan: muddati o'tgan to'lanmagan — joriy oyda, keyingi oy muddatlisi — keyingi oyda
+        var today = DateTime.UtcNow.Date;
+        var nextMonth = new DateTime(today.Year, today.Month, 15).AddMonths(1);
+        await o.Post("/api/v1/invoices", new { customerId = cust, dueDate = today.AddMonths(-3).ToString("yyyy-MM-dd"), items = new[] { new { description = "eski", quantity = 1, unitPrice = 40 } } });
+        await o.Post("/api/v1/invoices", new { customerId = cust, dueDate = nextMonth.ToString("yyyy-MM-dd"), items = new[] { new { description = "keyingi", quantity = 2, unitPrice = 30 } } });
+        st = await J(await o.Get("/api/v1/analytics/finance"));
+        var cf = st.GetProperty("cashFlow");
+        Assert.Equal(40m, cf[5].GetProperty("pending").GetDecimal());
+        Assert.Equal(60m, cf[6].GetProperty("pending").GetDecimal());
+        Assert.Equal(0m, cf[2].GetProperty("pending").GetDecimal());
     }
 }

@@ -66,8 +66,12 @@ public static class BusinessEndpoints
 
         // Egalikni o'zgartirish (mijoz, lid, bitim)
         foreach (var d in new[] { Resources.Customers, Resources.Leads, Resources.Deals })
+        {
+            api.MapGet($"/{d.Route}/assignees", (HttpContext h, ResourceEngine e, IAccessService acl, CancellationToken ct) =>
+                e.Assignees(d, h, acl, ct)).RequirePermission(d.Prefix + ".write");
             api.MapPut($"/{d.Route}/{{id:guid}}/owner", (Guid id, OwnerRequest req, HttpContext h, ResourceEngine e, IAccessService acl, CancellationToken ct) =>
                 e.ChangeOwner(d, id, req, h, acl, ct)).RequirePermission(d.Prefix + ".write");
+        }
 
         // Lidni mijozga (va xohlansa bitimga) aylantirish; customers.write / deals.write handler ichida tekshiriladi
         api.MapPost("/leads/{id:guid}/convert", (Guid id, ConvertRequest req, HttpContext h, BusinessStore s, CancellationToken ct) => s.ConvertLead(id, req, h, ct)).RequirePermission("leads.write");

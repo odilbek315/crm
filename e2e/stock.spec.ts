@@ -43,7 +43,9 @@ test("Xizmat turi: qoldiqsiz yaratiladi, ro'yxatda belgisi bor, fakturada qoldiq
   await page.goto('/warehouse');
   await page.getByRole('button', { name: "Mahsulot qo'shish" }).click();
   const pd = page.getByRole('dialog', { name: "Mahsulot qo'shish" });
+  await expect(pd.getByLabel('Qoldiq')).toBeVisible();
   await pd.getByLabel('Turi').selectOption('service');
+  await expect(pd.getByLabel('Qoldiq')).toHaveCount(0); // xizmatda qoldiq maydoni yo'q
   await pd.getByLabel('Mahsulot nomi').fill(service);
   await pd.getByLabel('SKU').fill(`SV-${s}`);
   await pd.getByLabel('Toifa').fill('Xizmat');

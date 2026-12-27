@@ -1,3 +1,4 @@
+import { dataLabel } from '../lib/i18n-util';
 import React, { useMemo, useState } from 'react';
 import { DateInput } from '../components/DateInput';
 import { Link } from 'react-router-dom';
@@ -92,7 +93,7 @@ function Report() {
                 {data.rows.length === 0 && <tr><td colSpan={9} className="py-6 text-center text-white/40">{t('lsrc.empty')}</td></tr>}
                 {data.rows.map((r) => (
                   <tr key={r.source || '-'} data-testid={`row-${r.source || 'none'}`}>
-                    <td className="py-2 px-2">{r.source ? (r.name ?? sourceName(sources.data, r.source)) : <span className="text-white/40">{t('lsrc.none')}</span>}</td>
+                    <td className="py-2 px-2">{r.source ? (r.name ? dataLabel(t, r.name) : sourceName(sources.data, r.source)) : <span className="text-white/40">{t('lsrc.none')}</span>}</td>
                     <td className="py-2 px-2 text-right">{r.leads}</td>
                     <td className="py-2 px-2 text-right">{r.converted}</td>
                     <td className="py-2 px-2 text-right">{pct(r.conversionRate)}</td>

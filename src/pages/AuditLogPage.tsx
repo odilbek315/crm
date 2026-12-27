@@ -9,7 +9,7 @@ import { Input } from '../components/ui/input';
 import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/locale';
 import { usePersonName } from '../frontend/hooks/usePersonName';
-import { actionLabel, actionTone, tv, describeChanges } from '../lib/i18n-util';
+import { actionLabel, actionTone, tv, describeChanges, csvValue } from '../lib/i18n-util';
 
 /** Ichki ID o'rniga — yozuvni ochish havolasi (sahifasi bor obyektlar uchun). CSV eksportida ID saqlanadi. */
 const ENTITY_ROUTE: Record<string, string> = { customer: '/customers', deal: '/deals', lead: '/leads' };
@@ -38,7 +38,7 @@ export function AuditLogPage() {
         <div className="flex gap-2">
           <Button onClick={() => downloadCsv(`audit-${new Date().toLocaleDateString('sv-SE')}.csv`,
             ['timestamp', 'user', 'action', 'entityType', 'entityId', 'details'],
-            filteredLogs.map((l) => ({ timestamp: l.timestamp, user: l.userId, action: l.action, entityType: l.entityType, entityId: l.entityId, details: l.changes ? JSON.stringify(l.changes) : '' })), (c) => tr(`csv.${c}`))} variant="outline" className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer">
+            filteredLogs.map((l) => ({ timestamp: l.timestamp, user: l.userId, action: l.action, entityType: l.entityType, entityId: l.entityId, details: l.changes ? JSON.stringify(l.changes) : '' })), (c) => tr(`csv.${c}`), csvValue(tr, 'audit'))} variant="outline" className="border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer">
             <Download className="size-4 mr-2" />
             {tr('au2.export')}
           </Button>

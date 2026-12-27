@@ -1,3 +1,6 @@
+import { useCallback } from 'react';
+import { useI18n } from '../../lib/i18n';
+import { dataLabel } from '../../lib/i18n-util';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/core/auth/AuthContext';
@@ -25,7 +28,10 @@ const useOrgKey = () => useAuth().activeOrgId;
 
 export function useLeadSources() {
   const org = useOrgKey();
-  return useQuery<LeadSource[]>({ queryKey: ['org', org, 'lead-sources'], queryFn: async () => (await api.get('/lead-sources')).data, enabled: !!org });
+  const { t } = useI18n();
+  // Korxonaga avtomatik qo'shilgan standart nomlar ("Telefon qo'ng'irog'i"...) joriy tilda; foydalanuvchi bergan nom o'zgarishsiz
+  const select = useCallback((list: LeadSource[]) => list.map((s) => ({ ...s, name: dataLabel(t, s.name) })), [t]);
+  return useQuery<LeadSource[]>({ queryKey: ['org', org, 'lead-sources'], queryFn: async () => (await api.get('/lead-sources')).data, enabled: !!org, select });
 }
 
 export function useSaveLeadSource() {

@@ -30,7 +30,7 @@ import { TruncatedNotice } from '../components/TruncatedNotice';
 import { useConfirm, useDialog, useToast } from '../components/ui/dialog';
 import { useNewParam } from '../lib/useNewParam';
 import { useI18n } from '../lib/i18n';
-import { tv } from '../lib/i18n-util';
+import { tv, csvValue } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess, type VatMode } from '../frontend/hooks/useOrgAdmin';
@@ -62,6 +62,8 @@ export function FinancePage() {
   const cancelInvoiceMutation = useCancelInvoice();
   // Ko'rsatkich yuklanmasa — 0 emas, "—"
   const statMoney = (v: number | undefined) => (statsError ? '—' : money(v));
+  const monthNames = tr('c.months').split(','); // Intl'da o'zbekcha oy nomlari hamma brauzerda yo'q
+  const monthLabel = (ym: string) => { const [y, m] = ym.split('-'); return m ? `${monthNames[Number(m) - 1] ?? m} ${y.slice(2)}` : ym; };
 
   // Mutations
   const createInvoiceMutation = useCreateInvoice();
@@ -191,7 +193,7 @@ export function FinancePage() {
               try {
                 downloadCsv(`invoices-${new Date().toLocaleDateString('sv-SE')}.csv`,
                   ['customerName', 'amount', 'currency', 'vatMode', 'vatRate', 'vatAmount', 'status', 'dueDate', 'paidAt', 'createdAt'],
-                  await listAll('/invoices'), (c) => tr(`csv.${c}`));
+                  await listAll('/invoices'), (c) => tr(`csv.${c}`), csvValue(tr, 'invoices'));
                 if (listTruncation.get('/invoices')) toast.info(tr('fn.exportTruncated', { n: LIST_ALL_MAX }));
               } catch (e) { toast.error(apiErrorMessage(e)); }
             }}
@@ -269,15 +271,17 @@ export function FinancePage() {
             {stats?.cashFlow && stats.cashFlow.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stats.cashFlow} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                  <XAxis dataKey="month" stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="month" stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} tickFormatter={monthLabel} />
                   <YAxis stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => compact(Number(v))} width={110} />
                   <RechartsTooltip 
                     cursor={{fill: 'rgba(255,255,255,0.05)'}}
                     contentStyle={{ backgroundColor: '#18181b', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}
                     itemStyle={{ color: '#fff' }}
+                    labelFormatter={(m) => monthLabel(String(m))}
+                    formatter={(v) => money(Number(v))}
                   />
                   <Bar dataKey="income" name={tr('fn.paidSeries')} fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
-                  <Bar dataKey="expense" name={tr('fn.pendingSeries')} fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
+                  <Bar dataKey="pending" name={tr('fn.pendingSeries')} fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={20} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (

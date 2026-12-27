@@ -1,3 +1,4 @@
+import { csvValue } from '../lib/i18n-util';
 import { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area, Legend } from 'recharts';
 import { Download } from 'lucide-react';
@@ -48,7 +49,7 @@ export function ReportsPage() {
   const exportCsv = useMutation({
     mutationFn: async (x: (typeof EXPORTS)[number]) => {
       const rows = await listAll<Record<string, unknown>>(`/${x.route}`);
-      downloadCsv(`${x.route}-${new Date().toLocaleDateString('sv-SE')}.csv`, [...x.columns], rows, (c) => tr(`csv.${c}`));
+      downloadCsv(`${x.route}-${new Date().toLocaleDateString('sv-SE')}.csv`, [...x.columns], rows, (c) => tr(`csv.${c}`), csvValue(tr, x.route));
       if (listTruncation.get(`/${x.route}`)) toastInfo(tr('rp.truncated'));
     },
   });
@@ -127,7 +128,7 @@ export function ReportsPage() {
               {data.months.map((m) => <option key={m.month} value={m.month}>{monthName(m.month)} {year}</option>)}
             </select>
             <input className={inputClass} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)}
-              placeholder={String(data.months[month - 1]?.target ?? tr('rp.noPlan'))} aria-label={tr('rp.target')} />
+              placeholder={data.months[month - 1]?.target != null ? money(data.months[month - 1].target) : tr('rp.noPlan')} aria-label={tr('rp.target')} />
             <button className={btnPrimary} disabled={saveTarget.isPending} onClick={() => saveTarget.mutate()}>{tr('rp.savePlan')}</button>
           </div>
           {saveTarget.error ? <p role="alert" className="text-sm text-red-400 mt-2">{apiErrorMessage(saveTarget.error)}</p> : null}

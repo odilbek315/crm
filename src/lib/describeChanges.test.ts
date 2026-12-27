@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeChanges, fieldLabel } from './i18n-util';
+import { csvValue, describeChanges, fieldLabel } from './i18n-util';
 
 const dict: Record<string, string> = {
   'f.title': 'Sarlavha', 'f.priority': 'Muhimlik', 'f.due_date': 'Muddat', 'f.customer_id': 'Mijoz', 'f.email': 'Email',
@@ -53,5 +53,22 @@ describe('describeChanges', () => {
     expect(describeChanges(t, { config: ['autoLead'] })).toBe("Sozlamalar: qo'ng'iroqdan lid");
     const d = describeChanges(t, { effectiveFrom: '2026-12-27T00:10:48.0076945+00:00' });
     expect(d).toMatch(/^Amal qilish boshlanishi: \d{2}\.\d{2}\.2026, \d{2}:\d{2}$/);
+  });
+});
+
+describe('csvValue', () => {
+  const d2: Record<string, string> = { 'fn.st.Paid': "To'langan", 'fn.st.Unpaid': "To'lanmagan", 'fn.st.Overdue': "Muddati o'tgan", 'cs.Active': 'Faol', 'chg.v.won': 'yutildi', 'chg.v.included': 'narx ichida' };
+  const tt = (k: string) => d2[k] ?? k;
+  it('translates statuses per entity and formats dates', () => {
+    const inv = csvValue(tt, 'invoices');
+    expect(inv('status', 'Paid')).toBe("To'langan");
+    expect(inv('status', 'Unpaid')).toBe("To'lanmagan");
+    expect(inv('dueDate', '2027-01-15')).toBe('15.01.2027');
+    expect(inv('createdAt', '2027-01-15T09:05:00')).toBe('15.01.2027, 09:05');
+    expect(inv('vatMode', 'included')).toBe('narx ichida');
+    expect(inv('amount', 1500)).toBe(1500);
+    expect(inv('customerName', 'Alfa')).toBe('Alfa');
+    expect(csvValue(tt, 'employees')('status', 'Active')).toBe('Faol');
+    expect(csvValue(tt, 'deals')('outcome', 'won')).toBe('yutildi');
   });
 });

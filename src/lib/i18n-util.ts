@@ -1,4 +1,4 @@
-import { formatDateTime } from './locale';
+import { formatDate, formatDateTime } from './locale';
 
 /** Server qiymatini (masalan, status) tarjima qiladi; kalit topilmasa — qiymatning o'zi. */
 export function tv(t: (k: string, p?: Record<string, string | number>) => string, prefix: string, value: string | null | undefined): string {
@@ -54,33 +54,36 @@ export function fieldLabel(t: T, key: string): string {
 const ENUM_KEYS = new Set(['from', 'to', 'status', 'statuses', 'kind', 'type', 'outcome', 'priority', 'direction', 'mode', 'ai_chat_mode', 'aiChatMode',
   'stage', 'source', 'plan', 'scopes', 'permissions', 'channel', 'entity', 'resource', 'scope', 'action', 'trigger', 'event', 'events', 'currency', 'role', 'state', 'reason', 'config']);
 
+/** Bitta o'zgarish qiymati odam o'qiydigan ko'rinishda (holatlar tarjimada, vaqt formatda, UUID → ism yoki yashirin). */
+export function changeValue(t: T, v: unknown, key?: string, person?: (id: string) => string | undefined): string | null {
+  // Massiv elementlari ota kalit bilan baholanadi (masalan, statuses: ["won","lost"])
+  if (v === null || v === undefined || v === '') return null;
+  if (v === true) return '';
+  if (v === false) return t('chg.v.false');
+  if (typeof v === 'string') {
+    const role = SYSTEM_ROLE.exec(v);
+    if (role) return t(`chg.role.${role[1].toLowerCase()}`);
+    if (UUID.test(v)) return person?.(v) ?? null;
+    if (key === 'tool') return tv(t, 'ai.tool.', v);
+    // Faqat holat/tur kabi tizim qiymatlari tarjima qilinadi; foydalanuvchi kiritgan matn (nom, izoh) o'zgarishsiz
+    if (ISO_DT.test(v)) return formatDateTime(v);
+    if (key && (ENUM_KEYS.has(key) || key.includes('.'))) {
+      const tr = tv(t, 'chg.v.', v);
+      return tr === v && PERM.test(v) ? permLabel(t, v) : dataLabel(t, tr);
+    }
+    return v;
+  }
+  if (typeof v === 'number') return v.toLocaleString();
+  if (Array.isArray(v)) return v.map((x) => changeValue(t, x, key, person)).filter((x): x is string => !!x).join(', ') || null;
+  if (typeof v === 'object') return describeChanges(t, v, person) || null;
+  return String(v);
+}
+
 export function describeChanges(t: T, data: unknown, person?: (id: string) => string | undefined): string {
   if (data === null || data === undefined) return '';
   if (typeof data !== 'object') return String(data);
   if (Array.isArray(data)) return data.map((x) => describeChanges(t, x, person)).filter(Boolean).join(', ');
-  const value = (v: unknown, key?: string): string | null => {
-    // Massiv elementlari ota kalit bilan baholanadi (masalan, statuses: ["won","lost"])
-    if (v === null || v === undefined || v === '') return null;
-    if (v === true) return '';
-    if (v === false) return t('chg.v.false');
-    if (typeof v === 'string') {
-      const role = SYSTEM_ROLE.exec(v);
-      if (role) return t(`chg.role.${role[1].toLowerCase()}`);
-      if (UUID.test(v)) return person?.(v) ?? null;
-      if (key === 'tool') return tv(t, 'ai.tool.', v);
-      // Faqat holat/tur kabi tizim qiymatlari tarjima qilinadi; foydalanuvchi kiritgan matn (nom, izoh) o'zgarishsiz
-      if (ISO_DT.test(v)) return formatDateTime(v);
-      if (key && (ENUM_KEYS.has(key) || key.includes('.'))) {
-        const tr = tv(t, 'chg.v.', v);
-        return tr === v && PERM.test(v) ? permLabel(t, v) : dataLabel(t, tr);
-      }
-      return v;
-    }
-    if (typeof v === 'number') return v.toLocaleString();
-    if (Array.isArray(v)) return v.map((x) => value(x, key)).filter((x): x is string => !!x).join(', ') || null;
-    if (typeof v === 'object') return describeChanges(t, v, person) || null;
-    return String(v);
-  };
+  const value = (v: unknown, key?: string) => changeValue(t, v, key, person);
   const o = data as Record<string, unknown>;
   const parts: string[] = [];
   if (Array.isArray(o.fields) && o.fields.length) parts.push(t('chg.fields', { list: o.fields.map((f) => fieldLabel(t, String(f))).join(', ') }));
@@ -116,4 +119,24 @@ export function roleKeyLabel(t: T, key: string | null | undefined, name: string)
 export function roleLabel(t: T, id: string | null | undefined, name: string): string {
   const m = id ? SYSTEM_ROLE.exec(id) : null;
   return m ? t(`chg.role.${m[1].toLowerCase()}`) : name;
+}
+
+/**
+ * CSV eksport qiymati odam o'qiydigan ko'rinishda: holatlar joriy tilda, sana kk.oo.yyyy, vaqt kk.oo.yyyy, ss:dd.
+ * (Hisob-faktura holati: muddati o'tmagan to'lanmagan — "To'lanmagan".)
+ */
+export function csvValue(t: T, route: string) {
+  return (column: string, v: unknown): unknown => {
+    if (typeof v !== 'string' || v === '') return v;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return formatDate(v);
+    if (ISO_DT.test(v)) return formatDateTime(v);
+    if (column === 'status') {
+      if (route === 'invoices') return tv(t, 'fn.st.', ['Paid', 'Overdue', 'Cancelled'].includes(v) ? v : 'Unpaid');
+      if (route === 'employees' || route === 'customers') return tv(t, 'cs.', v);
+      return tv(t, 'chg.v.', v);
+    }
+    if (column === 'outcome' || column === 'vatMode') return tv(t, 'chg.v.', v);
+    if (column === 'stage') return dataLabel(t, v);
+    return v;
+  };
 }

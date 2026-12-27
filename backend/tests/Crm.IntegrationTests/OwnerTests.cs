@@ -56,6 +56,31 @@ public class OwnerTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
+    public async Task Only_members_who_can_edit_are_offered_and_accepted_as_owner()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var ownerId = await UserId(owner);
+        var (_, salesId, _) = await AddMember(owner, SystemRoles.Sales);
+        var (_, accId, _) = await AddMember(owner, SystemRoles.Accountant);
+        var (viewer, viewerId, _) = await AddMember(owner, SystemRoles.Viewer);
+        var id = await Customer(owner, "Beta MChJ");
+
+        var list = (await J(await owner.Get("/api/v1/customers/assignees"))).EnumerateArray().Select(x => x.GetProperty("userId").GetGuid()).ToList();
+        Assert.Contains(ownerId, list);
+        Assert.Contains(salesId, list);
+        Assert.DoesNotContain(accId, list);
+        Assert.DoesNotContain(viewerId, list);
+
+        var bad = await owner.Put($"/api/v1/customers/{id}/owner", new { userId = viewerId });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal("owner_no_access", (await J(bad)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Put($"/api/v1/customers/{id}/owner", new { userId = accId })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.Put($"/api/v1/customers/{id}/owner", new { userId = salesId })).StatusCode);
+        // ro'yxat faqat yozish huquqi borlarga ochiq
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.Get("/api/v1/customers/assignees")).StatusCode);
+    }
+
+    [Fact]
     public async Task No_email_when_disabled_or_already_read()
     {
         var (owner, _, _) = await IdentityTests.Onboard(f);

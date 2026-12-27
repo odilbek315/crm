@@ -501,6 +501,18 @@
         }
       }
     },
+    "/api/v1/customers/assignees": {
+      "get": {
+        "tags": [
+          "Crm.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/customers/{id}/owner": {
       "put": {
         "tags": [
@@ -534,6 +546,18 @@
         }
       }
     },
+    "/api/v1/leads/assignees": {
+      "get": {
+        "tags": [
+          "Crm.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/leads/{id}/owner": {
       "put": {
         "tags": [
@@ -560,6 +584,18 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/deals/assignees": {
+      "get": {
+        "tags": [
+          "Crm.Api"
+        ],
         "responses": {
           "200": {
             "description": "OK"

@@ -23,6 +23,8 @@ export interface FormField {
   hint?: string;
   /** type 'customer': tanlangan mijoz nomi (qo'shimcha so'rovsiz ko'rsatish uchun). */
   initialLabel?: string;
+  /** Maydon faqat shart bajarilganda ko'rinadi (masalan, "Qoldiq" xizmat turida yo'q). */
+  showIf?: (values: FormValues) => boolean;
 }
 
 export type FormValues = Record<string, string>;
@@ -65,7 +67,7 @@ export function FormModal({ title, fields, initial = {}, submitLabel, onSubmit, 
           <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t('sl.close')} className="size-8 text-white/50 hover:text-white rounded-full"><X className="size-4" /></Button>
         </div>
         <form onSubmit={submit} className="p-5 space-y-3">
-          {fields.map((f) => {
+          {fields.filter((f) => !f.showIf || f.showIf(values)).map((f) => {
             const id = `fm-${f.name}`;
             const common = { id, required: f.required, disabled: f.disabled, value: values[f.name], className: `${field} disabled:opacity-50` };
             return (

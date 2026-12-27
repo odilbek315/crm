@@ -351,6 +351,28 @@ Mavzu: Sozlamalar → Ko'rinish. Til: yuqoridagi UZ/RU/EN.
 | X29 | OWN | Sozlamalar → Korxona → "Egalikni topshirish": a'zoni tanlab, 5 marta noto'g'ri parol | Har safar "Parol yoki kod noto'g'ri"; 6-marta to'g'ri parol bilan ham rad etiladi, chiqib qayta kirib ham bo'lmaydi (15 daqiqa) | |
 | X30 | OWN | 2FA yoqilgan egada shu oyna | Parol yonida kod maydoni chiqadi; kodsiz tugma faol emas, noto'g'ri kod rad etiladi, to'g'ri kod (yoki tiklash kodi) bilan topshiriladi | |
 
+## Y. UAT hisoboti (2026-12-27) bo'yicha tuzatishlar — qayta sinov
+
+Avvalgi hisobotdagi xatolar (N9, N10, I5, X3, X15, X16, C5, E8) yuqoridagi o'z qadamlarida qayta tekshiriladi. Quyida — hisobotdagi kuzatuvlar uchun qo'shimcha qadamlar.
+
+| ID | Kim | Qadam | Kutilgan natija | Natija |
+|---|---|---|---|---|
+| Y1 | OWN | Mijoz kartasi → "Tahrirlash": nom, kompaniya, holat, summani o'zgartiring | Oyna ochiladi, saqlangach kartada yangi qiymatlar; "Faoliyat va tarix"da eski → yangi | |
+| Y2 | S1 | Mijoz kartasi | "Tahrirlash" faqat o'z mijozida (yozish huquqi bor joyda) ko'rinadi | |
+| Y3 | OWN | Bitimda mijozni boshqasiga almashtiring → "Faoliyat va tarix" | Mijoz ID emas, nomi chiqadi va bosilsa mijoz kartasi ochiladi | |
+| Y4 | OWN | Avtomatika "lid yaratilganda vazifa" → lid yarating → Vazifalar | Tavsifda "/leads/…" emas, lid nomi (havola) chiqadi; RU tilida "Автоматизация" / "Лид" | |
+| Y5 | OWN | Mijoz/lid/bitim kartasida "Mas'ul" ro'yxati | Buxgalter va Kuzatuvchi ro'yxatda yo'q; Sotuvchi/Menejer/Admin bor | |
+| Y6 | OWN | Ombor → "Mahsulot qo'shish" → Turi: Xizmat | "Qoldiq" maydoni yo'qoladi, xizmat qoldiqsiz saqlanadi; Turi: Tovar — maydon qaytadi | |
+| Y7 | OWN | Moliya → "Eksport qilish" (CSV), Hisobotlar → CSV eksportlar | Holat "To'langan/To'lanmagan" (tanlangan tilda), sana kk.oo.yyyy, vaqt kk.oo.yyyy, ss:dd — "Paid", "2026-12-27T…" yo'q | |
+| Y8 | OWN | Muddati keyingi oyga to'lanmagan faktura yarating → Moliya → "Pul oqimi" | Grafikda 8 oy (5 o'tgan, joriy, keyingi 2); kutilayotgan (sariq) ustun faktura muddati oyida; muddati o'tganlar joriy oyda | |
+| Y9 | OWN | UZ tilida mijoz/bitim oynasidagi valyuta ro'yxati | "USD — AQSH dollari", "RUB — Rossiya rubli" (ruscha nom yo'q); ЎЗ tilida kirillda | |
+| Y10 | OWN | ЎЗ tilida yangi lid → Манба ro'yxati | "Телефон қўнғироғи" (lotinda qolmagan); RU — "Телефонный звонок" | |
+| Y11 | OWN | RU tilida yon menyu (faol bo'lim qalin yoziladi) | Yozuvlar kesilmaydi ("Рабочий стол", "API и вебхуки") | |
+| Y12 | OWN | Sozlamalar → Tarif (narxlar belgilanmagan yoki to'lov ulanmagan holat) | "Payme/Click orqali to'lang" izohi chiqmaydi, faqat "narx belgilanmagan / administratorga murojaat"; narxlar "50 000 so'm" ko'rinishida | |
+| Y13 | OWN | Hisobotlar → "Reja" maydoni (reja kiritilgan oy) | Ichidagi ko'rsatma summa formatlangan ("20 000 000 so'm") | |
+| Y14 | OWN | Mijozlar → Import → "UAT import U1.xlsx" | Sinov: 8 yaratiladi, 2 o'tkaziladi (takror email), hech narsa yozilmaydi; "Import qilish" → 8 ta qo'shiladi | |
+| Y15 | OWN | Import → "UAT import U2.xlsx" | "3-qator: Email noto'g'ri: xato-email"; 1 yaratiladi, 1 xato | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.

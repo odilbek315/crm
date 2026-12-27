@@ -255,7 +255,7 @@ export function WarehousePage() {
             { name: 'price', label: tr('wh.unitPrice'), type: 'number', min: 0, required: true },
             { name: 'cost', label: tr('wh.cost'), type: 'number', min: 0 },
             { name: 'currency', label: tr('org.currency'), type: 'currency' },
-            { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true, disabled: external, hint: external ? tr('stk.externalHint') : tr('wh.stockServiceHint') },
+            { name: 'stock', label: tr('wh.stock'), type: 'number', min: 0, required: true, disabled: external, hint: external ? tr('stk.externalHint') : undefined, showIf: (v) => v.kind !== 'service' },
             { name: 'mxikCode', label: tr('ef.mxik'), maxLength: 17, hint: tr('ef.mxikHint') },
             { name: 'packageCode', label: tr('ef.package'), maxLength: 20 },
             { name: 'unitName', label: tr('ef.unit'), maxLength: 50 },

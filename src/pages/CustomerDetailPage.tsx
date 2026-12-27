@@ -17,6 +17,8 @@ import { useI18n } from '../lib/i18n';
 import { tv, dataLabel } from '../lib/i18n-util';
 import { useMoney } from '../lib/money';
 import { PageNotice } from '../components/PageNotice';
+import { FormModal, type FormValues } from '../components/FormModal';
+import { useUpdateCustomer } from '../frontend/hooks/useCustomers';
 
 export function CustomerDetailPage() {
   const can = useCan();
@@ -34,6 +36,12 @@ export function CustomerDetailPage() {
   });
 
   const [activeTab, setActiveTab] = useState('overview');
+  const [editing, setEditing] = useState(false);
+  const update = useUpdateCustomer();
+  const saveEdit = (v: FormValues) => update.mutateAsync({ id: id!, data: {
+    name: v.name, email: v.email, phone: v.phone || null, company: v.company || null, status: v.status,
+    value: v.value === '' ? 0 : Number(v.value), currency: v.currency || undefined,
+  } });
 
   const tabs = ['overview', 'activity', 'deals', 'tasks', 'docs', 'invoices', 'requisites', 'ai'];
   const { data: deals = [] } = useQuery({
@@ -58,7 +66,11 @@ export function CustomerDetailPage() {
             <Building2 className="size-4 shrink-0" /> <span className="truncate">{customer.company || '—'}</span>
           </p>
         </div>
-        <div className="w-full sm:w-auto flex justify-end"><OwnerSelect resource="customers" id={customer.id} ownerUserId={customer.ownerUserId} /></div>
+        <div className="w-full sm:w-auto flex flex-wrap items-center justify-end gap-2">
+          <OwnerSelect resource="customers" id={customer.id} ownerUserId={customer.ownerUserId} />
+          {can('customers.write') && <Button variant="outline" onClick={() => setEditing(true)} data-testid="customer-edit"
+            className="bg-black/40 backdrop-blur-md border-white/10 text-white/70 hover:text-white">{tr('c.edit')}</Button>}
+        </div>
       </div>
 
       <div className="flex gap-1 overflow-x-auto custom-scrollbar shrink-0 border-b border-white/10 rounded-t-xl bg-black/40 backdrop-blur-md px-1 pt-1">
@@ -150,6 +162,23 @@ export function CustomerDetailPage() {
         )}
 
       </div>
+      {editing && (
+        <FormModal
+          title={tr('cu.edit')}
+          initial={{ name: customer.name ?? '', email: customer.email ?? '', phone: customer.phone ?? '', company: customer.company ?? '', status: customer.status ?? 'Active', value: String(customer.value ?? 0), currency: customer.currency ?? '' }}
+          fields={[
+            { name: 'name', label: tr('cu.name'), required: true, maxLength: 200 },
+            { name: 'email', label: tr('c.email'), type: 'email', required: true },
+            { name: 'phone', label: tr('c.phone') },
+            { name: 'company', label: tr('c.company') },
+            { name: 'status', label: tr('c.status'), type: 'select', options: ['Active', 'Inactive', 'Lead'].map((s) => ({ value: s, label: tr(`cs.${s}`) })) },
+            { name: 'value', label: tr('cu.value'), type: 'number', min: 0 },
+            { name: 'currency', label: tr('org.currency'), type: 'currency' },
+          ]}
+          onSubmit={saveEdit}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </div>
   );
 }

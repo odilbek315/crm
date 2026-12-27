@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserRound } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/core/auth/AuthContext';
@@ -19,6 +19,11 @@ export function OwnerSelect({ resource, id, ownerUserId }: { resource: 'customer
   });
   const scope = access?.permissions[`${resource}.write`];
   const canChange = scope === 'team' || scope === 'org';
+  // Faqat yozuv ustida ishlay oladiganlar (server ham shuni tekshiradi): Buxgalter/Kuzatuvchi ro'yxatda yo'q
+  const { data: assignees = [] } = useQuery({
+    queryKey: ['assignees', activeOrgId, resource], enabled: canChange, staleTime: 60_000,
+    queryFn: async () => (await api.get(`/${resource}/assignees`)).data as { userId: string; name: string }[],
+  });
   const current = members.find((m) => m.userId === ownerUserId);
 
   return (
@@ -28,8 +33,8 @@ export function OwnerSelect({ resource, id, ownerUserId }: { resource: 'customer
         {canChange ? (
           <select className={selectClass} value={ownerUserId ?? ''} disabled={change.isPending}
             onChange={(e) => change.mutate(e.target.value)}>
-            {!current && <option value={ownerUserId ?? ''}>—</option>}
-            {members.filter((m) => m.status === 'active').map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+            {!assignees.some((m) => m.userId === ownerUserId) && <option value={ownerUserId ?? ''}>{current?.name ?? '—'}</option>}
+            {assignees.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
           </select>
         ) : (
           <span className="text-white">{current?.name ?? '—'}</span>

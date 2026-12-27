@@ -345,13 +345,39 @@ public sealed class ResourceEngine(NpgsqlDataSource ds, IPlanService plans)
     /// Faqat jamoa yoki korxona ko'lamida yozish huquqi borlar. Jamoa ko'lamida yangi ega ham shu jamoalardan bo'lishi shart.
     /// Yozuv yangi egasining jamoasiga o'tadi. Bildirishnoma va o'zgarish tarixini DB trigger yozadi.
     /// </summary>
+    /// <summary>Mas'ul qilib tanlash mumkin bo'lgan a'zolar: faol, bo'limda yozish huquqi bor; jamoa ko'lamida — o'z jamoasi va o'zi.</summary>
+    public async Task<IResult> Assignees(ResourceDef d, HttpContext h, IAccessService acl, CancellationToken ct)
+    {
+        var a = h.Access(); var grant = a.Grant(d.Prefix + ".write");
+        if (grant.Scope == Scope.Own) return Results.Ok(Array.Empty<object>());
+        var members = new List<(Guid Id, string Name)>();
+        var (c, tx) = await Open(a, ct);
+        await using (c) await using (tx)
+        {
+            await using var q = new NpgsqlCommand("select m.user_id, u.name from memberships m join users u on u.id=m.user_id where m.org_id=@o and m.status='active' order by u.name", c, tx);
+            q.Parameters.AddWithValue("o", a.OrgId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) members.Add((r.GetGuid(0), r.GetString(1)));
+        }
+        var result = new List<object>();
+        foreach (var (id, name) in members)
+        {
+            var m = await acl.Get(a.OrgId, id, ct);
+            if (m is null || !m.Can(d.Prefix + ".write")) continue;
+            if (grant.Scope == Scope.Team && id != a.UserId && !(m.TeamId is { } tt && grant.TeamIds.Contains(tt))) continue;
+            result.Add(new { userId = id, name });
+        }
+        return Results.Ok(result);
+    }
+
     public async Task<IResult> ChangeOwner(ResourceDef d, Guid id, OwnerRequest req, HttpContext h, IAccessService acl, CancellationToken ct)
     {
         var a = h.Access(); var perm = d.Prefix + ".write"; var grant = a.Grant(perm);
         if (grant.Scope == Scope.Own) return Problem(403, "Egalikni o'zgartirish uchun jamoa yoki korxona ko'lami kerak", "reassign_scope");
         var target = await acl.Get(a.OrgId, req.UserId, ct); // faqat faol a'zo uchun qiymat qaytaradi
         if (target is null) return Problem(400, "Foydalanuvchi bu korxona a'zosi emas", "bad_reference");
-        if (!target.Can(d.Prefix + ".read")) return Problem(400, "Yangi egada bu bo'limni ko'rish huquqi yo'q", "owner_no_access");
+        // Mas'ul yozuv ustida ishlay olishi kerak (Buxgalter/Kuzatuvchi kabi faqat ko'ruvchi rollar mas'ul bo'lmaydi)
+        if (!target.Can(d.Prefix + ".write")) return Problem(400, "Yangi mas'ulda bu bo'limda yozish huquqi yo'q", "owner_no_access");
         if (grant.Scope == Scope.Team && req.UserId != a.UserId && !(target.TeamId is { } tt && grant.TeamIds.Contains(tt)))
             return Problem(403, "Faqat o'z jamoangiz a'zosiga bera olasiz", "reassign_scope");
 

@@ -27,6 +27,16 @@ test('mijoz: yaratish, takroriy email xatosi oynada, nom orqali kartochkaga o\'t
   await page.getByRole('link', { name }).click();
   await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { name })).toBeVisible();
+
+  // kartochkadan tahrirlash: nom va kompaniya saqlanadi, tarixda eski → yangi
+  await page.getByTestId('customer-edit').click();
+  const ed = page.getByRole('dialog', { name: 'Mijozni tahrirlash' });
+  await ed.getByLabel('Ism').fill(name + ' (yangi)');
+  await ed.getByLabel('Kompaniya').fill('E2E Yangi MChJ');
+  await ed.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(ed).toBeHidden();
+  await expect(page.getByRole('heading', { name: name + ' (yangi)' })).toBeVisible();
+  await expect(page.getByText('E2E Yangi MChJ').first()).toBeVisible();
 });
 
 test('lid: yaratish va bitim bilan mijozga aylantirish', async ({ page }) => {

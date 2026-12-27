@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/core/auth/AuthContext';
 import { useMyAccess } from '../../frontend/hooks/useOrgAdmin';
 import { useI18n } from '../../lib/i18n';
 import { formatDateTime } from '../../lib/locale';
+import { formatMoney } from '../../lib/money';
 import { daysLeft, useBilling, usePayProviders, useBillingInvoices, Billing } from '../../frontend/hooks/useBilling';
 import { Section, Notice, selectClass, btnPrimary } from './ui';
 
@@ -12,7 +13,8 @@ const LIMITS = ['users', 'customers', 'pipelines'] as const;
 
 /** Tarif: amaldagi holat, foydalanish va tariflar jadvali. O'zgartirish hozircha platforma administratori orqali. */
 export function BillingTab() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const uzs = (v: number) => formatMoney(v, 'UZS', language);
   const { data } = useBilling();
   if (!data) return null;
   const p = data.plan;
@@ -53,7 +55,7 @@ export function BillingTab() {
             </tr></thead>
             <tbody className="divide-y divide-white/5">
               <tr><td className="py-2 pr-4 text-white/60">{t('bl.price')}</td>
-                {data.plans.map((x) => <td key={x.code} className="py-2 px-3 text-white">{x.priceMonthlyUzs === 0 ? t('bl.free') : x.priceMonthlyUzs ? `${x.priceMonthlyUzs.toLocaleString()} so'm` : t('bl.priceTbd')}</td>)}</tr>
+                {data.plans.map((x) => <td key={x.code} className="py-2 px-3 text-white">{x.priceMonthlyUzs === 0 ? t('bl.free') : x.priceMonthlyUzs ? uzs(x.priceMonthlyUzs) : t('bl.priceTbd')}</td>)}</tr>
               {LIMITS.map((k) => (
                 <tr key={k}><td className="py-2 pr-4 text-white/60">{t(`bl.limit.${k}`)}</td>
                   {data.plans.map((x) => <td key={x.code} className="py-2 px-3 text-white">{fmtLimit(x.limits[k])}</td>)}</tr>
@@ -72,7 +74,8 @@ export function BillingTab() {
 
 /** Onlayn to'lov: tarif + muddat → provayder sahifasi. Faqat egasi (org.billing); narxi belgilangan tariflar. */
 function PaySection({ data }: { data: Billing }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const uzs = (v: number) => formatMoney(v, 'UZS', language);
   const { activeOrgId } = useAuth();
   const { data: access } = useMyAccess(activeOrgId);
   const canPay = !!access && 'org.billing' in access.permissions;
@@ -97,19 +100,20 @@ function PaySection({ data }: { data: Billing }) {
   };
 
   return (
-    <Section title={t('bl.pay')} hint={t('bl.payHint')}>
+    // To'lov mavjud bo'lmasa, "Payme/Click orqali to'lang" degan izoh ko'rsatilmaydi (aks holda pastdagi xabarga zid)
+    <Section title={t('bl.pay')} hint={payable.length > 0 && enabled.length > 0 ? t('bl.payHint') : undefined}>
       <Notice error={error} />
       {payable.length === 0 || enabled.length === 0 ? (
         <p className="text-sm text-white/50" data-testid="pay-unavailable">{payable.length === 0 ? t('bl.noPrices') : t('bl.noProviders')}</p>
       ) : (
         <div className="flex flex-wrap items-center gap-3" data-testid="pay-form">
           <select aria-label={t('bl.payPlan')} className={selectClass} value={chosen?.code} onChange={(e) => setPlan(e.target.value)}>
-            {payable.map((x) => <option key={x.code} value={x.code}>{x.name} — {x.priceMonthlyUzs!.toLocaleString()} so'm/oy</option>)}
+            {payable.map((x) => <option key={x.code} value={x.code}>{x.name} — {t('bl.perMonth', { price: uzs(x.priceMonthlyUzs!) })}</option>)}
           </select>
           <select aria-label={t('bl.payMonths')} className={selectClass} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
             {[1, 3, 6, 12].map((m) => <option key={m} value={m}>{t('bl.months', { n: String(m) })}</option>)}
           </select>
-          <span className="text-white" data-testid="pay-total">{((chosen?.priceMonthlyUzs ?? 0) * months).toLocaleString()} so'm</span>
+          <span className="text-white" data-testid="pay-total">{uzs((chosen?.priceMonthlyUzs ?? 0) * months)}</span>
           {enabled.map((k) => (
             <button key={k} type="button" className={btnPrimary} disabled={busy} onClick={() => pay(k)}>
               <CreditCard className="size-4 inline mr-1" />{k === 'payme' ? 'Payme' : 'Click'}
@@ -124,7 +128,7 @@ function PaySection({ data }: { data: Billing }) {
               <tr key={i.id} className="border-t border-white/5">
                 <td className="py-1.5 pr-2 text-white/50">№ {i.number}</td>
                 <td className="pr-2 text-white/80">{data.plans.find((x) => x.code === i.plan)?.name ?? i.plan} · {t('bl.months', { n: String(i.months) })}</td>
-                <td className="pr-2 text-white">{i.amount.toLocaleString()} so'm</td>
+                <td className="pr-2 text-white">{uzs(i.amount)}</td>
                 <td className={`pr-2 ${i.status === 'paid' ? 'text-emerald-300' : i.status === 'pending' ? 'text-amber-300' : 'text-white/40'}`}>{t(`bl.inv.${i.status}`)}</td>
                 <td className="text-white/50">{i.paidAt ? formatDateTime(i.paidAt) : formatDateTime(i.createdAt)}</td>
               </tr>

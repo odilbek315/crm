@@ -9,6 +9,8 @@ import {
   ActivityKind, TimelineEntity, TimelineItem, useActivityMutations, useActivityVersions, useTimeline,
 } from '../frontend/hooks/useTimeline';
 import { askConfirm } from './ui/dialog';
+import { changeValue, fieldLabel } from '../lib/i18n-util';
+import { RefName, REF_ROUTE } from './RefName';
 
 const KIND_LABELS: Record<string, { label: string; icon: typeof Phone }> = {
   note: { label: 'tl.kind.note', icon: StickyNote }, call: { label: 'tl.kind.call', icon: Phone },
@@ -78,10 +80,15 @@ function Row({ item, canEditId, onEdit, onDelete }: {
       content = (
         <div className="space-y-1">
           {Object.entries(d).map(([f, v]) => {
-            const show = f === 'owner_user_id' || f === 'assignee_user_id' ? person : fmt; // UUID o'rniga ism
+            const show = (x: unknown): React.ReactNode => {
+              if (x === null || x === undefined || x === '') return '—';
+              if (f === 'owner_user_id' || f === 'assignee_user_id') return person(x); // UUID o'rniga ism
+              if (REF_ROUTE[f] && typeof x === 'string') return <RefName field={f} id={x} />;
+              return changeValue(t, x, f, (id) => members.find((m) => m.userId === id)?.name) ?? fmt(x);
+            };
             return (
             <p key={f} className="text-sm text-white/80">
-              <span className="text-white/50">{(() => { const l = t('f.' + f); return l === 'f.' + f ? f : l; })()}:</span> <span className="line-through text-white/40">{show(v.old)}</span> → <span className="text-white">{show(v.new)}</span>
+              <span className="text-white/50">{fieldLabel(t, f)}:</span> <span className="line-through text-white/40">{show(v.old)}</span> → <span className="text-white">{show(v.new)}</span>
             </p>
             );
           })}

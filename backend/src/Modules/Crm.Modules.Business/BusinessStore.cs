@@ -375,8 +375,11 @@ public sealed class BusinessStore(NpgsqlDataSource ds, IAccessService acl, IConf
               'totalInvoicesCount', count(*) filter (where status<>'Cancelled'),
               'paidRatio', case when count(*) filter (where status<>'Cancelled') = 0 then 0 else round(100.0 * count(*) filter (where status='Paid') / count(*) filter (where status<>'Cancelled'), 1) end,
               'cashFlow', coalesce((select jsonb_agg(jsonb_build_object('month', to_char(m, 'YYYY-MM'), 'income',
-                  coalesce((select sum({Fx.Base("i.amount", "i.currency", "i.paid_at")}) from invoices i where i.deleted_at is null and i.status='Paid' and date_trunc('month', i.paid_at) = m and {ScopeFilter.Where(g, "i")}), 0), 'expense', 0) order by m)
-                  from generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m), '[]'::jsonb)
+                  coalesce((select sum({Fx.Base("i.amount", "i.currency", "i.paid_at")}) from invoices i where i.deleted_at is null and i.status='Paid' and date_trunc('month', i.paid_at) = m and {ScopeFilter.Where(g, "i")}), 0),
+                  -- kutilayotgan tushum: to'lanmagan fakturalar to'lov muddati oyida; muddati o'tganlari joriy oyda (pul o'tmishda kelmaydi)
+                  'pending', coalesce((select sum({Fx.Base("i.amount", "i.currency", "i.paid_at")}) from invoices i where i.deleted_at is null and i.status='Unpaid'
+                      and greatest(date_trunc('month', coalesce(i.due_date::timestamptz, i.created_at)), date_trunc('month', now())) = m and {ScopeFilter.Where(g, "i")}), 0)) order by m)
+                  from generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()) + interval '2 months', interval '1 month') m), '[]'::jsonb)
             )::text from invoices t where t.deleted_at is null and {scope}
             """, c, tx);
         ScopeFilter.Bind(q, g);
