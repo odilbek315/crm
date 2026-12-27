@@ -253,9 +253,9 @@ export function ProfilePage() {
       <Notice error={error} />
       {p && (
         <>
-          {/* key: korxona yoki server qiymati almashsa forma qayta boshlanadi */}
-          <MainSection key={`main-${p.name}-${p.about ?? ''}`} p={p} />
-          <OrgSection key={`org-${activeOrgId}-${p.org?.jobTitle ?? ''}-${p.org?.phone ?? ''}-${p.org?.phoneVisible}`} p={p} />
+          {/* Forma o'z holatini saqlaydi (saqlangach javobdan yangilanadi); korxona almashsa — qayta boshlanadi */}
+          <MainSection p={p} />
+          <OrgSection key={`org-${activeOrgId}`} p={p} />
           <EmailSection p={p} />
           <OrgsSection />
           {activeOrgId && <TelegramSection title={t('pf.telegram')} />}
