@@ -66,8 +66,11 @@ begin
   delete from telegram_link_codes where user_id = p_user;
   delete from pbx_extensions where user_id = p_user;
   delete from email_tokens where user_id = p_user;
-  -- Avvalgi emaillar (almashtirishdan oldingi manzillar) ham taklif va jurnal yozuvlaridan tozalanadi
-  for v_old in select distinct old_email::text from email_changes where user_id = p_user and lower(old_email::text) <> lower(v_email) loop
+  -- Avvalgi emaillar (almashtirishdan oldingi manzillar) ham taklif va jurnal yozuvlaridan tozalanadi. Hozir boshqa hisobda
+  -- band manzil o'tkazib yuboriladi — o'sha odamning taklif va jurnal yozuvlariga tegilmaydi.
+  for v_old in select distinct e.old_email::text from email_changes e
+                where e.user_id = p_user and lower(e.old_email::text) <> lower(v_email)
+                  and not exists (select 1 from users o where o.email = e.old_email and o.id <> p_user) loop
     delete from invites where email = v_old::citext and accepted_at is null;
     perform audit_anonymize_user(p_user, v_old, v_anon, v_orgs);
   end loop;

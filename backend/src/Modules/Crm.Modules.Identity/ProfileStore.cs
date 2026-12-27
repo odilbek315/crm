@@ -63,13 +63,6 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
     {
         var (c, t) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(orgId, userId), ct);
         await using var _ = c; await using var __ = t;
-        string? oldName = null;
-        if (name is not null)
-        {
-            await using var on = Cmd("select name from users where id=@u for update", c, t);
-            on.Parameters.AddWithValue("u", userId);
-            oldName = await on.ExecuteScalarAsync(ct) as string;
-        }
         if (name is not null || setAbout)
         {
             await using var u = Cmd("""
@@ -98,13 +91,10 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
             m.Parameters.AddWithValue("o", orgId.Value); m.Parameters.AddWithValue("u", userId);
             if (await m.ExecuteNonQueryAsync(ct) == 0) return false;
         }
-        // Jurnalga qiymatlar emas, faqat qaysi maydonlar o'zgargani (telefon va matn shaxsiy ma'lumot). Ism almashsa — eski va yangisi
-        // (birovning ismini olib, keyin qaytarish izsiz qolmasin). Faqat shu korxonaning faol a'zosi uchun.
+        // Jurnalga qiymatlar emas, faqat qaysi maydonlar o'zgargani: ism, telefon, matn — shaxsiy ma'lumot, hisob o'chirilganda
+        // jurnaldan tozalab bo'lmaydi (jurnal zanjirli). Faqat shu korxonaning faol a'zosi uchun.
         if (orgId is not null && changed.Count > 0 && await ActiveMember(c, t, orgId.Value, userId, ct))
-        {
-            object data = name is not null && oldName != name ? new { fields = changed, name = new { from = oldName, to = name } } : new { fields = changed };
-            await AuditLog.Append(c, t, "user.profile_updated", "user", userId.ToString(), data, ip, ct);
-        }
+            await AuditLog.Append(c, t, "user.profile_updated", "user", userId.ToString(), new { fields = changed }, ip, ct);
         await t.CommitAsync(ct);
         return true;
     }
@@ -275,7 +265,8 @@ public sealed class ProfileStore(NpgsqlDataSource ds)
         await using (var sp = Cmd("savepoint em", c, t)) await sp.ExecuteNonQueryAsync(ct);
         try
         {
-            await using var u = Cmd("update users set email=@e, email_verified_at=now() where id=@u", c, t);
+            // credentials_changed_at: parol almashgandagidek — shu paytda boshlangan eski kirish (sessiya yaratish) ham rad etiladi
+            await using var u = Cmd("update users set email=@e, email_verified_at=now(), credentials_changed_at=clock_timestamp() where id=@u", c, t);
             u.Parameters.AddWithValue("e", newEmail); u.Parameters.AddWithValue("u", userId);
             await u.ExecuteNonQueryAsync(ct);
         }

@@ -225,11 +225,13 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     public async Task Confirm_mail_names_the_requesting_account_and_daily_cap_applies()
     {
         var (c, oldEmail, _) = await IdentityTests.Onboard(f);
+        Assert.Equal(HttpStatusCode.OK, (await c.Patch("/api/v1/me/profile", new { name = "Bank xavfsizlik xizmati evil.example" })).StatusCode);
         var target = IdentityTests.Email();
         Assert.Equal(HttpStatusCode.Accepted, (await c.Post("/api/v1/auth/email-change", new { newEmail = target, password = IdentityTests.Pw })).StatusCode);
         var mail = f.Mail.All.Last(x => x.To == target);
         Assert.Contains(IdentityEndpointsMask(oldEmail), mail.Body);
         Assert.Contains("BOSMANG", mail.Body);
+        Assert.DoesNotContain("evil.example", mail.Body); // ism (erkin matn) tasdiqlanmagan manzilga yuborilmaydi
 
         for (var i = 0; i < ProfileStore_MaxPerDay - 1; i++)
         {
@@ -270,14 +272,14 @@ public class ProfileTests(DbApiFactory f) : IClassFixture<DbApiFactory>
     }
 
     [Fact]
-    public async Task Emoji_sequences_allowed_in_about_and_name_change_is_audited_with_old_and_new()
+    public async Task Emoji_sequences_allowed_in_about_and_name_change_is_audited_without_values()
     {
         var (c, _, orgId) = await IdentityTests.Onboard(f);
         Assert.Equal(HttpStatusCode.OK, (await c.Patch("/api/v1/me/profile", new { name = "Eski Ism", about = "Dasturchi 👨\u200D💻" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await c.Patch("/api/v1/me/profile", new { name = "Yangi Ism" })).StatusCode);
         var data = (string)(await f.Scalar($"select data::text from audit_log where org_id='{orgId}' and action='user.profile_updated' order by id desc limit 1"))!;
-        Assert.Contains("Eski Ism", data);
-        Assert.Contains("Yangi Ism", data);
+        Assert.Contains("name", data);
+        Assert.DoesNotContain("Yangi Ism", data); // shaxsiy ma'lumot jurnalga yozilmaydi
     }
 
     [Fact]

@@ -233,14 +233,15 @@ public static partial class ProfileEndpoints
         if (status == EmailRequestStatus.Stale) return Problem(403, "Parol yoki kod noto'g'ri", "reauth_failed");
 
         var oldEmail = user.Email;
-        var requester = $"{user.Name} ({IdentityEndpoints.MaskEmail(oldEmail)})";
+        // Tasdiqlanmagan manzilga erkin matn (ism) yuborilmaydi — fishing matni bo'lib qolmasin; faqat yashirilgan eski email
+        var requester = IdentityEndpoints.MaskEmail(oldEmail);
         await queue.Enqueue(async jt =>
         {
             var taken = await ids.FindUserByEmail(email, jt);
             // Bitta manzilga tez-tez xat yuborilmasin (so'rovlar har xil hisobdan bo'lsa ham)
             if (taken is null && await ids.TakeMailSlot(email, "email-change", o.MailCooldownSeconds, jt))
                 await mail.Send(email, "CRM: yangi emailni tasdiqlang",
-                    $"{requester} hisobining emailini shu manzilga o'zgartirish so'raldi. Tasdiqlash uchun havolani bosing (24 soat amal qiladi):\n\n{o.AppBaseUrl}/auth/confirm-email?token={raw}\n\n"
+                    $"CRM hisobining ({requester}) emailini shu manzilga o'zgartirish so'raldi. Tasdiqlash uchun havolani bosing (24 soat amal qiladi):\n\n{o.AppBaseUrl}/auth/confirm-email?token={raw}\n\n"
                     + "Bu hisob sizniki bo'lmasa yoki so'rovni siz yubormagan bo'lsangiz, havolani BOSMANG va xatni e'tiborsiz qoldiring.", jt);
             else if (await ids.TakeMailSlot(email, "exists", o.MailCooldownSeconds, jt))
                 await mail.Send(email, "CRM: hisob allaqachon mavjud",
