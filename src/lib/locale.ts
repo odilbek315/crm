@@ -5,6 +5,9 @@ let current = 'uz';
 let patched = false;
 
 export const appLocale = () => MAP[current] ?? 'uz';
+/** Sonlar uchun: Chrome'ning "uz" ma'lumotlari sonni inglizcha (1,500,000.5) beradi; o'zbek me'yori — bo'shliq va vergul (1 500 000,5), ruscha bilan bir xil. */
+const NUM: Record<string, string> = { uz: 'ru', 'uz-Cyrl': 'ru', ru: 'ru', en: 'en-GB' };
+export const numberLocale = () => NUM[current] ?? 'ru';
 
 /** Raqamli sana hamma tilda kk.oo.yyyy ko'rinishida (sana maydoni bilan bir xil): "15/01/2027" → "15.01.2027". */
 export const dotted = (s: string) => s
@@ -31,7 +34,7 @@ export function setAppLocale(lang: string) {
     };
   }
   const origNum = Number.prototype.toLocaleString;
-  Number.prototype.toLocaleString = function (this: number, l?: Intl.LocalesArgument, o?: Intl.NumberFormatOptions) { return origNum.call(this, l ?? appLocale(), o); };
+  Number.prototype.toLocaleString = function (this: number, l?: Intl.LocalesArgument, o?: Intl.NumberFormatOptions) { return origNum.call(this, l ?? numberLocale(), o); };
 }
 
 /** Sana-vaqtni ilova tilida qisqa ko'rinishda. */

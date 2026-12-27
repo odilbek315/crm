@@ -618,7 +618,7 @@ public sealed class AiAssistant(NpgsqlDataSource ds, AiStore ai, IntegrationStor
                     head = "Yangi bitim";
                     Field("title", "Nomi", 200, true);
                     if (args.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number)
-                        lines.Add($"Summa: {v.GetDecimal().ToString("N2", CultureInfo.InvariantCulture)} {Str(args, "currency")?.ToUpperInvariant() ?? ""}".TrimEnd());
+                        lines.Add($"Summa: {UzFormat.Money(v.GetDecimal(), Str(args, "currency"))}");
                     else if (Str(args, "currency") is { } cur) { if (cur.Length > 3) err ??= "currency noto'g'ri"; else lines.Add($"Valyuta: {cur.ToUpperInvariant()}"); }
                     await Ref("customerId", "Mijoz", Resources.Customers, "name");
                     if (Id(args, "pipelineId") is { } pid) lines.Add($"Voronka: {OneLine(await PipelineName(h, pid, ct) ?? "?")}");

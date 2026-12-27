@@ -26,6 +26,8 @@ import { actionLabel, tv } from '../lib/i18n-util';
 // recharts og'ir: grafiklar panel ochilgach alohida bo'lak sifatida yuklanadi
 const ForecastPanels = React.lazy(() => import('../components/ForecastPanels').then((m) => ({ default: m.ForecastPanels })));
 import { useMoney } from '../lib/money';
+import { useAuth } from '../lib/core/auth/AuthContext';
+import { useMyAccess } from '../frontend/hooks/useOrgAdmin';
 
 type Trend = { type: 'chart'; color: string; points: string } | { type: 'progress'; value: number } | { type: 'bar'; heights: number[] };
 
@@ -92,6 +94,8 @@ const cards = [
   }
 ];
 
+/** Karta ma'lumoti qaysi huquq bilan keladi (server ham shu bo'yicha beradi); huquqi yo'q karta ko'rsatilmaydi. */
+const CARD_PERM: Record<string, string> = { customers: 'customers.read', sales: 'invoices.read', leads: 'leads.read', tasks: 'tasks.read', analytics: 'invoices.read' };
 const cardRoute: Record<string, string> = { customers: '/customers', sales: '/sales', leads: '/leads', tasks: '/tasks', analytics: '/analytics' };
 
 export function DashboardPage() {
@@ -102,6 +106,10 @@ export function DashboardPage() {
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
 
   const { data: summary, isPending: isLoading, error: summaryError, refetch } = useDashboardSummary(); // huquqlar yuklanguncha ham skelet
+  const { activeOrgId } = useAuth();
+  const { data: access } = useMyAccess(activeOrgId);
+  const visible = access ? cards.filter((c) => CARD_PERM[c.id] in access.permissions) : cards;
+  useEffect(() => { if (visible.length && activeIndex >= visible.length) setActiveIndex(Math.floor(visible.length / 2)); }, [visible.length, activeIndex]);
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -110,11 +118,11 @@ export function DashboardPage() {
   }, []);
 
   const nextCard = () => {
-    setActiveIndex((prev) => (prev + 1) % cards.length);
+    setActiveIndex((prev) => (prev + 1) % visible.length);
   };
 
   const prevCard = () => {
-    setActiveIndex((prev) => (prev - 1 + cards.length) % cards.length);
+    setActiveIndex((prev) => (prev - 1 + visible.length) % visible.length);
   };
 
   // Spacing and size configurations based on responsive breakpoints
@@ -174,7 +182,7 @@ export function DashboardPage() {
   const growth = rev && rev.previousSamePeriod > 0 ? ((rev.thisMonth - rev.previousSamePeriod) / rev.previousSamePeriod) * 100 : null;
   const todays = summary?.tasksToday;
 
-  const dynamicCards = cards.map((card) => {
+  const dynamicCards = visible.map((card) => {
     let value = '—';
     let valueColor: string | undefined;
     let highlight: string | undefined;
@@ -254,8 +262,8 @@ export function DashboardPage() {
           >
             {dynamicCards.map((card, index) => {
               let diff = index - activeIndex;
-              if (diff > 2) diff -= cards.length;
-              if (diff < -2) diff += cards.length;
+              if (diff > 2) diff -= visible.length;
+              if (diff < -2) diff += visible.length;
 
               const isCenter = diff === 0;
               const zIndex = 10 - Math.abs(diff);

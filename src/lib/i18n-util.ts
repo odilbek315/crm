@@ -54,6 +54,17 @@ export function fieldLabel(t: T, key: string): string {
 const ENUM_KEYS = new Set(['from', 'to', 'status', 'statuses', 'kind', 'type', 'outcome', 'priority', 'direction', 'mode', 'ai_chat_mode', 'aiChatMode',
   'stage', 'source', 'plan', 'scopes', 'permissions', 'channel', 'entity', 'resource', 'scope', 'action', 'trigger', 'event', 'events', 'currency', 'role', 'state', 'reason', 'config']);
 
+const PRODUCT_STATUS: Record<string, string> = { 'In Stock': 'wh.in', 'Low Stock': 'wh.low', 'Out of Stock': 'wh.out' };
+/** Holat qiymati joriy tilda: har bo'limning o'z tarjimasi (mijoz, lid, vazifa, faktura, mahsulot) ishlatiladi. */
+export function statusLabel(t: T, v: string): string {
+  if (PRODUCT_STATUS[v]) return t(PRODUCT_STATUS[v]);
+  for (const prefix of ['chg.v.', 'cs.', 'ls.', 'tk.st.', 'fn.st.']) {
+    const r = tv(t, prefix, v);
+    if (r !== v) return r;
+  }
+  return v;
+}
+
 /** Bitta o'zgarish qiymati odam o'qiydigan ko'rinishda (holatlar tarjimada, vaqt formatda, UUID → ism yoki yashirin). */
 export function changeValue(t: T, v: unknown, key?: string, person?: (id: string) => string | undefined): string | null {
   // Massiv elementlari ota kalit bilan baholanadi (masalan, statuses: ["won","lost"])
@@ -67,6 +78,8 @@ export function changeValue(t: T, v: unknown, key?: string, person?: (id: string
     if (key === 'tool') return tv(t, 'ai.tool.', v);
     // Faqat holat/tur kabi tizim qiymatlari tarjima qilinadi; foydalanuvchi kiritgan matn (nom, izoh) o'zgarishsiz
     if (ISO_DT.test(v)) return formatDateTime(v);
+    if (key === 'status') return statusLabel(t, v);
+    if (key === 'priority') { const r = tv(t, 'tk.pr.', v); if (r !== v) return r; }
     if (key && (ENUM_KEYS.has(key) || key.includes('.'))) {
       const tr = tv(t, 'chg.v.', v);
       return tr === v && PERM.test(v) ? permLabel(t, v) : dataLabel(t, tr);
@@ -132,8 +145,7 @@ export function csvValue(t: T, route: string) {
     if (ISO_DT.test(v)) return formatDateTime(v);
     if (column === 'status') {
       if (route === 'invoices') return tv(t, 'fn.st.', ['Paid', 'Overdue', 'Cancelled'].includes(v) ? v : 'Unpaid');
-      if (route === 'employees' || route === 'customers') return tv(t, 'cs.', v);
-      return tv(t, 'chg.v.', v);
+      return statusLabel(t, v);
     }
     if (column === 'outcome' || column === 'vatMode') return tv(t, 'chg.v.', v);
     if (column === 'stage') return dataLabel(t, v);

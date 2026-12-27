@@ -12,7 +12,7 @@ import { usePersonName } from '../frontend/hooks/usePersonName';
 import { actionLabel, actionTone, tv, describeChanges, csvValue } from '../lib/i18n-util';
 
 /** Ichki ID o'rniga — yozuvni ochish havolasi (sahifasi bor obyektlar uchun). CSV eksportida ID saqlanadi. */
-const ENTITY_ROUTE: Record<string, string> = { customer: '/customers', deal: '/deals', lead: '/leads' };
+const ENTITY_ROUTE: Record<string, string> = { customer: '/customers', deal: '/deals', lead: '/leads', customers: '/customers', deals: '/deals', leads: '/leads' };
 
 export function AuditLogPage() {
   const { t: tr } = useI18n();

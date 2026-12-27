@@ -46,7 +46,7 @@ export function BillingTab() {
 
       <PaySection data={data} />
 
-      <Section title={t('bl.compare')} hint={t('bl.changeHint')}>
+      <Section title={t('bl.compare')} hint={t('bl.changeHint', { section: t('bl.pay') })}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-white/60">

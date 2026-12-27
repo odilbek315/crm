@@ -43,6 +43,22 @@ public class AiByokTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Contains("/models/gemini-3.5-flash-lite:generateContent", req.Url);
     }
 
+    [Fact]
+    public async Task Deal_insight_prompt_uses_uzbek_money_and_date_format()
+    {
+        // AI xulosasida "2,000,000.00 UZS" chiqqan edi: modelga xom 2000000.00 berilardi
+        f.AiHttp.Status = HttpStatusCode.OK;
+        var (o, _, _) = await IdentityTests.Onboard(f);
+        Assert.True((await o.Put("/api/v1/integrations/ai_gemini", new { enabled = true, config = new { }, secrets = new { apiKey = "fmt-" + Guid.NewGuid().ToString("N") } })).IsSuccessStatusCode);
+        var did = await Id(await o.Post("/api/v1/deals", new { title = "Format bitimi", value = 2000000, currency = "UZS", expectedClose = "2027-01-15" }));
+        Assert.Equal(HttpStatusCode.OK, (await o.Post($"/api/v1/ai/deals/{did}/insight", new { })).StatusCode);
+        var body = f.AiHttp.All.Last(x => x.Method == "POST" && x.Body.Contains("Format bitimi")).Body;
+        Assert.Contains("qiymat: 2 000 000 so", body);
+        Assert.Contains("15.01.2027", body);
+        Assert.DoesNotContain("2000000.00", body);
+        Assert.DoesNotContain("2027-01-15", body);
+    }
+
     [Theory]
     [InlineData("ai_gemini", "generativelanguage.googleapis.com", "x-goog-api-key", "")]
     [InlineData("ai_openai", "api.openai.com", "authorization", "Bearer ")]

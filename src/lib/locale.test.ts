@@ -19,3 +19,15 @@ describe('date formatting', () => {
     expect(formatDate('garbage')).toBe('—');
   });
 });
+
+describe('number formatting', () => {
+  it('groups with spaces in Uzbek and Russian, commas in English', () => {
+    setAppLocale('uz');
+    expect((1500000).toLocaleString().replace(/\s/g, ' ')).toBe('1 500 000');
+    expect((1500000.5).toLocaleString().replace(/\s/g, ' ')).toBe('1 500 000,5');
+    setAppLocale('en');
+    expect((1500000).toLocaleString()).toBe('1,500,000');
+    setAppLocale('uz');
+    expect((1500000).toLocaleString('en-US')).toBe('1,500,000');
+  });
+});

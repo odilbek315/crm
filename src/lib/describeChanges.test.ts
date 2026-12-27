@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvValue, describeChanges, fieldLabel } from './i18n-util';
+import { changeValue, csvValue, describeChanges, fieldLabel, statusLabel } from './i18n-util';
 
 const dict: Record<string, string> = {
   'f.title': 'Sarlavha', 'f.priority': 'Muhimlik', 'f.due_date': 'Muddat', 'f.customer_id': 'Mijoz', 'f.email': 'Email',
@@ -70,5 +70,20 @@ describe('csvValue', () => {
     expect(inv('customerName', 'Alfa')).toBe('Alfa');
     expect(csvValue(tt, 'employees')('status', 'Active')).toBe('Faol');
     expect(csvValue(tt, 'deals')('outcome', 'won')).toBe('yutildi');
+  });
+});
+
+describe('changeValue / statusLabel', () => {
+  const d3: Record<string, string> = { 'cs.Active': 'Faol', 'cs.Inactive': 'Nofaol', 'tk.st.DONE': 'Bajarildi', 'tk.pr.HIGH': 'Yuqori', 'wh.in': 'Mavjud', 'ls.Converted': 'Aylantirildi' };
+  const t3 = (k: string) => d3[k] ?? k;
+  it('uses each section\'s own status translation', () => {
+    expect(changeValue(t3, 'Active', 'status')).toBe('Faol');
+    expect(changeValue(t3, 'Inactive', 'status')).toBe('Nofaol');
+    expect(changeValue(t3, 'DONE', 'status')).toBe('Bajarildi');
+    expect(changeValue(t3, 'Converted', 'status')).toBe('Aylantirildi');
+    expect(changeValue(t3, 'HIGH', 'priority')).toBe('Yuqori');
+    expect(statusLabel(t3, 'In Stock')).toBe('Mavjud');
+    expect(csvValue(t3, 'products')('status', 'In Stock')).toBe('Mavjud');
+    expect(statusLabel(t3, 'Custom')).toBe('Custom');
   });
 });
