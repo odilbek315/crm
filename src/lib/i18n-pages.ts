@@ -648,6 +648,8 @@ const P: Record<string, Row> = {
   // Chat
   'ch.group': ['Guruh', 'Группа', 'Group'],
   'ch.chat': ['Suhbat', 'Чат', 'Chat'],
+  'ch.former': ['Sobiq hamkasb bilan suhbat', 'Чат с бывшим коллегой', 'Chat with a former colleague'],
+  'ch.formerNote': ["Bu hamkasb endi suhbatda emas — yozishma tarix sifatida saqlanadi. U qaytsa, kartochkadan yangi suhbat oching.", 'Этого коллеги больше нет в чате — переписка сохранена как история. Если коллега вернётся, начните новый чат из карточки.', 'This colleague is no longer in the chat — the history is kept. If they return, start a new chat from their card.'],
   'ch.newChat': ['Yangi suhbat', 'Новый чат', 'New chat'],
   'ch.newGroup': ['Yangi guruh', 'Новая группа', 'New group'],
   'ch.close': ['Yopish', 'Закрыть', 'Close'],

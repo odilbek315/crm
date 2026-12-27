@@ -23,7 +23,12 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day
 
 function titleOf(c: ChatConversation, myId: string | null, tr: (k: string) => string) {
   if (c.kind === 'group') return c.title ?? tr('ch.group');
-  return c.members.find((m) => m.userId !== myId)?.name ?? tr('ch.chat');
+  return c.members.find((m) => m.userId !== myId)?.name ?? tr(isFormerDirect(c, myId) ? 'ch.former' : 'ch.chat');
+}
+
+/** Shaxsiy suhbatning ikkinchi tomoni korxonadan chiqqan: suhbat faqat tarix (yozib bo'lmaydi; qaytsa yangi suhbat ochiladi). */
+function isFormerDirect(c: ChatConversation, myId: string | null) {
+  return c.kind === 'direct' && !c.members.some((m) => m.userId !== myId);
 }
 
 function NewChatDialog({ orgId, myId, onClose, onCreated }: { orgId: string; myId: string; onClose: () => void; onCreated: (id: string) => void }) {
@@ -294,6 +299,9 @@ export function ChatPage() {
               })}
               <div ref={endRef} />
             </div>
+            {isFormerDirect(active, myId) ? (
+              <footer className="p-3 border-t border-white/10 text-xs text-white/50 text-center" data-testid="chat-former">{tr('ch.formerNote')}</footer>
+            ) : (
             <footer className="p-3 border-t border-white/10 space-y-1">
               {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
               {editing && <div className="flex items-center justify-between text-xs text-sky-300"><span>{tr('ch.editing')}</span><button onClick={() => { setEditing(null); setText(''); }} aria-label={tr('ch.cancel')}><X className="size-4" /></button></div>}
@@ -305,6 +313,7 @@ export function ChatPage() {
                 <button onClick={submit} disabled={!text.trim() || send.isPending} aria-label={tr('ch.send')} className="p-2.5 rounded-full bg-sky-500 text-white disabled:opacity-40 hover:bg-sky-400 transition-colors"><Send className="size-4" /></button>
               </div>
             </footer>
+            )}
           </>
         )}
       </section>

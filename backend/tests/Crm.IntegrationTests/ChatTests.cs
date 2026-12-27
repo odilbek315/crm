@@ -349,6 +349,18 @@ public class ChatTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.True(lst.IsSuccessStatusCode, await lst.Content.ReadAsStringAsync());
         Assert.Equal(0, (await J(lst)).GetArrayLength());
         Assert.Equal(HttpStatusCode.NotFound, (await b.Get($"/api/v1/chat/conversations/{conv}/messages")).StatusCode);
-        _ = aId;
+
+        // UAT R1: qaytgan a'zo shu hamkasbga yozmoqchi bo'lsa — eski id emas, yangi ishlaydigan suhbat ochiladi
+        var fresh = await Direct(b, aId);
+        Assert.NotEqual(conv, fresh);
+        Assert.Equal(HttpStatusCode.OK, (await b.Get($"/api/v1/chat/conversations/{fresh}/messages")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await b.Post($"/api/v1/chat/conversations/{fresh}/messages", new { body = "qaytdim" })).StatusCode);
+        Assert.Equal(fresh, await Direct(a, bId)); // ikkinchi tomondan ham o'sha yangi suhbat (takrorlanmaydi)
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Get($"/api/v1/chat/conversations/{conv}/messages")).StatusCode); // eski tarix hamon yopiq
+
+        // a tomonda eski suhbat tarix sifatida qoladi (faqat a o'zi a'zo), yangisida ikkalasi
+        var aList = (await J(await a.Get("/api/v1/chat/conversations"))).EnumerateArray().ToList();
+        Assert.Equal(1, aList.Single(x => x.GetProperty("id").GetGuid() == conv).GetProperty("members").GetArrayLength());
+        Assert.Equal(2, aList.Single(x => x.GetProperty("id").GetGuid() == fresh).GetProperty("members").GetArrayLength());
     }
 }
