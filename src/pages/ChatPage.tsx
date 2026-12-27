@@ -15,7 +15,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 function ConvAvatar({ c, myId, title, size = 40 }: { c: ChatConversation; myId: string | null; title: string; size?: number }) {
   const people = usePeople();
   const other = c.kind === 'direct' ? c.members.find((m) => m.userId !== myId)?.userId : undefined;
-  return <Avatar userId={other ?? c.id} name={title} avatarV={other ? people(other)?.avatarV : null} size={size} />;
+  return <Avatar userId={other ?? c.id} name={c.formerPeer ?? title} avatarV={other ? people(other)?.avatarV : null} size={size} />;
 }
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
