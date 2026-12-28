@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Crm.Infrastructure.Uploads;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Crm.UnitTests;
@@ -169,6 +170,47 @@ public class UploadGuardTests
         public Task<ScanResult> ScanAsync(Stream content, CancellationToken ct) { Calls++; return Task.FromResult(f(content)); }
         public Task<bool> PingAsync(CancellationToken ct) => Task.FromResult(true);
     }
+
+    private sealed class Capture : ILogger<UploadGuard>
+    {
+        public readonly List<string> Lines = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? e, Func<TState, Exception?, string> f)
+        {
+            lock (Lines) Lines.Add(f(state, e) + " | " + string.Join(";", state as IEnumerable<KeyValuePair<string, object?>> ?? []));
+        }
+    }
+
+    [Fact]
+    public async Task Logs_never_contain_file_or_entry_names()
+    {
+        var log = new Capture();
+        var results = new Queue<ScanResult>([new(ScanStatus.Infected, "Eicar-Test-Signature"), new(ScanStatus.Error, "unreachable")]);
+        var g = new UploadGuard(FileInspector.Default, new Scripted(_ => results.Dequeue()), new AntivirusOptions(), new UploadSafetyOptions(), log);
+        var zip = ZipCraft.Real(false, ("shaxsiy/Pasport-Aliyev.exe", [0x4D, 0x5A]));
+        Assert.False((await g.CheckAsync(new MemoryStream(zip), "Oila-rasmlari.zip", CancellationToken.None)).Allowed);
+        Assert.False((await g.CheckAsync(new MemoryStream("x"u8.ToArray()), "Maxfiy-hisob.xlsm", CancellationToken.None)).Allowed);
+        Assert.False((await g.CheckAsync(new MemoryStream("x"u8.ToArray()), "Shartnoma-Karimov.pdf", CancellationToken.None)).Allowed); // virus
+        Assert.False((await g.CheckAsync(new MemoryStream("x"u8.ToArray()), "Bemor-tashxisi.txt", CancellationToken.None)).Allowed); // AV ishlamaydi
+        Assert.Equal(4, log.Lines.Count);
+        var all = string.Join("\n", log.Lines);
+        foreach (var secret in new[] { "Pasport", "Aliyev", "shaxsiy", "Oila", "Maxfiy", "Shartnoma", "Karimov", "Bemor", "tashxisi" })
+            Assert.DoesNotContain(secret, all, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(".zip", all);
+        Assert.Contains(".xlsm", all);
+        Assert.Contains("Eicar-Test-Signature", all);
+        Assert.Contains("archive_blocked", all);
+    }
+
+    [Theory]
+    [InlineData("a.PDF", ".pdf")]
+    [InlineData("arxiv.tar.gz", ".gz")]
+    [InlineData("nom.ex e", null)]
+    [InlineData("rasm.jpg<script>", null)]
+    [InlineData("hech", null)]
+    [InlineData("juda.uzunkengaytma123", null)]
+    public void Log_extension_is_short_and_safe(string name, string? expected) => Assert.Equal(expected, UploadGuard.LogExtension(name));
 
     private static (UploadGuard, Scripted) Guard(Func<Stream, ScanResult> f, string mode = "required")
     {

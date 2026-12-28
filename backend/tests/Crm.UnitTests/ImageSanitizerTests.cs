@@ -9,6 +9,7 @@ namespace Crm.UnitTests;
 public class ImageSanitizerTests
 {
     private static readonly ImageSanitizer S = new();
+    private static SanitizedImage? San(Stream s) => S.SanitizeAsync(s, CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>Chap yarmi qizil, o'ng yarmi ko'k rasm.</summary>
     private static byte[] Make(int w, int h, SKEncodedImageFormat fmt, int quality = 95)
@@ -39,7 +40,7 @@ public class ImageSanitizerTests
     [InlineData(SKEncodedImageFormat.Webp)]
     public void Reencodes_to_webp_with_thumbnail(SKEncodedImageFormat fmt)
     {
-        var r = S.Sanitize(new MemoryStream(Make(300, 200, fmt)));
+        var r = San(new MemoryStream(Make(300, 200, fmt)));
         Assert.NotNull(r);
         Assert.Equal("image/webp", r.ContentType);
         Assert.True(IsWebP(r.Image));
@@ -55,13 +56,13 @@ public class ImageSanitizerTests
     [Fact]
     public void Large_image_is_downscaled_and_thumbnail_is_small()
     {
-        var r = S.Sanitize(new MemoryStream(Make(5000, 1000, SKEncodedImageFormat.Png)));
+        var r = San(new MemoryStream(Make(5000, 1000, SKEncodedImageFormat.Png)));
         Assert.NotNull(r);
         Assert.Equal((4096, 819), (r.Width, r.Height));
         Assert.Equal((480, 96), (r.ThumbWidth, r.ThumbHeight));
         using var t = Decode(r.Thumbnail);
         Assert.Equal((480, 96), (t.Width, t.Height));
-        var jpg = S.Sanitize(new MemoryStream(Make(6000, 4000, SKEncodedImageFormat.Jpeg)));
+        var jpg = San(new MemoryStream(Make(6000, 4000, SKEncodedImageFormat.Jpeg)));
         Assert.NotNull(jpg);
         Assert.Equal(4096, Math.Max(jpg.Width, jpg.Height));
     }
@@ -71,7 +72,7 @@ public class ImageSanitizerTests
     {
         var jpeg = WithExif(Make(200, 100, SKEncodedImageFormat.Jpeg), orientation: 6, description: "GPS-MAXFIY-41.3111,69.2797");
         using (var codec = SKCodec.Create(new MemoryStream(jpeg))) Assert.Equal(SKEncodedOrigin.RightTop, codec.EncodedOrigin); // EXIF to'g'ri yozilgan
-        var r = S.Sanitize(new MemoryStream(jpeg));
+        var r = San(new MemoryStream(jpeg));
         Assert.NotNull(r);
         Assert.Equal((100, 200), (r.Width, r.Height)); // 90° soat yo'nalishida: chap (qizil) tepaga
         using var d = Decode(r.Image);
@@ -80,7 +81,7 @@ public class ImageSanitizerTests
         Assert.DoesNotContain("GPS-MAXFIY", Encoding.Latin1.GetString(r.Image));
         Assert.DoesNotContain("Exif", Encoding.Latin1.GetString(r.Image));
 
-        var left = S.Sanitize(new MemoryStream(WithExif(Make(200, 100, SKEncodedImageFormat.Jpeg), orientation: 8, description: "x")));
+        var left = San(new MemoryStream(WithExif(Make(200, 100, SKEncodedImageFormat.Jpeg), orientation: 8, description: "x")));
         Assert.NotNull(left);
         using var l = Decode(left.Image);
         Assert.True(Bluish(l.GetPixel(50, 20)) && Reddish(l.GetPixel(50, 180))); // 90° teskari: o'ng (ko'k) tepaga
@@ -90,7 +91,7 @@ public class ImageSanitizerTests
     public void Polyglot_payload_after_image_is_destroyed()
     {
         var payload = "<script>alert(1)</script>PK\x03\x04setup.exe"u8.ToArray();
-        var r = S.Sanitize(new MemoryStream([.. Make(64, 64, SKEncodedImageFormat.Png), .. payload]));
+        var r = San(new MemoryStream([.. Make(64, 64, SKEncodedImageFormat.Png), .. payload]));
         Assert.NotNull(r);
         Assert.DoesNotContain("<script>", Encoding.Latin1.GetString(r.Image));
         Assert.DoesNotContain("setup.exe", Encoding.Latin1.GetString(r.Image));
@@ -99,16 +100,16 @@ public class ImageSanitizerTests
     [Fact]
     public void Not_images_truncated_or_unsupported_formats_return_null()
     {
-        Assert.Null(S.Sanitize(new MemoryStream("%PDF-1.4 salom"u8.ToArray())));
-        Assert.Null(S.Sanitize(new MemoryStream([])));
-        Assert.Null(S.Sanitize(new MemoryStream("<svg onload=alert(1)>"u8.ToArray())));
-        Assert.Null(S.Sanitize(new MemoryStream([0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0, 4, 0])));
+        Assert.Null(San(new MemoryStream("%PDF-1.4 salom"u8.ToArray())));
+        Assert.Null(San(new MemoryStream([])));
+        Assert.Null(San(new MemoryStream("<svg onload=alert(1)>"u8.ToArray())));
+        Assert.Null(San(new MemoryStream([0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0, 4, 0])));
         var png = MakeNoise(300, 300);
-        Assert.NotNull(S.Sanitize(new MemoryStream(png)));
-        Assert.Null(S.Sanitize(new MemoryStream(png[..(png.Length / 2)])));
+        Assert.NotNull(San(new MemoryStream(png)));
+        Assert.Null(San(new MemoryStream(png[..(png.Length / 2)])));
         var jpg = Make(300, 300, SKEncodedImageFormat.Jpeg);
-        Assert.Null(S.Sanitize(new MemoryStream(jpg[..(jpg.Length / 2)])));
-        Assert.Null(S.Sanitize(new MemoryStream(Bmp1x1()))); // BMP — ruxsat etilgan turlar ro'yxatida yo'q
+        Assert.Null(San(new MemoryStream(jpg[..(jpg.Length / 2)])));
+        Assert.Null(San(new MemoryStream(Bmp1x1()))); // BMP — ruxsat etilgan turlar ro'yxatida yo'q
     }
 
     [Theory]
@@ -120,7 +121,7 @@ public class ImageSanitizerTests
         var png = PatchPngSize(Make(10, 10, SKEncodedImageFormat.Png), w, h);
         using (var codec = SKCodec.Create(new MemoryStream(png))) Assert.Equal(w, codec.Info.Width); // sarlavha haqiqatan ulkan
         var sw = Stopwatch.StartNew();
-        Assert.Null(S.Sanitize(new MemoryStream(png)));
+        Assert.Null(San(new MemoryStream(png)));
         Assert.True(sw.ElapsedMilliseconds < 2000, $"{sw.ElapsedMilliseconds} ms");
     }
 
@@ -129,7 +130,7 @@ public class ImageSanitizerTests
     {
         var anim = Gif(16, 12, frames: 3);
         using (var codec = SKCodec.Create(new MemoryStream(anim))) Assert.Equal(3, codec.FrameCount);
-        var r = S.Sanitize(new MemoryStream(anim));
+        var r = San(new MemoryStream(anim));
         Assert.NotNull(r);
         Assert.Equal("image/gif", r.ContentType);
         Assert.Equal(anim, r.Image);
@@ -138,19 +139,52 @@ public class ImageSanitizerTests
         using var t = Decode(r.Thumbnail);
         Assert.True(Reddish(t.GetPixel(1, 1)), t.GetPixel(1, 1).ToString()); // birinchi kadr (qizil)
 
-        var still = S.Sanitize(new MemoryStream(Gif(16, 12, frames: 1)));
+        var still = San(new MemoryStream(Gif(16, 12, frames: 1)));
         Assert.NotNull(still);
         Assert.Equal("image/webp", still.ContentType);
         Assert.True(IsWebP(still.Image));
     }
 
     [Fact]
-    public void Concurrent_use_is_safe()
+    public async Task Concurrent_use_is_safe()
     {
         var png = Make(400, 300, SKEncodedImageFormat.Png);
-        var results = new SanitizedImage?[16];
-        Parallel.For(0, results.Length, i => results[i] = S.Sanitize(new MemoryStream(png)));
+        var results = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() => S.SanitizeAsync(new MemoryStream(png), CancellationToken.None))));
         Assert.All(results, r => Assert.Equal(400, r!.Width));
+    }
+
+    [Fact]
+    public async Task Full_queue_times_out_without_blocking_and_honours_cancellation()
+    {
+        using var one = new ImageSanitizer(new UploadSafetyOptions { MaxConcurrentImageDecodes = 1 });
+        var slow = new SlowStream(Make(64, 64, SKEncodedImageFormat.Png));
+        var first = one.SanitizeAsync(slow, CancellationToken.None); // navbatni egallaydi (oqim o'qilishini kutadi)
+        await slow.Started.Task;
+        await Assert.ThrowsAsync<TimeoutException>(() => one.SanitizeAsync(new MemoryStream(Make(8, 8, SKEncodedImageFormat.Png)), CancellationToken.None, TimeSpan.FromMilliseconds(100)));
+        using var cts = new CancellationTokenSource(50);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => one.SanitizeAsync(new MemoryStream([1]), cts.Token, TimeSpan.FromSeconds(10)));
+        slow.Release.SetResult();
+        Assert.Equal(64, (await first)!.Width);
+        Assert.NotNull(await one.SanitizeAsync(new MemoryStream(Make(8, 8, SKEncodedImageFormat.Png)), CancellationToken.None)); // navbat bo'shadi
+    }
+
+    /// <summary>Birinchi o'qishda tashqi signalni kutadigan oqim.</summary>
+    private sealed class SlowStream(byte[] data) : MemoryStream(data)
+    {
+        public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+        {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(ct);
+            return await base.ReadAsync(buffer, offset, count, ct);
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(ct);
+            return await base.ReadAsync(buffer, ct);
+        }
     }
 
     // ---------- yordamchilar ----------
