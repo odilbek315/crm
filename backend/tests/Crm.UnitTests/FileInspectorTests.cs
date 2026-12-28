@@ -9,6 +9,18 @@ public class FileInspectorTests
     private static UploadVerdict Inspect(byte[] b, UploadSafetyOptions? o = null) =>
         (o is null ? FileInspector.Default : new FileInspector(o)).Inspect(new MemoryStream(b));
 
+    /// <summary>Haqiqiy deflate oqimi (boshi ochiladi) + to'ldiruvchi — kerakli siqilgan hajm uchun.</summary>
+    private static byte[] Deflated(int totalLen)
+    {
+        var ms = new MemoryStream();
+        using (var d = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true)) d.Write(new byte[1000]);
+        var head = ms.ToArray();
+        return [.. head, .. new byte[Math.Max(0, totalLen - head.Length)]];
+    }
+
+    private static UploadVerdict InspectNamed(byte[] b, string name, bool av = true, UploadSafetyOptions? o = null) =>
+        (o is null ? FileInspector.Default : new FileInspector(o)).Inspect(new MemoryStream(b), name, av);
+
     private static void Rejected(UploadRejection r, UploadVerdict v, string? detail = null)
     {
         Assert.False(v.Allowed);
@@ -146,15 +158,15 @@ public class FileInspectorTests
     [Fact]
     public void High_ratio_entry_is_a_bomb()
     {
-        Rejected(UploadRejection.ArchiveBomb, Inspect(ZipCraft.Build([new("big.txt", new byte[1000], Method: 8, ClaimUncompressed: 2L * 1024 * 1024 * 1024)])));
+        Rejected(UploadRejection.ArchiveBomb, Inspect(ZipCraft.Build([new("big.txt", Deflated(1000), Method: 8, ClaimUncompressed: 2L * 1024 * 1024 * 1024)])));
         // nisbat katta, lekin hajm kichik (10 MB dan kam) — oddiy siqilgan matn
-        Assert.True(Inspect(ZipCraft.Build([new("ok.txt", new byte[1000], Method: 8, ClaimUncompressed: 5 * 1024 * 1024)])).Allowed);
+        Assert.True(Inspect(ZipCraft.Build([new("ok.txt", Deflated(1000), Method: 8, ClaimUncompressed: 5 * 1024 * 1024)])).Allowed);
     }
 
     [Fact]
     public void Total_uncompressed_over_limit_is_a_bomb()
     {
-        var part = new byte[1_100_000]; // 200 MB / 1.1 MB ≈ 190 < 200 — alohida yozuvlar o'tadi, jami 1.2 GB
+        var part = Deflated(1_100_000); // 200 MB / 1.1 MB ≈ 190 < 200 — alohida yozuvlar o'tadi, jami 1.2 GB
         var entries = Enumerable.Range(0, 6).Select(i => new ZEntry($"f{i}.bin", part, Method: 8, ClaimUncompressed: 200L * 1024 * 1024)).ToList();
         Assert.True(Inspect(ZipCraft.Build(entries.Take(5).ToList())).Allowed);
         Rejected(UploadRejection.ArchiveBomb, Inspect(ZipCraft.Build(entries)), "total");
@@ -189,7 +201,7 @@ public class FileInspectorTests
         using (var z = new ZipArchive(new MemoryStream(clean))) Assert.Equal(2, z.Entries.Count); // to'g'ri yasalganini .NET ham tasdiqlaydi
         Assert.Equal(UploadVerdict.Ok, Inspect(clean));
         Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("a.txt", [1]), new("setup.exe", [1])], zip64: true)), "setup.exe");
-        Rejected(UploadRejection.ArchiveBomb, Inspect(ZipCraft.Build([new("big", new byte[100], Method: 8, ClaimUncompressed: 5L << 30)], zip64: true)));
+        Rejected(UploadRejection.ArchiveBomb, Inspect(ZipCraft.Build([new("big", Deflated(100), Method: 8, ClaimUncompressed: 5L << 30)], zip64: true)));
     }
 
     // ---------- ZIP: buzilgan / aylanib o'tishga urinish ----------
@@ -218,6 +230,114 @@ public class FileInspectorTests
         shifted[^6] ^= 1;
         Bad(shifted);
     }
+
+    // ---------- oldiga ma'lumot qo'shilgan ZIP, ZIP nomli boshqa fayl ----------
+    [Fact]
+    public void Zip_with_prefixed_data_is_malformed()
+    {
+        var zip = ZipCraft.Real(false, ("setup.exe", [0x4D, 0x5A]));
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect([.. "%PDF-1.4\n%%EOF\n"u8.ToArray(), .. zip]), "malformed"); // PDF + ZIP poliglot
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect([0xFF, 0xD8, 0xFF, 0xE0, .. new byte[5000], .. zip]), "malformed"); // JPEG + ZIP
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect([.. "salom"u8.ToArray(), .. ZipCraft.Build([new("a.txt", [1])], comment: "izoh")]), "malformed");
+        // EOCD imzosi tasodifan uchrasa ham, katalog qiymatlari ishonarsiz bo'lsa — oddiy fayl
+        byte[] noise = [.. new byte[100], 0x50, 0x4B, 0x05, 0x06, 0, 0, 0, 0, 1, 0, 1, 0, 0xFF, 0xFF, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0x7F, 0, 0, 1, 2, 3];
+        Assert.True(Inspect(noise).Allowed);
+    }
+
+    [Theory]
+    [InlineData("hisobot.docx")]
+    [InlineData("jadval.XLSX")]
+    [InlineData("arxiv.zip")]
+    [InlineData("kitob.epub")]
+    [InlineData("taqdimot.odp")]
+    public void Zip_based_extension_must_be_a_zip(string name)
+    {
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed("Rar!\x1A\x07\x00 rar ichida"u8.ToArray(), name), "malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed("oddiy matn"u8.ToArray(), name), "malformed");
+        Assert.True(InspectNamed(ZipCraft.Real(false, ("a.xml", "<a/>"u8.ToArray())), name).Allowed);
+        Assert.True(InspectNamed("oddiy matn"u8.ToArray(), "hisobot.txt").Allowed);
+    }
+
+    [Fact]
+    public void Password_protected_office_document_is_encrypted()
+    {
+        var enc = OleCraft.Build(null, ("EncryptionInfo", 2), ("EncryptedPackage", 2));
+        Rejected(UploadRejection.ArchiveEncrypted, InspectNamed(enc, "maxfiy.docx"));
+        Rejected(UploadRejection.ArchiveEncrypted, Inspect(enc));
+    }
+
+    // ---------- ichini o'qib bo'lmaydigan arxivlar ----------
+    public static TheoryData<string, byte[]> Opaque => new()
+    {
+        { "rar4", [.. "Rar!\x1A\x07\x00"u8.ToArray(), .. new byte[50]] },
+        { "rar5", [.. "Rar!\x1A\x07\x01\x00"u8.ToArray(), .. new byte[50]] },
+        { "7z", [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4, .. new byte[50]] },
+        { "gzip", [0x1F, 0x8B, 0x08, 0, .. new byte[50]] },
+        { "xz", [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, .. new byte[50]] },
+        { "bzip2", [.. "BZh9"u8.ToArray(), 0x31, 0x41, 0x59, 0x26, 0x53, 0x59, .. new byte[50]] },
+        { "cab", [.. "MSCF"u8.ToArray(), 0, 0, 0, 0, .. new byte[50]] },
+        { "zstd", [0x28, 0xB5, 0x2F, 0xFD, .. new byte[50]] },
+        { "tar", [.. new byte[257], .. "ustar\x0000"u8.ToArray(), .. new byte[300]] },
+    };
+
+    [Theory, MemberData(nameof(Opaque))]
+    public void Opaque_archives_pass_to_antivirus_but_are_rejected_without_it(string kind, byte[] b)
+    {
+        Assert.True(InspectNamed(b, "a." + kind, av: true).Allowed);
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed(b, "a." + kind, av: false), "uninspectable");
+        Assert.True(Inspect("BZh9 matn bilan boshlanadi, lekin bzip2 emas"u8.ToArray(), null).Allowed);
+    }
+
+    // ---------- ichki arxivlar (bir daraja) ----------
+    [Fact]
+    public void Nested_zip_is_inspected_one_level_deep()
+    {
+        var docm = ZipCraft.Real(false, ("[Content_Types].xml", "<Types/>"u8.ToArray()), ("word/vbaProject.bin", OleCraft.Build()));
+        Rejected(UploadRejection.Macro, Inspect(ZipCraft.Real(false, ("hujjatlar/shartnoma.docx", docm))), "hujjatlar/shartnoma.docx → word/vbaProject.bin");
+        var inner = ZipCraft.Real(false, ("readme.txt", "a"u8.ToArray()), ("setup.exe", [0x4D, 0x5A]));
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Real(false, ("ichki.zip", inner))), "ichki.zip → setup.exe");
+        // "stored" (siqilmagan) ichki arxiv ham, nomi arxivga o'xshamasa ham (mazmun bo'yicha)
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("rasm.jpg", inner)])), "rasm.jpg → setup.exe");
+        // ichki OLE'dagi makros
+        Rejected(UploadRejection.Macro, Inspect(ZipCraft.Real(false, ("eski.doc", OleCraft.Build(null, ("Macros", 1))))));
+        // toza ichki arxiv
+        Assert.True(Inspect(ZipCraft.Real(false, ("ichki.zip", ZipCraft.Real(false, ("a.txt", "salom"u8.ToArray()))))).Allowed);
+        // ichki arxiv buzilgan
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Real(false, ("ichki.zip", inner[..^10]))), "ichki.zip → malformed");
+    }
+
+    [Fact]
+    public void Disguised_executable_inside_archive_is_rejected()
+    {
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Real(false, ("faktura.pdf", [0x4D, 0x5A, 0x90, 0, 3]))), "faktura.pdf");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Real(true, ("o'rnatish", "#!/bin/sh\nid\n"u8.ToArray()))), "o'rnatish");
+    }
+
+    [Fact]
+    public void Deeper_or_oversized_nesting_is_left_to_antivirus_or_rejected_without_it()
+    {
+        var level2 = ZipCraft.Real(false, ("b.zip", ZipCraft.Real(false, ("setup.exe", [0x4D, 0x5A]))));
+        var level1 = ZipCraft.Real(false, ("a.zip", level2));
+        Assert.True(InspectNamed(level1, "x.zip", av: true).Allowed); // 2-daraja: ClamAV (MaxRecursion 10)
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed(level1, "x.zip", av: false), "a.zip → b.zip: uninspectable");
+
+        var big = ZipCraft.Real(false, ("ichki.zip", ZipCraft.Build([new("a.txt", new byte[300_000]), new("setup.exe", [0x4D, 0x5A])]))); // ichki: siqilmagan 300 KB
+        var small = new UploadSafetyOptions { MaxNestedInspectBytes = 100_000 };
+        Assert.True(InspectNamed(big, "x.zip", av: true, o: small).Allowed);
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed(big, "x.zip", av: false, o: small), "ichki.zip: uninspectable");
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed(big, "x.zip"), "ichki.zip → setup.exe"); // standart byudjet yetadi
+
+        // zip ichida rar, va boshqa siqish usuli (LZMA = 14)
+        Assert.True(InspectNamed(ZipCraft.Real(false, ("a.rar", "Rar!\x1A\x07\x00xx"u8.ToArray())), "x.zip", av: true).Allowed);
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed(ZipCraft.Real(false, ("a.rar", "Rar!\x1A\x07\x00xx"u8.ToArray())), "x.zip", av: false), "a.rar: uninspectable");
+        var lzma = ZipCraft.Build([new("a.txt", new byte[20], Method: 14, ClaimUncompressed: 40)]);
+        Assert.True(InspectNamed(lzma, "x.zip", av: true).Allowed);
+        Rejected(UploadRejection.ArchiveBlockedContent, InspectNamed(lzma, "x.zip", av: false), "a.txt: uninspectable");
+    }
+
+    [Fact]
+    public void Corrupt_deflate_data_is_malformed() =>
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("a.txt", [0x00, 0x00, 0x00, 0x00, 0x00, 0x13], Method: 8, ClaimUncompressed: 40)])), "malformed");
 
     private static byte[] Hdr(string name, byte[] data)
     {

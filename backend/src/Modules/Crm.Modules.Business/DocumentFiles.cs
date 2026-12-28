@@ -66,15 +66,19 @@ public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, Sto
     private static IResult Problem(int status, string title, string? code, string? detail) => Results.Json(new { title, status, code, detail }, statusCode: status);
 
     /// <summary>Yuklash himoyasi rad etganda foydalanuvchiga ko'rinadigan matn.</summary>
-    internal static (int Status, string Title) RejectionMessage(UploadRejection r) => r switch
+    internal static (int Status, string Title) RejectionMessage(UploadVerdict v) => v.Rejection switch
     {
         UploadRejection.ScanUnavailable => (503, "Fayllarni tekshirish xizmati vaqtincha ishlamayapti, keyinroq urinib ko'ring"),
         UploadRejection.Malware => (422, "Faylda zararli kod aniqlandi — yuklanmadi"),
         UploadRejection.Executable => (422, "Bu fayl dastur (bajariladigan fayl) — yuklab bo'lmaydi"),
         UploadRejection.Macro => (422, "Makrosli Office fayllarni yuklab bo'lmaydi"),
+        UploadRejection.ArchiveBlockedContent when v.Detail is { } d && d.StartsWith('.') => (422, $"\"{d}\" turidagi fayllarni yuklab bo'lmaydi"),
+        UploadRejection.ArchiveBlockedContent when v.Detail == "malformed" => (422, "Fayl buzilgan yoki ichiga boshqa ma'lumot qo'shilgan arxiv — yuklanmadi"),
+        UploadRejection.ArchiveBlockedContent when v.Detail?.EndsWith("uninspectable", StringComparison.Ordinal) == true
+            => (422, "Bu arxiv turini tekshirib bo'lmaydi (antivirus o'chiq) — yuklanmadi"),
         UploadRejection.ArchiveBlockedContent => (422, "Arxiv ichida taqiqlangan turdagi fayl bor yoki arxiv buzilgan — yuklanmadi"),
         UploadRejection.ArchiveBomb => (422, "Arxiv shubhali: ochilganda haddan tashqari katta yoki fayllari juda ko'p — yuklanmadi"),
-        UploadRejection.ArchiveEncrypted => (422, "Parolli (shifrlangan) arxivni tekshirib bo'lmaydi — parolsiz yuklang"),
+        UploadRejection.ArchiveEncrypted => (422, "Parolli (shifrlangan) arxiv yoki hujjatni tekshirib bo'lmaydi — parolsiz yuklang"),
         _ => (422, "Fayl yuklanmadi"),
     };
     private static string? Ip(HttpContext h) => h.Connection.RemoteIpAddress?.ToString();
@@ -263,7 +267,7 @@ public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, Sto
                     new { fileName, size, code = verdict.Code, detail = verdict.Detail }, Ip(h), CancellationToken.None);
                 await t1.CommitAsync(CancellationToken.None);
             }
-            var (status, msg) = RejectionMessage(verdict.Rejection);
+            var (status, msg) = RejectionMessage(verdict);
             return Problem(status, msg, verdict.Code, verdict.Detail);
         }
 

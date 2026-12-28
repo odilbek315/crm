@@ -3,13 +3,23 @@ using Microsoft.Extensions.Logging;
 namespace Crm.Infrastructure.Uploads;
 
 /// <summary>
-/// Tartib: <see cref="FileInspector"/> (tez, mahalliy) → ClamAV (Antivirus:Mode=required bo'lsa).
+/// Tartib: nom kengaytmasi (UploadSafety:ArchiveBlockedExtensions) → <see cref="FileInspector"/> (tez, mahalliy) → ClamAV (Antivirus:Mode=required bo'lsa).
 /// Antivirus javob bermasa, vaqt tugasa yoki xato qaytarsa — <see cref="UploadRejection.ScanUnavailable"/> (tekshirilmagan fayl o'tmaydi).
 /// Holatsiz singleton; oqimlar bo'yicha xavfsiz.
 /// </summary>
-public sealed class UploadGuard(FileInspector inspector, IMalwareScanner scanner, AntivirusOptions av, ILogger<UploadGuard> log) : IUploadGuard
+public sealed class UploadGuard(FileInspector inspector, IMalwareScanner scanner, AntivirusOptions av, UploadSafetyOptions opt, ILogger<UploadGuard> log) : IUploadGuard
 {
     private readonly AntivirusMode _mode = av.ParsedMode;
+    private readonly HashSet<string> _blocked = opt.BlockedSet();
+
+    /// <summary>Nom bo'yicha: makrosli Office — Macro, boshqa taqiqlangan tur (.iso, .reg, .chm ...) — ArchiveBlockedContent (detail = kengaytma).</summary>
+    internal UploadVerdict? ByName(string safeFileName)
+    {
+        // Windows oxiridagi nuqta/bo'shliqni tashlaydi ("x.iso." → x.iso)
+        var ext = Path.GetExtension(safeFileName.TrimEnd('.', ' ')).ToLowerInvariant();
+        if (ext.Length < 2 || !_blocked.Contains(ext)) return null;
+        return UploadVerdict.Reject(UploadSafetyOptions.MacroExtensions.Contains(ext) ? UploadRejection.Macro : UploadRejection.ArchiveBlockedContent, ext);
+    }
 
     public async Task<UploadVerdict> CheckAsync(Stream content, string safeFileName, CancellationToken ct)
     {
@@ -17,7 +27,7 @@ public sealed class UploadGuard(FileInspector inspector, IMalwareScanner scanner
         if (!content.CanSeek || !content.CanRead) throw new ArgumentException("Oqim o'qiladigan va seek qilinadigan bo'lishi kerak", nameof(content));
         try
         {
-            var v = inspector.Inspect(content);
+            var v = ByName(safeFileName) ?? inspector.Inspect(content, safeFileName, allowOpaqueArchives: _mode == AntivirusMode.Required);
             if (!v.Allowed)
             {
                 log.LogWarning("Yuklash rad etildi: {Code} ({Detail}), fayl {FileName}, {Size} bayt", v.Code, v.Detail, UploadVerdict.Clean(safeFileName), content.Length);

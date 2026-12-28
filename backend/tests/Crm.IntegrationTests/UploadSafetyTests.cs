@@ -122,6 +122,52 @@ public class UploadSafetyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(3, StoredFiles(org));
     }
 
+    [Fact]
+    public async Task Blocked_type_names_are_rejected_regardless_of_content()
+    {
+        var (o, org) = await Owner();
+        var j = await Rejected(o, org, "hisob.xlsm", Zip(("xl/workbook.xml", "<workbook/>"u8.ToArray())), HttpStatusCode.UnprocessableEntity, "macro_blocked");
+        Assert.Equal(".xlsm", j.GetProperty("detail").GetString());
+        j = await Rejected(o, org, "disk.iso", "oddiy matn"u8.ToArray(), HttpStatusCode.UnprocessableEntity, "archive_blocked");
+        Assert.Equal(".iso", j.GetProperty("detail").GetString());
+        await Rejected(o, org, "sozlama.reg", "Windows Registry Editor"u8.ToArray(), HttpStatusCode.UnprocessableEntity, "archive_blocked");
+    }
+
+    [Fact]
+    public async Task Zip_hidden_behind_other_data_is_rejected()
+    {
+        var (o, org) = await Owner();
+        // PDF + ZIP poliglot: brauzer PDF deb ochadi, unzip esa oxiridagi ZIP'ni (ichida setup.exe)
+        byte[] polyglot = [.. Upload.Pdf, .. Zip(("setup.exe", [0x4D, 0x5A, 0x90, 0x00]))];
+        var j = await Rejected(o, org, "hisobot.pdf", polyglot, HttpStatusCode.UnprocessableEntity, "archive_blocked");
+        Assert.Equal("malformed", j.GetProperty("detail").GetString());
+        // docx nomli, lekin ZIP emas
+        await Rejected(o, org, "shartnoma.docx", "Rar!\x1A\x07\x00 ..."u8.ToArray(), HttpStatusCode.UnprocessableEntity, "archive_blocked");
+    }
+
+    [Fact]
+    public async Task Macro_document_nested_in_zip_is_rejected()
+    {
+        var (o, org) = await Owner();
+        var docm = Zip(("[Content_Types].xml", "<Types/>"u8.ToArray()), ("word/vbaProject.bin", [0xD0, 0xCF, 0x11, 0xE0]));
+        var j = await Rejected(o, org, "hujjatlar.zip", Zip(("eski/shartnoma.docx", docm)), HttpStatusCode.UnprocessableEntity, "macro_blocked");
+        Assert.Equal("eski/shartnoma.docx → word/vbaProject.bin", j.GetProperty("detail").GetString());
+        // nomi rasm, ichi dastur
+        j = await Rejected(o, org, "rasmlar.zip", Zip(("rasm.jpg", [0x4D, 0x5A, 0x90, 0x00])), HttpStatusCode.UnprocessableEntity, "archive_blocked");
+        Assert.Equal("rasm.jpg", j.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Rar_is_accepted_only_after_antivirus_scan()
+    {
+        var (o, org) = await Owner();
+        byte[] rar = [.. "Rar!\x1A\x07\x01\x00"u8.ToArray(), .. new byte[64]];
+        await Rejected(o, org, "virus.rar", [.. rar, .. FakeMalwareScanner.Eicar], HttpStatusCode.UnprocessableEntity, "malware_detected");
+        var before = f.Scanner.Scans;
+        await Upload.Ok(o, "arxiv.rar", rar);
+        Assert.True(f.Scanner.Scans > before); // ichini faqat antivirus ko'radi
+    }
+
     private static byte[] Zip(params (string Name, byte[] Data)[] files)
     {
         var ms = new MemoryStream();

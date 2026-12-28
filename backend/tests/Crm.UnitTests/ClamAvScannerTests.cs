@@ -173,7 +173,7 @@ public class UploadGuardTests
     private static (UploadGuard, Scripted) Guard(Func<Stream, ScanResult> f, string mode = "required")
     {
         var sc = new Scripted(f);
-        return (new UploadGuard(FileInspector.Default, sc, new AntivirusOptions { Mode = mode }, NullLogger<UploadGuard>.Instance), sc);
+        return (new UploadGuard(FileInspector.Default, sc, new AntivirusOptions { Mode = mode }, new UploadSafetyOptions(), NullLogger<UploadGuard>.Instance), sc);
     }
 
     [Fact]
@@ -214,6 +214,34 @@ public class UploadGuardTests
         Assert.True((await off.CheckAsync(new MemoryStream([1]), "a.txt", CancellationToken.None)).Allowed);
         Assert.Equal(0, sc2.Calls);
         Assert.Equal(UploadRejection.Executable, (await off.CheckAsync(new MemoryStream("#!/bin/sh"u8.ToArray()), "a.txt", CancellationToken.None)).Rejection); // ichki tekshiruv o'chmaydi
+    }
+
+    [Theory]
+    [InlineData("hisob.xlsm", UploadRejection.Macro, ".xlsm")]
+    [InlineData("Shablon.DOTM", UploadRejection.Macro, ".dotm")]
+    [InlineData("disk.iso", UploadRejection.ArchiveBlockedContent, ".iso")]
+    [InlineData("disk.vhd.", UploadRejection.ArchiveBlockedContent, ".vhd")]
+    [InlineData("sozlama.reg", UploadRejection.ArchiveBlockedContent, ".reg")]
+    [InlineData("yordam.chm", UploadRejection.ArchiveBlockedContent, ".chm")]
+    public async Task Blocked_top_level_extension_is_rejected_even_with_harmless_content(string name, UploadRejection r, string detail)
+    {
+        var (g, sc) = Guard(_ => ScanResult.Clean);
+        var v = await g.CheckAsync(new MemoryStream("oddiy matn"u8.ToArray()), name, CancellationToken.None);
+        Assert.Equal((r, detail), (v.Rejection, v.Detail));
+        Assert.Equal(0, sc.Calls);
+        Assert.True((await g.CheckAsync(new MemoryStream("oddiy matn"u8.ToArray()), "hisob.xlsx.txt", CancellationToken.None)).Allowed);
+    }
+
+    [Fact]
+    public async Task Opaque_archives_need_antivirus()
+    {
+        byte[] rar = [.. "Rar!\x1A\x07\x01\x00"u8.ToArray(), .. new byte[100]];
+        var (on, sc) = Guard(_ => ScanResult.Clean);
+        Assert.True((await on.CheckAsync(new MemoryStream(rar), "arxiv.rar", CancellationToken.None)).Allowed);
+        Assert.Equal(1, sc.Calls); // ichini faqat ClamAV ko'radi
+        var (off, _) = Guard(_ => ScanResult.Clean, mode: "off");
+        var v = await off.CheckAsync(new MemoryStream(rar), "arxiv.rar", CancellationToken.None);
+        Assert.Equal((UploadRejection.ArchiveBlockedContent, "uninspectable"), (v.Rejection, v.Detail));
     }
 
     [Fact]
