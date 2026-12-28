@@ -27,6 +27,8 @@ export Auth__AllowedOrigins__0="http://localhost:5173" Auth__AppBaseUrl="http://
 export Email__Host="127.0.0.1" Email__Port="1025"
 export Migrations__Dir="$(pwd)/db/migrations"
 export Storage__Local__Root="$(pwd)/.dev-files"   # hujjat fayllari (gitignore)
+# Antivirus: standart o'chiq (appsettings.Development.json). Yoqish: --profile av bilan clamav, keyin ANTIVIRUS_MODE=required
+export Antivirus__Mode="${ANTIVIRUS_MODE:-off}" Antivirus__Host="127.0.0.1"
 export ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="http://127.0.0.1:5000"
 
 $D run --project src/Crm.Api -- migrate

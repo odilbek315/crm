@@ -33,6 +33,9 @@ done
 log "baza va redis"
 dc up -d --wait postgres redis
 
+log "antivirus (ClamAV) — sog'lomligi kutilmaydi (imzolar yuklanguncha yuklashlar 503, smoke tekshiradi)"
+dc up -d clamav
+
 log "zaxira (deploydan oldin)"
 dc run --rm --no-deps backup once
 

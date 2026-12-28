@@ -1,6 +1,6 @@
 # CRM — UAT / prod o'rnatish
 
-Talab: Linux server, Docker + Compose 2.24+, 4 GB+ RAM. UAT: 80 va 443 portlar ochiq (prod: pastda, mavjud proksi ortida ham bo'ladi).
+Talab: Linux server, Docker + Compose 2.24+, 6 GB+ RAM (shundan ~1,2–1,6 GB antivirus — ClamAV, pastga qarang). UAT: 80 va 443 portlar ochiq (prod: pastda, mavjud proksi ortida ham bo'ladi).
 
 ## O'rnatish
 ```bash
@@ -123,11 +123,13 @@ location / {
 1. **Image** — git SHA bilan teglanadi (`crm-api:<sha>`, `crm-web:<sha>`, `crm-backup:<sha>`); `--build` shu checkout'dan quradi,
    aks holda image oldindan bo'lishi kerak (CI/registry: `CRM_IMAGE_PREFIX`).
 2. **Zaxira** — `backup once` (deploydan oldingi nusxa, odatdagi `BACKUP_HOUR` jadvalidan tashqari).
+   Shu yerda `clamav` ham ko'tariladi (sog'lomligi kutilmaydi: imzolar yuklanguncha fayl yuklashlar 503 qaytaradi).
 3. **Migratsiya** — bir martalik konteyner `run --rm migrate` (yangi image bilan). Eski API ishlashda davom etadi.
 4. **Yangi API** — eskisi yonida ko'tariladi (`--scale api=2`), `/health/ready` sog'lom bo'lgach eskisi to'xtatiladi.
    Yangisi sog'lom bo'lmasa — u o'chiriladi, eskisi qoladi. Sinovda bu bosqichda 0 ta so'rov yo'qoldi.
 5. **web + backup** almashtiriladi (web ~1 s qayta yaratiladi; oldidagi proksi retry bilan yashiradi).
-6. **Smoke** — `smoke.sh` (frontend, sog'liq, TLS, sarlavhalar, CSRF, root emas, Redis paroli, zaxira holati).
+6. **Smoke** — `smoke.sh` (frontend, sog'liq, TLS, sarlavhalar, CSRF, root emas, Redis paroli, zaxira holati, antivirus —
+   3 daqiqagacha kutadi).
 Joriy teg `deploy/.prod-release`, oldingisi `.prod-release.prev` da.
 
 **Orqaga qaytish:** `./deploy-prod.sh "$(cat .prod-release.prev)"` — oldingi image'lar bilan xuddi shu tartib. Migratsiyalar
@@ -156,6 +158,27 @@ orqaga qaytarilmaydi: eski kod yangi sxema bilan ishlashi **shart** (quyidagi qo
 - `ORG_DELETION_GRACE_DAYS` (standart 30) — korxonani o'chirish so'rovidan butunlay tozalashgacha; shu muddat ichida Owner bekor qila oladi.
 - `AUDIT_RETENTION_OPTIONS` (standart `1,3,5`) — Sozlamalar → Ma'lumotlar'dagi audit saqlash muddati variantlari (yil). Standart — abadiy.
 - Zaxira: `local` rejimda fayllar **baza zaxirasiga kirmaydi** — `files` volume'ni (`docker run --rm -v crm-uat_files:/f -v $PWD/backups:/b alpine tar czf /b/files-$(date +%F).tgz -C /f .`) alohida zaxiralang.
+
+## Yuklanadigan fayllar xavfsizligi (antivirus)
+Har yuklangan hujjat saqlashdan **oldin** tekshiriladi: (1) nom — taqiqlangan tur (`.xlsm`, `.docm`, `.iso`, `.vhd`, `.reg`,
+`.chm` ...) rad; (2) mazmun — dastur (MZ/ELF/Mach-O/skript/.lnk/MSI), makrosli Office (VBA, XLM, ODF Basic), parolli
+arxiv/hujjat, arxiv bombasi, ichida dastur yoki taqiqlangan tur bo'lgan ZIP (bir daraja ichki ZIP ham ochiladi), oldiga boshqa
+ma'lumot qo'shilgan ZIP (poliglot) rad; (3) ClamAV (`clamav` konteyneri, faqat ichki tarmoqda, port tashqariga ochilmaydi).
+Rad etilsa 422 (o'zbekcha sabab) va auditda `document.upload_rejected`. **Antivirus ishlamasa — 503, fayl qabul qilinmaydi**
+(fail-closed); boshqa funksiyalar ishlayveradi.
+- `ANTIVIRUS_MODE` (standart `required`) — `off` faqat sinov uchun: unda ClamAV ishlatilmaydi, RAR/7z/gz/xz/bz2/tar/cab
+  arxivlar (ichini tekshirib bo'lmaydi) rad etiladi; production'da `off` loglarda Error bo'lib chiqadi.
+- `ANTIVIRUS_TIMEOUT_SECONDS` (standart 60) — bitta faylni tekshirish chegarasi.
+- `CLAMAV_MEM_LIMIT` (standart `1600m`) — ClamAV imzolar bazasi ~1 GB RAM oladi, baza yangilanishida qisqa vaqt ko'proq.
+  1,2 GB dan kam qilmang (OOM bo'lsa yuklashlar 503).
+- `CLAMAV_FRESHCLAM_CHECKS` (standart 1) — sutkada necha marta imzolar yangilanadi. ClamAV konteyneriga `database.clamav.net`
+  ga chiquvchi internet kerak (alohida `av_egress` tarmog'i); internet yo'q bo'lsa image ichidagi (eskirgan) baza ishlaydi.
+- `UploadSafety__ArchiveBlockedExtensions` (vergul bilan) — nom va arxiv ichi uchun taqiqlangan kengaytmalar; standart ro'yxat kodda.
+- Sozlama: `clamav/clamd.conf` (StreamMaxLength 30M — `STORAGE_MAX_UPLOAD_MB` dan katta bo'lishi **shart**, aks holda katta
+  fayllar 503; ScanArchive yes, MaxRecursion 10, MaxFiles 10000; AlertEncrypted/AlertOLE2Macros yoqilgan — parolli PDF ham rad).
+- Birinchi ishga tushish: ClamAV ~1–3 daqiqada tayyor (`docker compose ... ps` → `clamav` `healthy`). Holat: `docker compose ... exec clamav clamdcheck.sh`.
+- Lokal ishlab chiqishda antivirus o'chiq (`ANTIVIRUS_MODE=off`); yoqish: `docker compose -f docker-compose.dev.yml --profile av up -d clamav`
+  va `ANTIVIRUS_MODE=required ./scripts/dev.sh`.
 
 ## Zaxira va tiklash
 - Kunlik zaxira `deploy/backups/` ga (prod: `CRM_BACKUP_DIR`, standart `backups-prod/`), `BACKUP_HOUR` da (standart 02:00
@@ -190,7 +213,7 @@ orqaga qaytarilmaydi: eski kod yangi sxema bilan ishlashi **shart** (quyidagi qo
 
 ## Image versiyalari
 Hammasi qotirilgan (`postgres:16.16`, `redis:7.4.12`, `caddy:2.11.9-alpine`, `node:24.22.3-alpine`, `dotnet/sdk:10.0.404`,
-`dotnet/aspnet:10.0.15`, `mailpit:v1.33.1`). Yangilash — ataylab: tegni o'zgartirib UAT'da sinash. PostgreSQL Debian
+`dotnet/aspnet:10.0.15`, `mailpit:v1.33.1`, `clamav/clamav:1.4.7`). Yangilash — ataylab: tegni o'zgartirib UAT'da sinash. PostgreSQL Debian
 image'ida qoladi (alpine'ga o'tish matn tartibini — collation — o'zgartirib indekslarni buzishi mumkin); major versiya
 (17) = alohida dump/restore rejasi.
 
