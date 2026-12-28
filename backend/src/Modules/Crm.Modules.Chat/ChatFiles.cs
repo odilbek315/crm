@@ -159,9 +159,16 @@ public static class ChatFiles
         await using (c) await using (tx)
         {
             await AuditLog.Append(c, tx, "chat.upload_rejected", "chat_conversation", conv.ToString(),
-                new { extension = Path.GetExtension(name).ToLowerInvariant(), size, code = v.Code, detail = v.Detail }, h.Connection.RemoteIpAddress?.ToString(), ct);
+                new { extension = AuditExtension(name), size, code = v.Code, signature = v.Rejection == UploadRejection.Malware ? v.Detail : null }, h.Connection.RemoteIpAddress?.ToString(), ct);
             await tx.CommitAsync(ct);
         }
+    }
+
+    /// <summary>Auditga faqat qisqa lotincha kengaytma (fayl nomi va arxiv ichidagi nomlar — maxfiy suhbat ma'lumoti, yozilmaydi).</summary>
+    internal static string? AuditExtension(string name)
+    {
+        var ext = Path.GetExtension(name).ToLowerInvariant();
+        return ext.Length is >= 2 and <= 11 && ext[1..].All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9') ? ext : null;
     }
 
     private static IResult VerdictProblem(UploadVerdict v) => v.Rejection switch
