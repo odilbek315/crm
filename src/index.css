@@ -121,3 +121,8 @@
 @utility writing-vertical-rl {
   writing-mode: vertical-rl;
 }
+
+/* Chat (telefon): kompozer ustidagi emoji paneli yoki fayl lentasi ochiq bo'lsa — AI tugmasi ularning o'ng chetini (teri rangi, oxirgi fayl) yopmasin */
+@media (max-width: 639px) {
+  body:has([data-covers-ai-fab]) [data-testid="ai-fab"] { display: none; }
+}
