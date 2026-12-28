@@ -287,7 +287,8 @@ public static class ChatFiles
         if (LooksLikeRaster(head.AsSpan(0, headLen)))
         {
             tmp.Position = 0;
-            img = images.Sanitize(tmp);
+            try { img = await images.SanitizeAsync(tmp, ct, TimeSpan.FromSeconds(30)); }
+            catch (TimeoutException) { return Problem(503, "Server band — rasmni biroz keyin qayta yuboring", "busy"); }
         }
         var attId = Guid.NewGuid();
         var name = fileName;
