@@ -5,8 +5,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Yuklash himoyasi (Uploads/): DI, sozlamalar, loglash va fon xizmati uchun -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="dbup-postgresql" Version="7.0.1" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
+    <!-- Rasmlarni qayta kodlash (ImageSanitizer). MIT. NoDependencies — fontconfig'siz, Debian aspnet image'ida qo'shimcha paketsiz ishlaydi -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
 
   <PropertyGroup>
