@@ -82,15 +82,30 @@ public static class ChatFiles
 
     private static readonly Dictionary<string, string> DisplayTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".pdf"] = "application/pdf", [".txt"] = "text/plain", [".csv"] = "text/csv", [".rtf"] = "application/rtf",
-        [".doc"] = "application/msword", [".xls"] = "application/vnd.ms-excel", [".ppt"] = "application/vnd.ms-powerpoint",
+        [".pdf"] = "application/pdf",
+        [".txt"] = "text/plain",
+        [".csv"] = "text/csv",
+        [".rtf"] = "application/rtf",
+        [".doc"] = "application/msword",
+        [".xls"] = "application/vnd.ms-excel",
+        [".ppt"] = "application/vnd.ms-powerpoint",
         [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        [".odt"] = "application/vnd.oasis.opendocument.text", [".ods"] = "application/vnd.oasis.opendocument.spreadsheet",
-        [".zip"] = "application/zip", [".rar"] = "application/vnd.rar", [".7z"] = "application/x-7z-compressed",
-        [".mp3"] = "audio/mpeg", [".mp4"] = "video/mp4", [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
-        [".gif"] = "image/gif", [".webp"] = "image/webp", [".heic"] = "image/heic", [".svg"] = "image/svg+xml",
+        [".odt"] = "application/vnd.oasis.opendocument.text",
+        [".ods"] = "application/vnd.oasis.opendocument.spreadsheet",
+        [".zip"] = "application/zip",
+        [".rar"] = "application/vnd.rar",
+        [".7z"] = "application/x-7z-compressed",
+        [".mp3"] = "audio/mpeg",
+        [".mp4"] = "video/mp4",
+        [".png"] = "image/png",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".gif"] = "image/gif",
+        [".webp"] = "image/webp",
+        [".heic"] = "image/heic",
+        [".svg"] = "image/svg+xml",
     };
 
     /// <summary>Faqat haqiqiy imzosi rasm bo'lgan fayl rasm sifatida qayta kodlashga beriladi (SVG — hech qachon).</summary>
