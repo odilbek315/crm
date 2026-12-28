@@ -234,6 +234,7 @@ public sealed class FileInspector
     {
         public long LocalOffset, Compressed, Uncompressed;
         public ushort Flags, Method;
+        public uint Crc;
         public byte[] RawName = [];
         public bool Zip64;
         public long DataStart, DataEnd;
@@ -332,6 +333,7 @@ public sealed class FileInspector
                 var e = new Entry
                 {
                     Flags = BinaryPrimitives.ReadUInt16LittleEndian(h[8..]),
+                    Crc = BinaryPrimitives.ReadUInt32LittleEndian(h[16..]),
                     Method = BinaryPrimitives.ReadUInt16LittleEndian(h[10..]),
                 };
                 uint comp = BinaryPrimitives.ReadUInt32LittleEndian(h[20..]), uncomp = BinaryPrimitives.ReadUInt32LittleEndian(h[24..]);
@@ -345,6 +347,7 @@ public sealed class FileInspector
                 if (commentLen > 0 && !Skip(cd, commentLen)) return Malformed;
                 e.RawName = ne[..nameLen].ToArray();
                 var extra = ne[nameLen..];
+                if (!ExtraWellFormed(extra)) return Malformed;
 
                 long c64 = comp, u64 = uncomp, o64 = localOff;
                 if (comp == 0xFFFFFFFF || uncomp == 0xFFFFFFFF || localOff == 0xFFFFFFFF || diskStart == 0xFFFF)
@@ -367,7 +370,7 @@ public sealed class FileInspector
                 // Ikkalasi farq qilsa — turli dasturlar turli nomni ko'radi (biri "hisobot.pdf", boshqasi "hisobot.exe") — rad.
                 var primary = DecodeName(e.RawName, (e.Flags & 0x0800) != 0);
                 var names = new List<string>(2) { primary };
-                if (!UnicodePath(extra, out var up)) return Malformed;
+                if (!UnicodePath(extra, e.RawName, out var up)) return Malformed;
                 if (up is not null)
                 {
                     if (!SameName(primary, up)) return Malformed;
@@ -404,9 +407,27 @@ public sealed class FileInspector
             if ((flags & 0x0001) != (e.Flags & 0x0001) || method != e.Method || nameLen != e.RawName.Length) return Malformed;
             var ne = nameBuf.AsSpan(0, nameLen + extraLen);
             if (!ReadAt(s, e.LocalOffset + 30, ne) || !ne[..nameLen].SequenceEqual(e.RawName)) return Malformed;
-            if (!UnicodePath(ne[nameLen..], out var localUp)) return Malformed;
+            var lextra = ne[nameLen..];
+            if (!ExtraWellFormed(lextra)) return Malformed;
+            if (!UnicodePath(lextra, e.RawName, out var localUp)) return Malformed;
             if (localUp is not null && !SameName(e.Name, localUp)) return Malformed;
-            if (!FindExtra(ne[nameLen..], 0x0001).IsEmpty) e.Zip64 = true;
+            if (!FindExtra(lextra, 0x0001).IsEmpty) e.Zip64 = true;
+            // Data descriptor bo'lmasa lokal CRC/hajmlar katalog bilan aynan teng bo'lishi shart: oqimli ochuvchilar (lokal
+            // sarlavhaga tayanadi) va katalogga tayanuvchilar bir xil ma'lumotni ko'rsin
+            if ((flags & 0x0008) == 0)
+            {
+                var lcrc = BinaryPrimitives.ReadUInt32LittleEndian(lh[14..]);
+                long lcomp = BinaryPrimitives.ReadUInt32LittleEndian(lh[18..]), luncomp = BinaryPrimitives.ReadUInt32LittleEndian(lh[22..]);
+                if (lcomp == 0xFFFFFFFF || luncomp == 0xFFFFFFFF)
+                {
+                    var z = FindExtra(lextra, 0x0001);
+                    var p = 0;
+                    if (luncomp == 0xFFFFFFFF && !Next64(z, ref p, out luncomp)) return Malformed;
+                    if (lcomp == 0xFFFFFFFF && !Next64(z, ref p, out lcomp)) return Malformed;
+                }
+                if (lcrc != e.Crc || lcomp != e.Compressed || luncomp != e.Uncompressed) return Malformed;
+            }
+            else if ((e.Flags & 0x0008) == 0) return Malformed; // bayroq lokal va katalogda farq qiladi
             e.DataStart = e.LocalOffset + 30 + nameLen + extraLen;
             e.DataEnd = e.DataStart + e.Compressed;
             if (e.DataEnd > cdOffset) return Malformed;
@@ -435,6 +456,10 @@ public sealed class FileInspector
     /// rar/7z/gz/... — rad; ZIP asosidagi kengaytma (docx, zip ...) lekin ZIP emas — buzilgan;</item>
     /// <item>ZIP bilan boshlanmagan yozuv oxirida EOCD + ichida markaziy sarlavha — yashirin ZIP, buzilgan;</item>
     /// <item>deflate/stored'dan boshqa siqish usuli — rad.</item>
+    /// <item>ochilgan mazmun CRC-32 si katalogdagi bilan teng bo'lishi shart.</item>
+    /// <item>Qoldiq xavf: deflate oqimi e.Compressed dan oldin tugasa, ortiqcha baytlar DeflateStream o'qib-oldi buferidan
+    /// (8 KB) katta bo'lsagina aniqlanadi — System.IO.Compression iste'mol qilingan bayt sonini bermaydi. Bunday "yashirin"
+    /// baytlarni oddiy ochuvchilar chiqarmaydi; ClamAV esa butun faylni tekshiradi.</item>
     /// </list>
     /// </summary>
     private UploadVerdict InspectContents(Stream s, List<Entry> entries, Ctx ctx, int depth)
@@ -460,9 +485,9 @@ public sealed class FileInspector
     private UploadVerdict? InspectEntry(Stream s, Entry e, Ctx ctx, int depth, byte[] buf, byte[] tail)
     {
         if (e.Name.EndsWith('/') || e.Name.EndsWith('\\'))
-            return e.Compressed == 0 && e.Uncompressed == 0 ? null : MalformedIn(e.Name); // katalog — mazmuni bo'lmaydi
+            return e.Compressed == 0 && e.Uncompressed == 0 && e.Crc == 0 ? null : MalformedIn(e.Name); // katalog — mazmuni bo'lmaydi
         var zipExt = ZipBasedExt.Contains(Path.GetExtension(e.Name.TrimEnd('.', ' ')));
-        if (e.Compressed == 0 && e.Uncompressed == 0) return zipExt ? MalformedIn(e.Name) : null; // bo'sh fayl
+        if (e.Compressed == 0 && e.Uncompressed == 0) return zipExt || e.Crc != 0 ? MalformedIn(e.Name) : null; // bo'sh fayl (CRC 0)
         if (e.Method is not (0 or 8)) return Uninspectable(e.Name);
         if (e.Compressed == 0) return MalformedIn(e.Name);
         if (e.Uncompressed == 0) return !zipExt && e.Method == 8 && e.Compressed <= 16 ? EmptyEntryCheck(s, e) : MalformedIn(e.Name);
@@ -477,7 +502,8 @@ public sealed class FileInspector
         var gateHeld = false;
         try
         {
-            using var es = OpenEntry(s, e);
+            using var es = OpenEntry(s, e, out var raw);
+            var crc = Crc32.Seed;
             int n;
             // decided: null — bosh hali to'lmagan; true — ichki ZIP/OLE (nusxa olinadi); false — oddiy fayl
             bool? nestedKind = null;
@@ -489,6 +515,7 @@ public sealed class FileInspector
                 if (total > e.Uncompressed) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, $"{e.Name}: size");
                 if (ctx.Decompress < 0) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, "total");
                 var chunk = buf.AsSpan(3, n);
+                crc = Crc32.Update(crc, chunk);
 
                 if (headLen < HeadSize)
                 {
@@ -540,7 +567,9 @@ public sealed class FileInspector
                     tailLen = keep + n;
                 }
             }
-            if (total != e.Uncompressed) return MalformedIn(e.Name);
+            if (total != e.Uncompressed || Crc32.Final(crc) != e.Crc) return MalformedIn(e.Name);
+            // deflate oqimi e.Compressed dan oldin tugagan va ortiqcha baytlar DeflateStream o'qib olgan buferdan (8 KB) ham ko'p
+            if (raw.Position < e.Compressed) return MalformedIn(e.Name);
             if (copy is not null)
             {
                 var v = InspectBlob(copy, e.Name, ctx, depth + 1); // yuqori daraja bilan aynan bir xil tekshiruvlar
@@ -569,18 +598,19 @@ public sealed class FileInspector
     {
         try
         {
-            using var es = OpenEntry(s, e);
-            return es.ReadByte() == -1 ? null : UploadVerdict.Reject(UploadRejection.ArchiveBomb, $"{e.Name}: size");
+            using var es = OpenEntry(s, e, out var raw);
+            if (es.ReadByte() != -1) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, $"{e.Name}: size");
+            return e.Crc == 0 && raw.Position == e.Compressed ? null : MalformedIn(e.Name);
         }
         catch (InvalidDataException) { return MalformedIn(e.Name); }
     }
 
     private static UploadVerdict MalformedIn(string name) => UploadVerdict.Reject(UploadRejection.ArchiveBlockedContent, $"{name}: malformed");
 
-    private static Stream OpenEntry(Stream s, Entry e)
+    private static Stream OpenEntry(Stream s, Entry e, out SubReadStream raw)
     {
-        var sub = new SubReadStream(s, e.DataStart, e.Compressed);
-        return e.Method == 8 ? new System.IO.Compression.DeflateStream(sub, System.IO.Compression.CompressionMode.Decompress) : sub;
+        raw = new SubReadStream(s, e.DataStart, e.Compressed);
+        return e.Method == 8 ? new System.IO.Compression.DeflateStream(raw, System.IO.Compression.CompressionMode.Decompress) : raw;
     }
 
     /// <summary>
@@ -635,14 +665,33 @@ public sealed class FileInspector
     }
 
     /// <summary>Info-ZIP Unicode Path (0x7075). false — blok bor, lekin buzilgan/noma'lum versiya (ishonmaymiz).</summary>
-    private static bool UnicodePath(ReadOnlySpan<byte> extra, out string? name)
+    private static bool UnicodePath(ReadOnlySpan<byte> extra, byte[] rawName, out string? name)
     {
         name = null;
         if (!HasExtra(extra, 0x7075)) return true;
         var f = FindExtra(extra, 0x7075);
         if (f.Length < 6 || f[0] != 1) return false;
+        // NameCRC32 sarlavhadagi asosiy nomniki bo'lishi shart (aks holda ba'zi ochuvchilar blokni e'tiborsiz qoldiradi, ba'zilari — yo'q)
+        if (BinaryPrimitives.ReadUInt32LittleEndian(f[1..]) != Crc32.Compute(rawName)) return false;
         try { name = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(f[5..]); }
         catch (DecoderFallbackException) { return false; }
+        return true;
+    }
+
+    /// <summary>Extra maydon bloklari aniq tugaydi (kesilgan/ortiqcha bayt yo'q) va Unicode Path (0x7075) ko'pi bilan bitta.</summary>
+    private static bool ExtraWellFormed(ReadOnlySpan<byte> extra)
+    {
+        var p = 0;
+        var unicode = 0;
+        while (p < extra.Length)
+        {
+            if (p + 4 > extra.Length) return false;
+            var hid = BinaryPrimitives.ReadUInt16LittleEndian(extra[p..]);
+            int size = BinaryPrimitives.ReadUInt16LittleEndian(extra[(p + 2)..]);
+            if (p + 4 + size > extra.Length) return false;
+            if (hid == 0x7075 && ++unicode > 1) return false;
+            p += 4 + size;
+        }
         return true;
     }
 
@@ -737,4 +786,33 @@ public sealed class FileInspector
         public override void Write(byte[] buffer, int off, int count) => throw new NotSupportedException();
         protected override void Dispose(bool disposing) { } // asosiy oqim chaqiruvchiniki
     }
+}
+
+/// <summary>CRC-32 (IEEE 802.3, ZIP) — jadval bilan.</summary>
+internal static class Crc32
+{
+    public const uint Seed = 0xFFFFFFFF;
+    private static readonly uint[] Table = Build();
+
+    private static uint[] Build()
+    {
+        var t = new uint[256];
+        for (uint i = 0; i < 256; i++)
+        {
+            var c = i;
+            for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+            t[i] = c;
+        }
+        return t;
+    }
+
+    public static uint Update(uint crc, ReadOnlySpan<byte> data)
+    {
+        var t = Table;
+        foreach (var b in data) crc = t[(crc ^ b) & 0xFF] ^ (crc >> 8);
+        return crc;
+    }
+
+    public static uint Final(uint crc) => ~crc;
+    public static uint Compute(ReadOnlySpan<byte> data) => Final(Update(Seed, data));
 }

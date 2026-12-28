@@ -441,6 +441,44 @@ public class FileInspectorTests
     }
 
     [Fact]
+    public void Extra_fields_must_be_well_formed_and_unicode_path_crc_must_match()
+    {
+        var up = ZipCraft.UnicodePathExtra("a.txt");
+        byte[] truncated = [0x99, 0x99, 10, 0, 1, 2]; // blok hajmi 10, lekin 2 bayt
+        byte[] stray = [.. up, 0x01, 0x02];             // bloklardan keyin ortiqcha bayt
+        foreach (var bad in new[] { [.. up, .. up], truncated, stray, ZipCraft.UnicodePathExtra("a.txt", crcOfName: "b.txt") })
+        {
+            Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("a.txt", "x"u8.ToArray(), CdExtra: bad)])), "malformed");
+            Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("a.txt", "x"u8.ToArray(), LocalExtra: bad)])), "malformed");
+        }
+        Assert.True(Inspect(ZipCraft.Build([new("a.txt", "x"u8.ToArray(), CdExtra: up, LocalExtra: up)])).Allowed);
+    }
+
+    [Fact]
+    public void Local_header_must_agree_with_directory_and_data_must_match_crc()
+    {
+        var data = Encoding.UTF8.GetBytes(new string('q', 5000));
+        ZEntry ok = new("a.txt", Def(data), Method: 8, ClaimUncompressed: data.Length);
+        Assert.True(Inspect(ZipCraft.Build([ok])).Allowed);
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { LocalUncompressed = 4000 }])), "malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { LocalCompressed = ok.Data.Length + 1 }])), "malformed");
+        // CRC ochilgan mazmunga mos emas (katalog ham, lokal ham bir xil — lekin ma'lumot boshqa)
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { Crc = 0x12345678 }])), "a.txt: malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("b.txt", "salom"u8.ToArray(), Crc: 1)])), "b.txt: malformed");
+        // bo'sh deb da'vo, CRC esa bo'sh emas
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("c.txt", Def([]), Method: 8, ClaimUncompressed: 0, Crc: 5)])), "c.txt: malformed");
+    }
+
+    [Fact]
+    public void Data_hidden_after_the_deflate_stream_is_malformed()
+    {
+        var data = Encoding.UTF8.GetBytes(new string('z', 3000));
+        // deflate oqimi tugagach yozuv ichida 20 KB "yashirin" bayt (DeflateStream o'qib-oldi buferidan katta)
+        var e = new ZEntry("a.txt", [.. Def(data), .. new byte[20_000]], Method: 8, ClaimUncompressed: data.Length);
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([e])), "a.txt: malformed");
+    }
+
+    [Fact]
     public void Corrupt_deflate_data_is_malformed() =>
         Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("a.txt", [0x00, 0x00, 0x00, 0x00, 0x00, 0x13], Method: 8, ClaimUncompressed: 40)])), "a.txt: malformed");
 
