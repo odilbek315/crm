@@ -56,33 +56,37 @@ internal sealed class ChatBodyLimit(long max) : IRequestSizeLimitMetadata
 public sealed class ChatUploadLimiter(ChatOptions o)
 {
     /// <summary>Bir vaqtda: bitta foydalanuvchi 3 ta, butun server 32 ta yuklash (sekin "tomchilatib" yuborish bilan diskni to'ldirmaslik uchun).</summary>
-    public const int PerUserConcurrent = 3, GlobalConcurrent = 32;
+    public const int PerUserConcurrent = 3, PerOrgConcurrent = 8, GlobalConcurrent = 32;
+    /// <summary>Eng kichik yuklash tezligi (sekin "tomchilatish" joyni band qilmasin): 16 KB/s, 15 s imtiyoz.</summary>
+    public static readonly Microsoft.AspNetCore.Server.Kestrel.Core.MinDataRate MinRate = new(16 * 1024, TimeSpan.FromSeconds(15));
     /// <summary>Bitta yuklashning umumiy muddati.</summary>
     public static readonly TimeSpan UploadTimeout = TimeSpan.FromMinutes(10);
 
     private readonly ConcurrentDictionary<Guid, Queue<DateTime>> _hits = new();
-    private readonly ConcurrentDictionary<Guid, int> _active = new();
+    private readonly ConcurrentDictionary<Guid, int> _active = new(), _orgActive = new();
     private int _total;
 
     /// <summary>Joy bo'lsa — bo'shatuvchi obyekt, aks holda null.</summary>
-    public IDisposable? TryEnter(Guid user)
+    public IDisposable? TryEnter(Guid org, Guid user)
     {
-        if (Interlocked.Increment(ref _total) > GlobalConcurrent) { Interlocked.Decrement(ref _total); return null; }
-        var n = _active.AddOrUpdate(user, 1, (_, v) => v + 1);
-        if (n > PerUserConcurrent) { Release(user); return null; }
-        return new Slot(this, user);
+        var total = Interlocked.Increment(ref _total);
+        var perOrg = _orgActive.AddOrUpdate(org, 1, (_, v) => v + 1);
+        var perUser = _active.AddOrUpdate(user, 1, (_, v) => v + 1);
+        if (total > GlobalConcurrent || perOrg > PerOrgConcurrent || perUser > PerUserConcurrent) { Release(org, user); return null; }
+        return new Slot(this, org, user);
     }
 
-    private void Release(Guid user)
+    private void Release(Guid org, Guid user)
     {
         _active.AddOrUpdate(user, 0, (_, v) => Math.Max(0, v - 1));
+        _orgActive.AddOrUpdate(org, 0, (_, v) => Math.Max(0, v - 1));
         Interlocked.Decrement(ref _total);
     }
 
-    private sealed class Slot(ChatUploadLimiter l, Guid u) : IDisposable
+    private sealed class Slot(ChatUploadLimiter l, Guid o, Guid u) : IDisposable
     {
         private int _done;
-        public void Dispose() { if (Interlocked.Exchange(ref _done, 1) == 0) l.Release(u); }
+        public void Dispose() { if (Interlocked.Exchange(ref _done, 1) == 0) l.Release(o, u); }
     }
 
     public bool Allow(Guid user)
@@ -221,7 +225,8 @@ public static class ChatFiles
         var boundary = HeaderUtilities.RemoveQuotes(mt.Boundary).Value;
         if (string.IsNullOrEmpty(boundary) || boundary.Length > 200) return Problem(400, "Multipart chegarasi noto'g'ri");
         if (!rl.Allow(a.UserId)) return Problem(429, "Juda ko'p fayl yuklanyapti, biroz kuting", "rate_limited");
-        using var slot = rl.TryEnter(a.UserId);
+        if (h.Features.Get<Microsoft.AspNetCore.Server.Kestrel.Core.Features.IHttpMinRequestBodyDataRateFeature>() is { } rate) rate.MinDataRate = ChatUploadLimiter.MinRate;
+        using var slot = rl.TryEnter(a.OrgId, a.UserId);
         if (slot is null) return Problem(429, "Bir vaqtda juda ko'p fayl yuklanyapti, biroz kuting", "rate_limited");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(ChatUploadLimiter.UploadTimeout);
