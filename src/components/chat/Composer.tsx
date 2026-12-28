@@ -72,7 +72,7 @@ export function Composer({ text, setText, inputRef, uploads, editing, onCancelEd
 
   const iconBtn = 'size-10 shrink-0 inline-flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10 disabled:opacity-40';
   return (
-    <footer className="p-3 border-t border-white/10 space-y-2" data-testid="chat-composer">
+    <footer className="p-3 border-t border-white/10 space-y-2" data-testid="chat-composer" data-covers-ai-fab>
       {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
       {editing && (
         <div className="flex items-center justify-between text-xs text-sky-300">

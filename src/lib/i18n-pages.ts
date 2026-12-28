@@ -679,7 +679,7 @@ const P: Record<string, Row> = {
   'ch.deleteConfirm': ["Xabarni o'chiramizmi?", 'Удалить сообщение?', 'Delete this message?'],
   'ch.editing': ['Xabarni tahrirlash', 'Редактирование сообщения', 'Editing message'],
   'ch.cancel': ['Bekor qilish', 'Отмена', 'Cancel'],
-  'ch.placeholder': ['Xabar yozing…', 'Напишите сообщение…', 'Write a message…'],
+  'ch.placeholder': ['Xabar yozing…', 'Сообщение…', 'Message…'],
   'ch.message': ['Xabar', 'Сообщение', 'Message'],
   'ch.send': ['Yuborish', 'Отправить', 'Send'],
   'ch.someone': ['Hamkasb', 'Коллега', 'Colleague'],

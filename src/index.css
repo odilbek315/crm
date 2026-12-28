@@ -122,7 +122,7 @@
   writing-mode: vertical-rl;
 }
 
-/* Chat (telefon): kompozer ustidagi emoji paneli yoki fayl lentasi ochiq bo'lsa — AI tugmasi ularning o'ng chetini (teri rangi, oxirgi fayl) yopmasin */
+/* Chat (telefon): suhbat ochiq bo'lsa (kompozer, emoji paneli, fayl lentasi) — AI tugmasi yuborish tugmasini va panellarni yopmasin; ro'yxatda ko'rinadi */
 @media (max-width: 639px) {
   body:has([data-covers-ai-fab]) [data-testid="ai-fab"] { display: none; }
 }
