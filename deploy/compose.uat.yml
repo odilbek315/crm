@@ -215,7 +215,7 @@ networks:
   internal: { internal: true }   # tashqariga chiqolmaydi: baza va redis
   edge:                          # proksi va API; API tashqi SMTP/AI ga shu orqali chiqadi
     ipam: { config: [{ subnet: 172.31.77.0/24 }] }
-  backup_egress: {}
-  av_egress: {}                  # faqat clamav: imzolarni yangilash (database.clamav.net), API/web bilan umumiy emas              # faqat backup: tashqi ping/S3 ga chiqish, API/web bilan umumiy emas
+  backup_egress: {}              # faqat backup: tashqi ping/S3 ga chiqish, API/web bilan umumiy emas
+  av_egress: {}                  # faqat clamav: imzolarni yangilash (database.clamav.net), API/web bilan umumiy emas
 
 volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {}, files: {}, clamdb: {} }
