@@ -21,6 +21,17 @@ public sealed class UploadGuard(FileInspector inspector, IMalwareScanner scanner
         return UploadVerdict.Reject(UploadSafetyOptions.MacroExtensions.Contains(ext) ? UploadRejection.Macro : UploadRejection.ArchiveBlockedContent, ext);
     }
 
+    /// <summary>Logga yoziladigan yagona nom qismi: qisqa [a-z0-9] kengaytma (".pdf"), boshqasi — null.</summary>
+    public static string? LogExtension(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return null;
+        var ext = Path.GetExtension(fileName.TrimEnd('.', ' ')).ToLowerInvariant();
+        if (ext.Length is < 2 or > 11) return null;
+        foreach (var ch in ext.AsSpan(1))
+            if (ch is not (>= 'a' and <= 'z' or >= '0' and <= '9')) return null;
+        return ext;
+    }
+
     public async Task<UploadVerdict> CheckAsync(Stream content, string safeFileName, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -30,7 +41,8 @@ public sealed class UploadGuard(FileInspector inspector, IMalwareScanner scanner
             var v = ByName(safeFileName) ?? inspector.Inspect(content, safeFileName, allowOpaqueArchives: _mode == AntivirusMode.Required);
             if (!v.Allowed)
             {
-                log.LogWarning("Yuklash rad etildi: {Code} ({Detail}), fayl {FileName}, {Size} bayt", v.Code, v.Detail, UploadVerdict.Clean(safeFileName), content.Length);
+                // Fayl va arxiv ichidagi yozuv nomlari — shaxsiy (chat) ma'lumot: logga faqat kengaytma va kod yoziladi
+                log.LogWarning("Yuklash rad etildi: {Code}, kengaytma {Ext}", v.Code, LogExtension(safeFileName));
                 return v;
             }
             if (_mode == AntivirusMode.Off) return UploadVerdict.Ok;
@@ -50,10 +62,10 @@ public sealed class UploadGuard(FileInspector inspector, IMalwareScanner scanner
                     return UploadVerdict.Ok;
                 case ScanStatus.Infected:
                     var m = UploadVerdict.Reject(UploadRejection.Malware, r.Signature);
-                    log.LogWarning("Zararli fayl aniqlandi: {Signature}, fayl {FileName}, {Size} bayt", m.Detail, UploadVerdict.Clean(safeFileName), content.Length);
+                    log.LogWarning("Zararli fayl aniqlandi: {Signature}, kengaytma {Ext}", m.Detail, LogExtension(safeFileName));
                     return m;
                 default:
-                    log.LogError("Antivirus tekshira olmadi ({Reason}) — fayl rad etildi: {FileName}", UploadVerdict.Clean(r.Signature), UploadVerdict.Clean(safeFileName));
+                    log.LogError("Antivirus tekshira olmadi ({Reason}) — fayl rad etildi, kengaytma {Ext}", UploadVerdict.Clean(r.Signature), LogExtension(safeFileName));
                     return UploadVerdict.Reject(UploadRejection.ScanUnavailable);
             }
         }

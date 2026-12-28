@@ -9,8 +9,13 @@ public sealed record SanitizedImage(byte[] Image, string ContentType, int Width,
 
 public interface IImageSanitizer
 {
-    /// <summary>Oqim yechiladigan rastr rasm (jpeg/png/webp/gif) bo'lmasa yoki piksel chegarasidan oshsa — null. Yomon kirishda istisno bermaydi.</summary>
-    SanitizedImage? Sanitize(Stream content);
+    /// <summary>
+    /// Oqim yechiladigan rastr rasm (jpeg/png/webp/gif) bo'lmasa yoki piksel chegarasidan oshsa — null. Yomon kirishda istisno bermaydi.
+    /// Bir vaqtda qayta kodlash soni cheklangan (har biri ~200 MB gacha xotira); navbat <c>queueTimeout</c> (standart 30 s) dan
+    /// oshsa — <see cref="TimeoutException"/> (server band: chaqiruvchi 503 qaytarsin, "rasm emas" demasin).
+    /// Navbatda kutish thread-pool oqimini band qilmaydi (WaitAsync).
+    /// </summary>
+    Task<SanitizedImage?> SanitizeAsync(Stream content, CancellationToken ct, TimeSpan? queueTimeout = null);
 }
 
 /// <summary>
@@ -38,12 +43,24 @@ public sealed class ImageSanitizer : IImageSanitizer, IDisposable
         _log = (ILogger?)log ?? NullLogger.Instance;
     }
 
-    public SanitizedImage? Sanitize(Stream content)
+    public async Task<SanitizedImage?> SanitizeAsync(Stream content, CancellationToken ct, TimeSpan? queueTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        _gate.Wait();
-        try { return SanitizeCore(content); }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        if (!await _gate.WaitAsync(queueTimeout ?? TimeSpan.FromSeconds(30), ct))
+            throw new TimeoutException("Rasmlarni qayta ishlash navbati to'la");
+        try
+        {
+            // Rasm xotiraga nusxalanadi (SKCodec butun ma'lumotga tayanadi; hajmni chaqiruvchi cheklaydi — yuklash chegarasi)
+            if (content.CanSeek) content.Position = 0;
+            byte[] bytes;
+            using (var copy = new MemoryStream())
+            {
+                await content.CopyToAsync(copy, ct);
+                bytes = copy.ToArray();
+            }
+            return SanitizeCore(bytes); // CPU ishi (dekodlash/kodlash) — sinxron, lekin qisqa va soni cheklangan
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
         {
             _log.LogWarning(e, "Rasmni qayta kodlab bo'lmadi");
             return null;
@@ -51,16 +68,8 @@ public sealed class ImageSanitizer : IImageSanitizer, IDisposable
         finally { _gate.Release(); }
     }
 
-    private static SanitizedImage? SanitizeCore(Stream content)
+    private static SanitizedImage? SanitizeCore(byte[] bytes)
     {
-        // Rasm xotiraga nusxalanadi (SKCodec butun ma'lumotga tayanadi; hajmni chaqiruvchi cheklaydi — yuklash chegarasi)
-        if (content.CanSeek) content.Position = 0;
-        byte[] bytes;
-        using (var copy = new MemoryStream())
-        {
-            content.CopyTo(copy);
-            bytes = copy.ToArray();
-        }
         if (bytes.Length < 8) return null;
 
         using var data = SKData.CreateCopy(bytes);

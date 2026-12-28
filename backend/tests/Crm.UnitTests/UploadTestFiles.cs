@@ -6,7 +6,9 @@ namespace Crm.UnitTests;
 
 /// <summary>Qo'lda yasalgan ZIP (istalgan sarlavha qiymatlari bilan — bomba, shifrlangan bayroq, ZIP64, nomuvofiqliklar).</summary>
 public sealed record ZEntry(string Name, byte[] Data, ushort Flags = 0, ushort Method = 0, long? ClaimUncompressed = null,
-    byte[]? CdExtra = null, byte[]? LocalExtra = null, string? LocalName = null, long? CdOffsetOverride = null);
+    byte[]? CdExtra = null, byte[]? LocalExtra = null, string? LocalName = null, long? CdOffsetOverride = null,
+    uint? Crc = null, long? LocalCompressed = null, long? LocalUncompressed = null,
+    uint? LocalCrc = null, ushort? LocalFlags = null, byte[]? Descriptor = null);
 
 public static class ZipCraft
 {
@@ -20,10 +22,11 @@ public static class ZipCraft
             offsets.Add(ms.Position);
             var name = Encoding.UTF8.GetBytes(e.LocalName ?? e.Name);
             var extra = e.LocalExtra ?? [];
-            w.Write(0x04034b50u); w.Write((ushort)20); w.Write(e.Flags); w.Write(e.Method); w.Write((ushort)0); w.Write((ushort)0);
-            w.Write(0u); // crc (tekshiruvchi CRC'ni tekshirmaydi)
-            w.Write((uint)e.Data.Length); w.Write((uint)Math.Min(e.ClaimUncompressed ?? e.Data.Length, uint.MaxValue - 1));
+            w.Write(0x04034b50u); w.Write((ushort)20); w.Write(e.LocalFlags ?? e.Flags); w.Write(e.Method); w.Write((ushort)0); w.Write((ushort)0);
+            w.Write(e.LocalCrc ?? CrcOf(e));
+            w.Write((uint)(e.LocalCompressed ?? e.Data.Length)); w.Write((uint)Math.Min(e.LocalUncompressed ?? e.ClaimUncompressed ?? e.Data.Length, uint.MaxValue - 1));
             w.Write((ushort)name.Length); w.Write((ushort)extra.Length); w.Write(name); w.Write(extra); w.Write(e.Data);
+            if (e.Descriptor is not null) w.Write(e.Descriptor);
         }
         if (beforeCd is not null) w.Write(beforeCd);
         var cdStart = ms.Position;
@@ -44,7 +47,7 @@ public static class ZipCraft
                 extra = [.. z, .. extra];
             }
             w.Write(0x02014b50u); w.Write((ushort)45); w.Write((ushort)(zip64 ? 45 : 20)); w.Write(e.Flags); w.Write(e.Method);
-            w.Write((ushort)0); w.Write((ushort)0); w.Write(0u);
+            w.Write((ushort)0); w.Write((ushort)0); w.Write(CrcOf(e));
             w.Write(zip64 ? uint.MaxValue : (uint)e.Data.Length);
             w.Write(zip64 ? uint.MaxValue : (uint)Math.Min(unc, uint.MaxValue - 1));
             w.Write((ushort)name.Length); w.Write((ushort)extra.Length); w.Write((ushort)0); w.Write((ushort)0); w.Write((ushort)0); w.Write(0u);
@@ -69,6 +72,36 @@ public static class ZipCraft
         return ms.ToArray();
     }
 
+    /// <summary>Data descriptor: [imzo] CRC, siqilgan, ochilgan (wide — 8 baytli hajmlar).</summary>
+    public static byte[] Descriptor(uint crc, long comp, long uncomp, bool sig = true, bool wide = false)
+    {
+        var ms = new MemoryStream();
+        var w = new BinaryWriter(ms);
+        if (sig) w.Write(0x08074b50u);
+        w.Write(crc);
+        if (wide) { w.Write((ulong)comp); w.Write((ulong)uncomp); } else { w.Write((uint)comp); w.Write((uint)uncomp); }
+        w.Flush();
+        return ms.ToArray();
+    }
+
+    /// <summary>Yozuv CRC'si: berilgan bo'lsa shu, aks holda ochilgan mazmunniki (deflate ochilmasa 0).</summary>
+    private static uint CrcOf(ZEntry e)
+    {
+        if (e.Crc is { } c) return c;
+        if (e.Method == 0) return Crc32.Compute(e.Data);
+        if (e.Method != 8) return 0;
+        try
+        {
+            using var d = new DeflateStream(new MemoryStream(e.Data), CompressionMode.Decompress);
+            var o = new MemoryStream();
+            var buf = new byte[65536];
+            int n;
+            while ((n = d.Read(buf)) > 0) { o.Write(buf, 0, n); if (o.Length > 64 << 20) return 0; }
+            return Crc32.Compute(o.ToArray());
+        }
+        catch (InvalidDataException) { return 0; }
+    }
+
     /// <summary>System.IO.Compression bilan haqiqiy ZIP. nonSeekable — "data descriptor" (bayroq 3-bit) bilan yoziladi.</summary>
     public static byte[] Real(bool nonSeekable, params (string Name, byte[] Data)[] files)
     {
@@ -83,12 +116,14 @@ public static class ZipCraft
     }
 
     /// <summary>Info-ZIP Unicode Path (0x7075) extra maydoni.</summary>
-    public static byte[] UnicodePathExtra(string name)
+    /// <param name="crcOfName">NameCRC32 qaysi asosiy nomdan hisoblansin (standart — shu nomning o'zi).</param>
+    public static byte[] UnicodePathExtra(string name, string? crcOfName = null)
     {
         var n = Encoding.UTF8.GetBytes(name);
         var b = new byte[4 + 5 + n.Length];
         BinaryPrimitives.WriteUInt16LittleEndian(b, 0x7075); BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(2), (ushort)(5 + n.Length));
         b[4] = 1; n.CopyTo(b, 9);
+        BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(5), Crc32.Compute(Encoding.UTF8.GetBytes(crcOfName ?? name)));
         return b;
     }
 

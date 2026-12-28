@@ -73,7 +73,7 @@ public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, Sto
         UploadRejection.Executable => (422, "Bu fayl dastur (bajariladigan fayl) — yuklab bo'lmaydi"),
         UploadRejection.Macro => (422, "Makrosli Office fayllarni yuklab bo'lmaydi"),
         UploadRejection.ArchiveBlockedContent when v.Detail is { } d && d.StartsWith('.') => (422, $"\"{d}\" turidagi fayllarni yuklab bo'lmaydi"),
-        UploadRejection.ArchiveBlockedContent when v.Detail == "malformed" => (422, "Fayl buzilgan yoki ichiga boshqa ma'lumot qo'shilgan arxiv — yuklanmadi"),
+        UploadRejection.ArchiveBlockedContent when v.Detail?.EndsWith("malformed", StringComparison.Ordinal) == true => (422, "Fayl buzilgan yoki ichiga boshqa ma'lumot qo'shilgan arxiv — yuklanmadi"),
         UploadRejection.ArchiveBlockedContent when v.Detail?.EndsWith("uninspectable", StringComparison.Ordinal) == true
             => (422, "Bu arxiv turini tekshirib bo'lmaydi (antivirus o'chiq) — yuklanmadi"),
         UploadRejection.ArchiveBlockedContent => (422, "Arxiv ichida taqiqlangan turdagi fayl bor yoki arxiv buzilgan — yuklanmadi"),
