@@ -256,7 +256,8 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         foreach (var (mid, m) in meta)
         {
             var mine = myVotes.Where(v => v.Msg == mid).Select(v => v.Opt).Distinct().Order().ToList();
-            var reveal = m.Closed || mine.Count > 0 || (viewer != Guid.Empty && viewer == m.By);
+            // Natija (son, kim, to'g'ri javob, izoh) faqat ovoz bergan yoki yopilgan so'rovnomada ochiladi — muallif ham avval ovoz beradi (UAT AA20)
+            var reveal = m.Closed || mine.Count > 0;
             var options = Enumerable.Range(0, m.Count).Select(i => new PollOptionView(texts.GetValueOrDefault((mid, i)) ?? "",
                 reveal ? counts.GetValueOrDefault((mid, i)) : null,
                 reveal && !m.Anon ? votes.Where(v => v.Msg == mid && v.Opt == i).Select(v => v.User).ToList() : null)).ToList();

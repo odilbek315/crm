@@ -24,12 +24,12 @@ export function PollCard({ message, poll, myId, orgId, nameOf, mine }: {
   const [picked, setPicked] = useState<number[]>([]);
   const [openVoters, setOpenVoters] = useState<number | null>(null);
   /** Muallif ovoz bermasdan to'liq natijani (kim ovoz bergani bilan) ko'rishi mumkin */
-  const [peek, setPeek] = useState(false);
   const quiz = poll.kind === 'quiz';
   const results = pollResultsVisible(poll);
   const voted = poll.myVotes.length > 0;
   const canVote = !poll.closed && !voted;
-  const showVote = canVote && !(peek && results);
+  // Muallif ham avval ovoz beradi: natija (son, foiz) faqat ovoz bergandan yoki yopilgandan keyin (UAT AA20)
+  const showVote = canVote;
   const busy = vote.isPending || close.isPending;
   const isAuthor = !!myId && message.senderId === myId;
   const pct = results ? pollPercents(poll.options.map((o) => o.votes ?? 0), poll.totalVoters ?? 0, poll.multiple) : [];
@@ -52,13 +52,11 @@ export function PollCard({ message, poll, myId, orgId, nameOf, mine }: {
               <input type="checkbox" className="size-4 accent-sky-500" checked={picked.includes(i)}
                 onChange={(e) => setPicked((p) => (e.target.checked ? [...p, i] : p.filter((x) => x !== i)))} />
               <span className="flex-1 min-w-0 break-words">{o.text}</span>
-              {results && <AuthorCount p={pct[i]} n={o.votes ?? 0} />}
             </label>
           ) : (
             <button key={i} type="button" onClick={() => submit([i])} data-testid="chat-poll-option"
               className="w-full min-h-10 text-left rounded-lg bg-white/10 hover:bg-white/15 px-3 py-2 break-words disabled:opacity-60 flex items-center gap-2">
               <span className="flex-1 min-w-0">{o.text}</span>
-              {results && <AuthorCount p={pct[i]} n={o.votes ?? 0} />}
             </button>
           ))}
           {poll.multiple && (
@@ -126,10 +124,6 @@ export function PollCard({ message, poll, myId, orgId, nameOf, mine }: {
         <span data-testid="chat-poll-total">{poll.totalVoters !== null ? t('ch.poll.total', { n: poll.totalVoters }) : t('ch.poll.voteToSee')}</span>
         {!poll.closed && poll.closesAt && <span>{t('ch.poll.closesAt', { at: fmtDateTime(poll.closesAt) })}</span>}
         <span className="ml-auto flex gap-1">
-          {canVote && results && (
-            <button type="button" onClick={() => setPeek((v) => !v)} aria-pressed={peek} data-testid="chat-poll-peek"
-              className="min-h-8 px-2 rounded-md hover:bg-white/10 underline-offset-2 hover:underline">{peek ? t('ch.poll.backToVote') : t('ch.poll.showResults')}</button>
-          )}
           {!quiz && voted && !poll.closed && (
             <button type="button" disabled={busy} onClick={() => vote.mutate({ message, options: [] })} data-testid="chat-poll-retract"
               className="min-h-8 px-2 rounded-md hover:bg-white/10 underline-offset-2 hover:underline disabled:opacity-50">{t('ch.poll.retract')}</button>
@@ -143,12 +137,6 @@ export function PollCard({ message, poll, myId, orgId, nameOf, mine }: {
       </div>
     </div>
   );
-}
-
-/** Muallif ovoz bermasdan ham natijani ko'radi: tugma ichida qisqa son. */
-function AuthorCount({ p, n }: { p: number; n: number }) {
-  const { t } = useI18n();
-  return <span className="shrink-0 text-[11px] tabular-nums opacity-75" aria-label={t('ch.poll.votes', { n })}>{p}% · {n}</span>;
 }
 
 function VoterAvatar({ id, name }: { id: string; name: string }) {

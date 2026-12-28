@@ -432,7 +432,7 @@ barcha antiviruslar uni "test virusi" deb taniydi; kompyuteringiz antivirusi uni
 | AA17 | S1 | "+" orqali boshqa emoji; reaksiya ustiga olib borish | Kim qo'yganining ismi ko'rinadi | |
 | AA18 | MEN | Xabarga "Javob berish" → yozib yuborish | Xabar ustida asl xabardan parcha; uni bosganda asl xabarga o'tadi va u bir lahza ajralib turadi | |
 | AA19 | MEN | Ancha eski xabarga javob bergan xabardagi parchani bosish | Eski xabarlar yuklanib, asl xabarga o'tadi | |
-| AA20 | S1 | 📊 → So'rovnoma: savol, 3 variant, "bir nechta tanlash" yoqilgan, ochiq (anonim emas) | Guruhda so'rovnoma; ovoz bermaganlar natijani ko'rmaydi | |
+| AA20 | S1 | 📊 → So'rovnoma: savol, 3 variant, "bir nechta tanlash" yoqilgan, ochiq (anonim emas) | Guruhda so'rovnoma; ovoz bermaganlar natijani ko'rmaydi — **muallif (S1) ham** ovoz bermaguncha foiz/sonni ko'rmaydi ("Natijani ko'rish uchun ovoz bering"); ovoz bergach yoki yopgach ko'radi | |
 | AA21 | MEN, BUX | Ovoz berish | Foizlar, soni, kim nimaga bergani; S1 sahifani yangilamasdan ko'radi | |
 | AA22 | MEN | Ovozni qaytarib olish / almashtirish | Natija yangilanadi | |
 | AA23 | S1 | Anonim so'rovnoma; MEN ovoz beradi | Hammada (S1 da ham) faqat soni, **kim** bergani hech kimda ko'rinmaydi | |
@@ -444,7 +444,7 @@ barcha antiviruslar uni "test virusi" deb taniydi; kompyuteringiz antivirusi uni
 | AA29 | — | Suhbatlar ro'yxatida oxirgi xabar rasm / fayl / so'rovnoma bo'lsa | "📷 Rasm", "📎 fayl nomi", "📊 savol" ko'rinadi | |
 | AA30 | — | AA1–AA26 ni **yorug'** va qorong'i mavzuda, telefon o'lchamida (≈375 px) | Hammasi sig'adi, barmoq bilan ishlaydi, matn o'qiladi | |
 | AA31 | — | AA1, AA15, AA20 ni RU, EN, ЎЗ tillarida | Hamma yozuv tarjima qilingan, kalit nomlari ("ch.…") ko'rinmaydi | |
-| AA32 | S1, MEN | Bitta brauzerda 2 varaq: 1-varaqda S1 ochiq; 2-varaqda "Chiqish" → MEN bilan kirish; 1-varaqqa qaytib xabar yozish | 1-varaq o'zi yangilanadi va MEN nomini ko'rsatadi; S1 ismi ostida MEN nomidan xabar ketmaydi. Korxona almashtirilganda ham shunday | |
+| AA32 | S1, MEN | Bitta brauzerda 2 varaq: 1-varaqda S1 ochiq; 2-varaqda "Chiqish" → MEN bilan kirish; 1-varaqqa qaytib xabar yozish | 1-varaq o'zi yangilanadi va MEN nomini ko'rsatadi; S1 ismi ostida MEN nomidan xabar ketmaydi. Korxona almashtirilganda ham shunday. Kirish sahifasida turgan varaq — boshqa varaqda kirilgach o'zi ichkariga o'tadi | |
 | AA33 | S1 | 1, 2, 3, 5 va 7 ta rasm bitta xabarda | To'rda bo'sh katak qolmaydi | |
 | AA34 | S1 | Boshqa qurilmada (yoki API orqali) javob yozib, keyin suhbatni ochish | O'qilmaganlar soni o'chadi | |
 

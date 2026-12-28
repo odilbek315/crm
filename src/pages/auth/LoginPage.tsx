@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import { useAuth } from '../../lib/core/auth/AuthContext';
 import { ArrowRight, Mail, Lock, ShieldCheck } from 'lucide-react';
@@ -17,7 +17,7 @@ export default function LoginPage() {
   const [needCode, setNeedCode] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
   const { errors, onBlur, validate } = useFieldErrors({
@@ -25,6 +25,9 @@ export default function LoginPage() {
     password: () => (needCode ? undefined : rules.required(t, password)),
     code: () => (needCode ? rules.required(t, code) : undefined),
   });
+
+  // Allaqachon kirilgan (masalan, boshqa varaqda kirildi va bu varaq yangilandi) — kirish sahifasida qolib ketmaydi (UAT AA32)
+  if (isAuthenticated && !isLoading && !loading) return <Navigate to="/" replace />;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

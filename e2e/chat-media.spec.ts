@@ -184,7 +184,8 @@ test('so\'rovnoma: ovoz ikkinchi foydalanuvchida va muallifda yangilanadi, qayta
   await expect(modal).toHaveCount(0);
 
   const pollOwner = op.getByTestId('chat-poll').filter({ hasText: 'Uchrashuv qachon?' });
-  await expect(pollOwner.getByTestId('chat-poll-total')).toHaveText('0 kishi ovoz berdi');
+  // Muallif ham avval ovoz beradi (UAT AA20)
+  await expect(pollOwner.getByTestId('chat-poll-total')).toHaveText("Natijani ko'rish uchun ovoz bering");
   const pollMember = mp.getByTestId('chat-poll').filter({ hasText: 'Uchrashuv qachon?' });
   await expect(pollMember.getByTestId('chat-poll-total')).toHaveText("Natijani ko'rish uchun ovoz bering");
   await mp.bringToFront();
@@ -193,18 +194,21 @@ test('so\'rovnoma: ovoz ikkinchi foydalanuvchida va muallifda yangilanadi, qayta
   await expect(pollMember.getByTestId('chat-poll-total')).toHaveText('1 kishi ovoz berdi');
   await expect(pollMember.locator('[data-testid="chat-poll-result"][data-chosen]')).toContainText('Seshanba');
   await expect(pollMember.locator('[data-testid="chat-poll-result"][data-chosen]')).toContainText('100%');
-  await expect(pollOwner.getByTestId('chat-poll-total')).toHaveText('1 kishi ovoz berdi');
   await shot(mp, 'poll-after', pollMember);
-  // Ochiq so'rovnoma: kim ovoz bergani
   await op.bringToFront();
-  await pollOwner.getByTestId('chat-poll-peek').click();
-  await pollOwner.getByRole('button', { name: /Ovoz berganlar: 1/ }).click();
+  await expect(pollOwner.getByTestId('chat-poll-total')).toHaveText("Natijani ko'rish uchun ovoz bering");
+  await expect(pollOwner.getByTestId('chat-poll-result')).toHaveCount(0);
+  // Muallif ovoz beradi — natija va kim ovoz bergani ko'rinadi
+  await pollOwner.getByTestId('chat-poll-option').filter({ hasText: 'Dushanba' }).click();
+  await expect(pollOwner.getByTestId('chat-poll-total')).toHaveText('2 kishi ovoz berdi');
+  await expect(pollMember.getByTestId('chat-poll-total')).toHaveText('2 kishi ovoz berdi');
+  await pollOwner.getByTestId('chat-poll-result').filter({ hasText: 'Seshanba' }).getByRole('button', { name: /Ovoz berganlar: 1/ }).click();
   await expect(pollOwner.getByTestId('chat-poll-voters')).toContainText(memberName);
   // Qaytarib olish → yana tanlash
   await mp.bringToFront();
   await pollMember.getByTestId('chat-poll-retract').click();
   await expect(pollMember.getByTestId('chat-poll-option').first()).toBeVisible();
-  await expect(pollOwner.getByTestId('chat-poll-total')).toHaveText('0 kishi ovoz berdi');
+  await expect(pollOwner.getByTestId('chat-poll-total')).toHaveText('1 kishi ovoz berdi');
   // Muallif yopadi
   await op.bringToFront();
   await pollOwner.getByTestId('chat-poll-close').click();
@@ -339,9 +343,10 @@ test('fayllar: 25 MB dan katta fayl serverga yuborilmaydi, sababi aytiladi (UAT 
   const uploads: string[] = [];
   const onReq = (r: import('@playwright/test').Request) => { if (r.method() === 'POST' && r.url().includes('/attachments')) uploads.push(r.url()); };
   op.on('request', onReq);
-  await composer(op).getByTestId('chat-file-input').setInputFiles([
-    { name: 'katta.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(26 * 1024 * 1024, 0x20) },
-  ]);
+  // Diskdagi fayl: 26 MB ni bufer sifatida uzatish band mashinada daqiqadan oshadi
+  const big = test.info().outputPath('katta.pdf');
+  fs.writeFileSync(big, Buffer.alloc(26 * 1024 * 1024, 0x20));
+  await composer(op).getByTestId('chat-file-input').setInputFiles(big);
   const tray = composer(op).getByTestId('chat-tray');
   const bad = tray.locator('[data-status="error"]');
   await expect(bad).toHaveCount(1);
@@ -381,15 +386,26 @@ test('ikki varaq: boshqa varaqda boshqa hisobga kirilsa, eski varaq yangilanadi 
 
   // 2) Xabar kelmagan holat (BroadcastChannel'siz): cookie jimgina a'zoga qaytdi. 1-varaq hali "Ega" —
   //    yozgan xabari server tomonidan rad etiladi (409), varaq yangilanadi, xabar a'zo nomidan ketmaydi.
+  //    (Varaq orqa fondagi so'rovi orqali undan oldinroq ham yangilanishi mumkin — bu ham to'g'ri: xabar baribir ketmaydi.)
   await mp.getByRole('button', { name: new RegExp(memberName) }).first().click();
-  await cookieSession(tab2, { email: memberEmail, password: memberPw });
-  const again = mp.waitForEvent('load');
   await input(mp).fill('eski varaqdan');
-  await composer(mp).getByTestId('chat-send').click();
+  const again = mp.waitForEvent('load');
+  await cookieSession(tab2, { email: memberEmail, password: memberPw });
+  await composer(mp).getByTestId('chat-send').click({ timeout: 3000 }).catch(() => { /* allaqachon yangilangan */ });
   await again;
   await mp.getByRole('button', { name: /E2E Owner/ }).first().click();
   await expect(mp.getByTestId('chat-file').filter({ hasText: 'izoh.txt' }).last()).toBeVisible();
   await expect(mp.locator('[data-testid="chat-conversation"] header').getByText('E2E Owner')).toBeVisible();
   await expect(mp.getByTestId('chat-message-body').getByText('eski varaqdan', { exact: true })).toHaveCount(0);
+
+  // 3) 1-varaq kirish sahifasida turibdi (boshqa varaqda chiqilgan), 2-varaqda kirildi — 1-varaq o'zi ichkariga o'tadi (UAT AA32)
+  await cookieSession(tab2, null);
+  await mp.reload();
+  await expect(mp).toHaveURL(/\/auth\/login/);
+  const inside = mp.waitForEvent('load');
+  await login(tab2, memberEmail, memberPw);
+  await inside;
+  await expect(mp).not.toHaveURL(/\/auth\/login/);
+  await expect(mp.getByRole('button', { name: /E2E Media/ }).or(mp.getByText(memberName)).first()).toBeVisible();
   await tab2.close();
 });

@@ -209,7 +209,7 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal("poll", m.GetProperty("kind").GetString());
         Assert.Equal("Tushlik qayerda?", m.GetProperty("body").GetString());
         var mine = m.GetProperty("poll");
-        Assert.Equal(new int?[] { 0, 0, 0 }, Votes(mine)); // muallif natijani ko'radi
+        Assert.Equal(new int?[] { null, null, null }, Votes(mine)); // muallif ham avval ovoz beradi (UAT AA20)
 
         // WS da neytral ko'rinish: natija yashirin
         var ev = await NextOfType(wsB, "message.new");
@@ -225,12 +225,22 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(bId, voted.GetProperty("options")[0].GetProperty("voters")[0].GetGuid());
         var upd = await NextOfType(wsA, "poll.updated");
         Assert.Equal(id, upd!.Value.GetProperty("data").GetProperty("messageId").GetInt64());
+        // Muallif ovoz bermaguncha natijani ko'rmaydi; ovoz bergach — son va kim
+        var authorBefore = await J(await a.Get($"/api/v1/chat/messages/{id}/poll"));
+        Assert.Equal(new int?[] { null, null, null }, Votes(authorBefore));
+        Assert.Equal(JsonValueKind.Null, authorBefore.GetProperty("totalVoters").ValueKind);
+        Assert.All(authorBefore.GetProperty("options").EnumerateArray(), o => Assert.Equal(JsonValueKind.Null, o.GetProperty("voters").ValueKind));
+        var authorVoted = await J(await a.Post($"/api/v1/chat/messages/{id}/vote", new { options = new[] { 1 } }));
+        Assert.Equal(new int?[] { 1, 1, 1 }, Votes(authorVoted));
+        Assert.Equal(2, authorVoted.GetProperty("totalVoters").GetInt32());
+        Assert.Equal(bId, authorVoted.GetProperty("options")[0].GetProperty("voters")[0].GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await a.Post($"/api/v1/chat/messages/{id}/vote", new { options = Array.Empty<int>() })).StatusCode);
 
         // Ovozni almashtirish va qaytarib olish
         Assert.Equal(new int?[] { 0, 1, 0 }, Votes(await J(await b.Post($"/api/v1/chat/messages/{id}/vote", new { options = new[] { 1 } }))));
         var retracted = await J(await b.Post($"/api/v1/chat/messages/{id}/vote", new { options = Array.Empty<int>() }));
         Assert.Equal(new int?[] { null, null, null }, Votes(retracted)); // endi ovoz bermagan — yana yashirin
-        Assert.Equal(new int?[] { 0, 0, 0 }, Votes(await J(await a.Get($"/api/v1/chat/messages/{id}/poll"))));
+        Assert.Equal(new int?[] { null, null, null }, Votes(await J(await a.Get($"/api/v1/chat/messages/{id}/poll")))); // muallif ham ovozini qaytargan
 
         // Noto'g'ri variant; begona (Owner) ovoz bera olmaydi
         Assert.Equal(HttpStatusCode.BadRequest, (await b.Post($"/api/v1/chat/messages/{id}/vote", new { options = new[] { 3 } })).StatusCode);
@@ -243,6 +253,7 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await b.Post($"/api/v1/chat/messages/{id}/poll/close", new { })).StatusCode);
         var closed = await J(await a.Post($"/api/v1/chat/messages/{id}/poll/close", new { }));
         Assert.True(closed.GetProperty("closed").GetBoolean());
+        Assert.Equal(new int?[] { 0, 1, 0 }, Votes(closed)); // yopilgach muallif ovoz bermagan bo'lsa ham ko'radi
         Assert.Equal("poll_closed", (await J(await b.Post($"/api/v1/chat/messages/{id}/vote", new { options = new[] { 0 } }))).GetProperty("code").GetString());
 
         // So'rovnomani tahrirlab bo'lmaydi; o'chirilsa hammasi ketadi
@@ -268,7 +279,7 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var (_, _, a, _, b, _, conv) = await Pair();
         var m = await NewPoll(a, conv, new { question = "2+2?", options = new[] { "3", "4", "5" }, kind = "quiz", anonymous = false, correctOption = 1, explanation = "Oddiy arifmetika" });
         var id = m.GetProperty("id").GetInt64();
-        Assert.Equal(1, m.GetProperty("poll").GetProperty("correctOption").GetInt32()); // muallif biladi
+        Assert.Equal(JsonValueKind.Null, m.GetProperty("poll").GetProperty("correctOption").ValueKind); // muallifga ham ovozdan keyin (UAT AA20)
         var before = await J(await b.Get($"/api/v1/chat/messages/{id}/poll"));
         Assert.Equal(JsonValueKind.Null, before.GetProperty("correctOption").ValueKind);
         Assert.Equal(JsonValueKind.Null, before.GetProperty("explanation").ValueKind);
@@ -297,8 +308,9 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var (_, orgId, a, aId, b, bId, conv) = await Pair();
         var id = (await NewPoll(a, conv, new { question = "Rahbariyat yaxshimi?", options = new[] { "Ha", "Yo'q" }, kind = "poll", anonymous = true })).GetProperty("id").GetInt64();
         await b.Post($"/api/v1/chat/messages/{id}/vote", new { options = new[] { 1 } });
+        await a.Post($"/api/v1/chat/messages/{id}/vote", new { options = new[] { 0 } }); // muallif natijani ovozdan keyin ko'radi
         var seen = await J(await a.Get($"/api/v1/chat/messages/{id}/poll")); // muallif ham kim ekanini bilmaydi
-        Assert.Equal(new int?[] { 0, 1 }, Votes(seen));
+        Assert.Equal(new int?[] { 1, 1 }, Votes(seen));
         Assert.All(seen.GetProperty("options").EnumerateArray(), o => Assert.Equal(JsonValueKind.Null, o.GetProperty("voters").ValueKind));
         Assert.DoesNotContain(bId.ToString(), ByIdRaw(await a.Get($"/api/v1/chat/conversations/{conv}/messages")));
 
@@ -308,7 +320,7 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         await using var tx = await c.BeginTransactionAsync();
         await using (var s = new NpgsqlCommand($"set local role crm_app; select set_config('app.org_id', '{orgId}', true), set_config('app.user_id', '{aId}', true)", c, tx)) await s.ExecuteNonQueryAsync();
         await using (var q = new NpgsqlCommand($"select count(*) from chat_poll_votes where message_id = {id}", c, tx)) Assert.Equal(0L, (long)(await q.ExecuteScalarAsync())!);
-        await using (var q = new NpgsqlCommand($"select sum(votes)::bigint from chat_poll_counts(array[{id}]::bigint[])", c, tx)) Assert.Equal(1L, (long)(await q.ExecuteScalarAsync())!);
+        await using (var q = new NpgsqlCommand($"select sum(votes)::bigint from chat_poll_counts(array[{id}]::bigint[])", c, tx)) Assert.Equal(2L, (long)(await q.ExecuteScalarAsync())!);
         // To'g'ridan-to'g'ri ovoz yozish huquqi yo'q
         await using (var q = new NpgsqlCommand($"insert into chat_poll_votes(message_id, voter, option_idx, org_id) values ({id}, '\\x{new string('0', 64)}', 0, '{orgId}')", c, tx))
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => q.ExecuteNonQueryAsync())).SqlState);

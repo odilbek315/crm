@@ -766,8 +766,6 @@ const P: Record<string, Row> = {
   'ch.poll.voteToSee': ["Natijani ko'rish uchun ovoz bering", 'Проголосуйте, чтобы увидеть результаты', 'Vote to see the results'],
   'ch.poll.closesAt': ['{at} da yopiladi', 'Закроется {at}', 'Closes {at}'],
   'ch.poll.retract': ['Ovozni qaytarib olish', 'Отозвать голос', 'Retract vote'],
-  'ch.poll.showResults': ['Natijalar', 'Результаты', 'Results'],
-  'ch.poll.backToVote': ['Ovoz berishga qaytish', 'Вернуться к голосованию', 'Back to voting'],
   'ch.poll.close': ['Yopish', 'Закрыть', 'Close'],
   'ch.poll.closeConfirm': ["So'rovnomani yakunlaymizmi? Shundan keyin hech kim ovoz bera olmaydi.", 'Завершить опрос? После этого голосовать будет нельзя.', 'Close the poll? Nobody will be able to vote after that.'],
   'ch.poll.myChoice': ['mening tanlovim', 'мой выбор', 'my choice'],
