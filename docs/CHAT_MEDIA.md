@@ -45,9 +45,11 @@ type PollView = {
   correctOption: number | null;  // faqat viktorina, men ovoz berganimdan yoki yopilgandan keyin
   explanation: string | null;    // xuddi shunday
   closesAt: string | null; closed: boolean;
-  canClose: boolean;             // men yaratganman va hali ochiq
+  // "Yopish" tugmasi: message.senderId === myId && !closed (WS hammaga bir xil ko'rinish yuboradi, shuning uchun bu maydon yo'q)
 };
 ```
+
+WS `message.new`/`message.edited` dagi `poll` — hech kim ovoz bermagan holat (myVotes = []); har bir mijoz o'zinikini `GET /messages/{id}/poll` bilan oladi (`poll.updated` dan keyin).
 
 Ko'rinish qoidalari: `votes`/`totalVoters` — men ovoz berganimdan keyin yoki so'rovnoma yopilgandan keyin (aks holda null).
 `voters` — faqat ochiq (anonim emas) so'rovnomada va natijalar ko'rinadigan bo'lsa.
