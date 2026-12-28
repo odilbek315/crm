@@ -155,6 +155,9 @@ public class UploadSafetyTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         // nomi rasm, ichi dastur
         j = await Rejected(o, org, "rasmlar.zip", Zip(("rasm.jpg", [0x4D, 0x5A, 0x90, 0x00])), HttpStatusCode.UnprocessableEntity, "archive_blocked");
         Assert.Equal("rasm.jpg", j.GetProperty("detail").GetString());
+        // ikkinchi daraja ichki arxiv — antivirus bo'lsa ham rad (to'liq tekshirib bo'lmaydi)
+        j = await Rejected(o, org, "chuqur.zip", Zip(("a.zip", Zip(("b.zip", Zip(("c.txt", "a"u8.ToArray())))))), HttpStatusCode.UnprocessableEntity, "archive_blocked");
+        Assert.Equal("a.zip → b.zip: uninspectable", j.GetProperty("detail").GetString());
     }
 
     [Fact]
