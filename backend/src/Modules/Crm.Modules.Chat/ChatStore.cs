@@ -234,9 +234,18 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) { counts[(r.GetInt64(0), r.GetInt16(1))] = (int)r.GetInt64(2); total[r.GetInt64(0)] = (int)r.GetInt64(3); }
         }
-        // RLS: o'z ovozlari + anonim bo'lmagan so'rovnomalardagi boshqalarniki
+        // O'z ovozlarim — voter kaliti bilan (anonimda ham); boshqalarniki — RLS faqat anonim bo'lmagan so'rovnomalarnikini beradi
+        var myVotes = new List<(long Msg, int Opt)>();
+        if (viewer != Guid.Empty)
+        {
+            await using var q = Cmd("select message_id, option_idx from chat_poll_mine(@ids, @vs)", c, t);
+            q.Parameters.AddWithValue("ids", pids);
+            q.Parameters.AddWithValue("vs", pids.Select(id => crypto.Voter(org, id, viewer)).ToArray());
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) myVotes.Add((r.GetInt64(0), r.GetInt16(1)));
+        }
         var votes = new List<(long Msg, int Opt, Guid User)>();
-        await using (var q = Cmd("select message_id, option_idx, user_id from chat_poll_votes where message_id = any(@ids) order by created_at, user_id", c, t))
+        await using (var q = Cmd("select message_id, option_idx, user_id from chat_poll_votes where message_id = any(@ids) and user_id is not null order by created_at, user_id", c, t))
         {
             q.Parameters.AddWithValue("ids", pids);
             await using var r = await q.ExecuteReaderAsync(ct);
@@ -245,7 +254,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         var res = new Dictionary<long, PollView>();
         foreach (var (mid, m) in meta)
         {
-            var mine = votes.Where(v => v.Msg == mid && v.User == viewer).Select(v => v.Opt).Order().ToList();
+            var mine = myVotes.Where(v => v.Msg == mid).Select(v => v.Opt).Distinct().Order().ToList();
             var reveal = m.Closed || mine.Count > 0 || (viewer != Guid.Empty && viewer == m.By);
             var options = Enumerable.Range(0, m.Count).Select(i => new PollOptionView(texts.GetValueOrDefault((mid, i)) ?? "",
                 reveal ? counts.GetValueOrDefault((mid, i)) : null,
@@ -400,6 +409,9 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         }
         if (active)
         {
+            // Bir foydalanuvchining bir xabardagi reaksiyalari ketma-ket: chegara (10 ta) parallel so'rovlarda ham buzilmaydi
+            await using (var l = Cmd("select pg_advisory_xact_lock(hashtextextended(@m::text || ':' || @u::text, 31))", c, t))
+            { l.Parameters.AddWithValue("m", messageId); l.Parameters.AddWithValue("u", me); await l.ExecuteNonQueryAsync(ct); }
             await using var q = Cmd("""
                 insert into chat_reactions(message_id, user_id, emoji, org_id, conversation_id)
                 select @m, @u, @e, @o, @c where (select count(*) from chat_reactions where message_id = @m and user_id = @u) < @max
@@ -463,7 +475,11 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     }
 
     public async Task<(ChatError Error, PollView? Poll, Guid Conversation, List<Guid> Recipients)> Vote(Guid org, Guid me, long messageId, IReadOnlyList<int> options, CancellationToken ct)
-        => await PollAction(org, me, messageId, "select chat_poll_vote(@m, @x)", q => q.Parameters.AddWithValue("x", options.Select(o => (short)Math.Clamp(o, -1, 99)).ToArray()), ct);
+        => await PollAction(org, me, messageId, "select chat_poll_vote(@m, @x, @v)", q =>
+        {
+            q.Parameters.AddWithValue("x", options.Select(o => (short)Math.Clamp(o, -1, 99)).ToArray());
+            q.Parameters.AddWithValue("v", crypto.Voter(org, messageId, me));
+        }, ct);
 
     public async Task<(ChatError Error, PollView? Poll, Guid Conversation, List<Guid> Recipients)> ClosePoll(Guid org, Guid me, long messageId, CancellationToken ct)
         => await PollAction(org, me, messageId, "select chat_poll_close(@m)", null, ct);
@@ -509,7 +525,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     }
 
     // ---------- biriktirmalar ----------
-    public sealed record NewAttachment(Guid Id, string Kind, string Name, string ContentType, long Size, int? Width, int? Height, string StorageKey, string? ThumbKey, long? ThumbSize, string Sha256);
+    public sealed record NewAttachment(Guid Id, string Kind, string Name, string ContentType, long Size, int? Width, int? Height, string StorageKey, string? ThumbKey, long? ThumbSize);
     public sealed record AttachmentFile(Guid ConversationId, string Kind, string Name, string ContentType, long Size, string StorageKey, string? ThumbKey);
 
     /// <summary>Joriy korxona egallagan joy: hujjatlar + chat fayllari (kvota uchun; DocumentFiles.UsedBytes bilan bir xil hisob).</summary>
@@ -554,15 +570,15 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             if ((int)(await pq.ExecuteScalarAsync(ct))! >= maxPending) return ChatError.TooMany;
         }
         await using (var q = Cmd("""
-            insert into chat_attachments(id, org_id, conversation_id, uploader_id, kind, name_enc, content_type, size, width, height, storage_key, thumb_key, thumb_size, sha256)
-            values (@id, @o, @c, @u, @k, @n, @ct, @s, @w, @h, @key, @tk, @ts, @sha)
+            insert into chat_attachments(id, org_id, conversation_id, uploader_id, kind, name_enc, content_type, size, width, height, storage_key, thumb_key, thumb_size)
+            values (@id, @o, @c, @u, @k, @n, @ct, @s, @w, @h, @key, @tk, @ts)
             """, c, t))
         {
             q.Parameters.AddWithValue("id", a.Id); q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", me);
             q.Parameters.AddWithValue("k", a.Kind); q.Parameters.AddWithValue("n", crypto.Encrypt(org, conv, a.Name)); q.Parameters.AddWithValue("ct", a.ContentType);
             q.Parameters.AddWithValue("s", a.Size); q.Parameters.AddWithValue("w", (object?)a.Width ?? DBNull.Value); q.Parameters.AddWithValue("h", (object?)a.Height ?? DBNull.Value);
             q.Parameters.AddWithValue("key", a.StorageKey); q.Parameters.AddWithValue("tk", (object?)a.ThumbKey ?? DBNull.Value);
-            q.Parameters.AddWithValue("ts", (object?)a.ThumbSize ?? DBNull.Value); q.Parameters.AddWithValue("sha", a.Sha256);
+            q.Parameters.AddWithValue("ts", (object?)a.ThumbSize ?? DBNull.Value);
             await q.ExecuteNonQueryAsync(ct);
         }
         await t.CommitAsync(ct);

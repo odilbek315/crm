@@ -55,7 +55,35 @@ internal sealed class ChatBodyLimit(long max) : IRequestSizeLimitMetadata
 /// <summary>Foydalanuvchi bo'yicha sirpanuvchi oyna (yuklashlar uchun).</summary>
 public sealed class ChatUploadLimiter(ChatOptions o)
 {
+    /// <summary>Bir vaqtda: bitta foydalanuvchi 3 ta, butun server 32 ta yuklash (sekin "tomchilatib" yuborish bilan diskni to'ldirmaslik uchun).</summary>
+    public const int PerUserConcurrent = 3, GlobalConcurrent = 32;
+    /// <summary>Bitta yuklashning umumiy muddati.</summary>
+    public static readonly TimeSpan UploadTimeout = TimeSpan.FromMinutes(10);
+
     private readonly ConcurrentDictionary<Guid, Queue<DateTime>> _hits = new();
+    private readonly ConcurrentDictionary<Guid, int> _active = new();
+    private int _total;
+
+    /// <summary>Joy bo'lsa — bo'shatuvchi obyekt, aks holda null.</summary>
+    public IDisposable? TryEnter(Guid user)
+    {
+        if (Interlocked.Increment(ref _total) > GlobalConcurrent) { Interlocked.Decrement(ref _total); return null; }
+        var n = _active.AddOrUpdate(user, 1, (_, v) => v + 1);
+        if (n > PerUserConcurrent) { Release(user); return null; }
+        return new Slot(this, user);
+    }
+
+    private void Release(Guid user)
+    {
+        _active.AddOrUpdate(user, 0, (_, v) => Math.Max(0, v - 1));
+        Interlocked.Decrement(ref _total);
+    }
+
+    private sealed class Slot(ChatUploadLimiter l, Guid u) : IDisposable
+    {
+        private int _done;
+        public void Dispose() { if (Interlocked.Exchange(ref _done, 1) == 0) l.Release(u); }
+    }
 
     public bool Allow(Guid user)
     {
@@ -193,6 +221,11 @@ public static class ChatFiles
         var boundary = HeaderUtilities.RemoveQuotes(mt.Boundary).Value;
         if (string.IsNullOrEmpty(boundary) || boundary.Length > 200) return Problem(400, "Multipart chegarasi noto'g'ri");
         if (!rl.Allow(a.UserId)) return Problem(429, "Juda ko'p fayl yuklanyapti, biroz kuting", "rate_limited");
+        using var slot = rl.TryEnter(a.UserId);
+        if (slot is null) return Problem(429, "Bir vaqtda juda ko'p fayl yuklanyapti, biroz kuting", "rate_limited");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(ChatUploadLimiter.UploadTimeout);
+        ct = deadline.Token;
         var pending = await store.PendingCount(a.OrgId, a.UserId, id, ct);
         if (pending is null) return Problem(404, "Suhbat topilmadi");
         if (pending >= co.MaxPendingAttachments) return Problem(429, "Yuborilmagan fayllar juda ko'p — avval yuboring yoki bekor qiling", "too_many_pending");
@@ -200,7 +233,7 @@ public static class ChatFiles
         long? remaining = quota is { } q0 ? q0 - await store.StorageUsed(a.OrgId, a.UserId, ct) : null;
         if (remaining <= 0) return Problem(402, "Fayl joyi kvotasi tugadi", "storage_quota");
 
-        string? fileName = null, sha = null;
+        string? fileName = null;
         long size = 0;
         var head = new byte[16]; var headLen = 0;
         var work = opt.WorkDir();
@@ -217,7 +250,6 @@ public static class ChatFiles
             fileName = SafeName(cd.FileNameStar.HasValue ? cd.FileNameStar.Value : HeaderUtilities.RemoveQuotes(cd.FileName).Value);
             var ext = Path.GetExtension(fileName).ToLowerInvariant();
             if (opt.Blocked.Contains(ext)) return Problem(400, $"\"{ext}\" turidagi fayllarni yuborib bo'lmaydi", "blocked_type");
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buf = ArrayPool<byte>.Shared.Rent(81920);
             try
             {
@@ -228,12 +260,10 @@ public static class ChatFiles
                     if (size > opt.MaxUploadBytes) return Problem(413, $"Fayl {opt.MaxUploadMb} MB dan katta bo'lmasligi kerak", "file_too_large");
                     if (remaining is { } rem && size > rem) return Problem(402, "Fayl joyi kvotasi tugadi", "storage_quota");
                     if (headLen < head.Length) { var k = Math.Min(n, head.Length - headLen); Array.Copy(buf, 0, head, headLen, k); headLen += k; }
-                    hash.AppendData(buf, 0, n);
                     await tmp.WriteAsync(buf.AsMemory(0, n), ct);
                 }
             }
             finally { ArrayPool<byte>.Shared.Return(buf); }
-            sha = Convert.ToHexStringLower(hash.GetHashAndReset());
         }
         if (fileName is null) return Problem(400, "Fayl yuborilmadi");
         if (size == 0) return Problem(400, "Fayl bo'sh");
@@ -281,7 +311,7 @@ public static class ChatFiles
             if (img is not null) await PutEncrypted(storage, thumbKey!, new MemoryStream(img.Thumbnail, writable: false), img.Thumbnail.LongLength, fileKey, Aad(attId, true), work, ct);
 
             var err = await store.AddAttachment(a.OrgId, a.UserId, id, new(attId, kind, name, contentType, storedSize, img?.Width, img?.Height, key, thumbKey,
-                img?.Thumbnail.LongLength, img is null ? sha! : Convert.ToHexStringLower(SHA256.HashData(img.Image))), quota, co.MaxPendingAttachments, ct);
+                img?.Thumbnail.LongLength), quota, co.MaxPendingAttachments, ct);
             if (err != ChatError.None)
             {
                 await ChatEndpoints.DeleteFiles(storage, lf, thumbKey is null ? [key] : [key, thumbKey]);

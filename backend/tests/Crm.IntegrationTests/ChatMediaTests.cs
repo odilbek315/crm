@@ -310,8 +310,20 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         await using (var q = new NpgsqlCommand($"select count(*) from chat_poll_votes where message_id = {id}", c, tx)) Assert.Equal(0L, (long)(await q.ExecuteScalarAsync())!);
         await using (var q = new NpgsqlCommand($"select sum(votes)::bigint from chat_poll_counts(array[{id}]::bigint[])", c, tx)) Assert.Equal(1L, (long)(await q.ExecuteScalarAsync())!);
         // To'g'ridan-to'g'ri ovoz yozish huquqi yo'q
-        await using (var q = new NpgsqlCommand($"insert into chat_poll_votes(message_id, user_id, option_idx, org_id) values ({id}, '{aId}', 0, '{orgId}')", c, tx))
+        await using (var q = new NpgsqlCommand($"insert into chat_poll_votes(message_id, voter, option_idx, org_id) values ({id}, '\\x{new string('0', 64)}', 0, '{orgId}')", c, tx))
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => q.ExecuteNonQueryAsync())).SqlState);
+        await tx.RollbackAsync();
+
+        // B o'zini ko'rsatib (app.user_id = B) ham o'z anonim ovozini SQL orqali ko'ra olmaydi — kalit (HMAC) faqat serverda
+        await using var tx2 = await c.BeginTransactionAsync();
+        await using (var s = new NpgsqlCommand($"set local role crm_app; select set_config('app.org_id', '{orgId}', true), set_config('app.user_id', '{bId}', true)", c, tx2)) await s.ExecuteNonQueryAsync();
+        await using (var q = new NpgsqlCommand($"select count(*) from chat_poll_votes where message_id = {id}", c, tx2)) Assert.Equal(0L, (long)(await q.ExecuteScalarAsync())!);
+        await tx2.RollbackAsync();
+        // Bazaning o'zida ham (superuser) anonim ovoz foydalanuvchiga bog'lanmagan
+        await using (var q = new NpgsqlCommand($"select count(*) from chat_poll_votes where message_id = {id} and user_id is not null", c)) Assert.Equal(0L, (long)(await q.ExecuteScalarAsync())!);
+        // ...lekin ilova orqali B o'z tanlovini ko'radi
+        var bView = await ApiClient.Json(await b.Get($"/api/v1/chat/messages/{id}/poll"));
+        Assert.Equal(1, bView.GetProperty("myVotes").GetArrayLength());
     }
 
     static string ByIdRaw(HttpResponseMessage r) => r.Content.ReadAsStringAsync().GetAwaiter().GetResult();

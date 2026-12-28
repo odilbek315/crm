@@ -19,7 +19,6 @@ create table chat_attachments (
   storage_key text not null,
   thumb_key text,
   thumb_size bigint,
-  sha256 text not null,
   created_at timestamptz not null default now(),
   foreign key (conversation_id, org_id) references chat_conversations(id, org_id) on delete cascade,
   check ((thumb_key is null) = (thumb_size is null)),
@@ -39,7 +38,8 @@ create policy a_update on chat_attachments for update
   using (org_id = app_org_id() and uploader_id = app_user_id() and message_id is null)
   with check (org_id = app_org_id() and uploader_id = app_user_id() and chat_is_member(conversation_id, app_user_id())
     and exists (select 1 from chat_messages m where m.id = message_id and m.conversation_id = chat_attachments.conversation_id and m.sender_id = app_user_id() and m.deleted_at is null));
-create policy a_delete on chat_attachments for delete using (org_id = app_org_id() and uploader_id = app_user_id());
+create policy a_delete on chat_attachments for delete
+  using (org_id = app_org_id() and uploader_id = app_user_id() and message_id is null and chat_is_member(conversation_id, app_user_id()));
 
 -- ---------- reaksiyalar ----------
 create table chat_reactions (
@@ -87,13 +87,16 @@ create table chat_poll_options (
   text_enc bytea not null,
   primary key (message_id, idx)
 );
+-- Ovoz beruvchi kaliti voter = HMAC(server kaliti, so'rovnoma + foydalanuvchi): kalit bazada YO'Q (muhitdagi Auth:DataKey'dan).
+-- Anonim so'rovnomada user_id saqlanmaydi — baza nusxasi yoki to'g'ridan-to'g'ri SQL bilan ham kim nimaga ovoz bergani aniqlanmaydi.
 create table chat_poll_votes (
   message_id bigint not null references chat_polls(message_id) on delete cascade,
-  user_id uuid not null references users(id),
+  voter bytea not null check (length(voter) = 32),
+  user_id uuid references users(id),       -- faqat anonim bo'lmagan so'rovnomada
   option_idx smallint not null,
   org_id uuid not null references organizations(id),
   created_at timestamptz not null default now(),
-  primary key (message_id, user_id, option_idx),
+  primary key (message_id, voter, option_idx),
   foreign key (message_id, option_idx) references chat_poll_options(message_id, idx) on delete cascade
 );
 
@@ -105,27 +108,28 @@ create policy p_select on chat_polls for select using (org_id = app_org_id() and
 create policy p_insert on chat_polls for insert
   with check (org_id = app_org_id() and created_by = app_user_id() and chat_is_member(conversation_id, app_user_id())
     and exists (select 1 from chat_messages m where m.id = message_id and m.conversation_id = chat_polls.conversation_id and m.sender_id = app_user_id() and m.kind = 'poll'));
-create policy p_delete on chat_polls for delete using (org_id = app_org_id() and created_by = app_user_id());
 
 create policy o_select on chat_poll_options for select
   using (org_id = app_org_id() and exists (select 1 from chat_polls p where p.message_id = chat_poll_options.message_id));
 create policy o_insert on chat_poll_options for insert
   with check (org_id = app_org_id() and exists (select 1 from chat_polls p where p.message_id = chat_poll_options.message_id and p.created_by = app_user_id() and chat_poll_options.idx < p.option_count));
 
--- Ovozlar: o'z ovozi har doim; boshqalarniki — faqat anonim bo'lmagan so'rovnomada. Ovoz berish/yopish faqat funksiyalar orqali.
+-- Ovozlar: to'g'ridan-to'g'ri faqat anonim bo'lmagan so'rovnomaniki (a'zoga). O'z ovozi — chat_poll_mine (voter kaliti bilan).
 create policy v_select on chat_poll_votes for select
-  using (org_id = app_org_id() and (user_id = app_user_id()
-    or exists (select 1 from chat_polls p where p.message_id = chat_poll_votes.message_id and not p.anonymous)));
+  using (org_id = app_org_id() and user_id is not null
+    and exists (select 1 from chat_polls p where p.message_id = chat_poll_votes.message_id and not p.anonymous));
 
 create function chat_poll_is_closed(p chat_polls) returns boolean language sql stable as
 $$ select p.closed_at is not null or (p.closes_at is not null and p.closes_at <= now()) $$;
 
--- Ovoz berish (eski ovozlar almashtiriladi). Xatolar: P0002 topilmadi, 22023 noto'g'ri variant, 55000 yopilgan, 23505 viktorinada qayta ovoz.
-create function chat_poll_vote(p_msg bigint, p_options smallint[]) returns void
+-- Ovoz berish (eski ovozlar almashtiriladi). p_voter — ilova hisoblagan HMAC. Xatolar: P0002 topilmadi, 22023 noto'g'ri variant,
+-- 55000 yopilgan, 23505 viktorinada qayta ovoz.
+create function chat_poll_vote(p_msg bigint, p_options smallint[], p_voter bytea) returns void
 language plpgsql security definer set search_path = public, pg_temp as
 $$
 declare v_me uuid := app_user_id(); v_org uuid := app_org_id(); p chat_polls; v_opts smallint[];
 begin
+  if p_voter is null or length(p_voter) <> 32 then raise exception 'chat: voter kaliti' using errcode = '22023'; end if;
   select * into p from chat_polls where message_id = p_msg and org_id = v_org for update;
   if not found or not chat_is_member(p.conversation_id, v_me)
      or exists (select 1 from chat_messages m where m.id = p_msg and m.deleted_at is not null) then
@@ -136,13 +140,24 @@ begin
   if exists (select 1 from unnest(v_opts) o where o < 0 or o >= p.option_count) then raise exception 'chat: noto''g''ri variant' using errcode = '22023'; end if;
   if p.kind = 'quiz' then
     if cardinality(v_opts) <> 1 then raise exception 'chat: viktorinada bitta javob' using errcode = '22023'; end if;
-    if exists (select 1 from chat_poll_votes where message_id = p_msg and user_id = v_me) then raise exception 'chat: javob berilgan' using errcode = '23505'; end if;
+    if exists (select 1 from chat_poll_votes where message_id = p_msg and voter = p_voter) then raise exception 'chat: javob berilgan' using errcode = '23505'; end if;
   elsif not p.multiple and cardinality(v_opts) > 1 then
     raise exception 'chat: bitta variant' using errcode = '22023';
   end if;
-  delete from chat_poll_votes where message_id = p_msg and user_id = v_me;
-  insert into chat_poll_votes(message_id, user_id, option_idx, org_id) select p_msg, v_me, o, v_org from unnest(v_opts) o;
+  delete from chat_poll_votes where message_id = p_msg and voter = p_voter;
+  insert into chat_poll_votes(message_id, voter, user_id, option_idx, org_id)
+    select p_msg, p_voter, case when p.anonymous then null else v_me end, o, v_org from unnest(v_opts) o;
 end $$;
+
+-- O'z ovozlarim: (so'rovnoma, voter) juftlari bo'yicha, faqat a'zo bo'lgan so'rovnomalar
+create function chat_poll_mine(p_msgs bigint[], p_voters bytea[]) returns table(message_id bigint, option_idx smallint)
+language sql stable security definer set search_path = public, pg_temp as
+$$
+  select v.message_id, v.option_idx
+    from unnest(p_msgs, p_voters) as k(msg, voter)
+    join chat_polls p on p.message_id = k.msg and p.org_id = app_org_id() and chat_is_member(p.conversation_id, app_user_id())
+    join chat_poll_votes v on v.message_id = k.msg and v.voter = k.voter
+$$;
 
 create function chat_poll_close(p_msg bigint) returns void
 language plpgsql security definer set search_path = public, pg_temp as
@@ -158,8 +173,8 @@ end $$;
 create function chat_poll_counts(p_msgs bigint[]) returns table(message_id bigint, option_idx smallint, votes bigint, voters bigint)
 language sql stable security definer set search_path = public, pg_temp as
 $$
-  select o.message_id, o.idx, count(v.user_id),
-         (select count(distinct x.user_id) from chat_poll_votes x where x.message_id = o.message_id)
+  select o.message_id, o.idx, count(v.voter),
+         (select count(distinct x.voter) from chat_poll_votes x where x.message_id = o.message_id)
     from chat_polls p join chat_poll_options o on o.message_id = p.message_id
     left join chat_poll_votes v on v.message_id = o.message_id and v.option_idx = o.idx
    where p.message_id = any(p_msgs) and p.org_id = app_org_id() and chat_is_member(p.conversation_id, app_user_id())
@@ -172,7 +187,7 @@ language plpgsql security definer set search_path = public, pg_temp as
 $$
 declare v_me uuid := app_user_id(); v_org uuid := app_org_id();
 begin
-  if not exists (select 1 from chat_messages m where m.id = p_msg and m.org_id = v_org and m.sender_id = v_me) then
+  if not exists (select 1 from chat_messages m where m.id = p_msg and m.org_id = v_org and m.sender_id = v_me and chat_is_member(m.conversation_id, v_me)) then
     raise exception 'chat: xabar topilmadi' using errcode = 'P0002';
   end if;
   delete from chat_reactions r where r.message_id = p_msg;
@@ -188,7 +203,7 @@ $$ select coalesce(sum(size + coalesce(thumb_size, 0)), 0)::bigint from chat_att
 -- Fon tozalovchisi: muddati o'tgan yuborilmagan biriktirmalar (korxona kontekstisiz ishlaydi)
 create function chat_sweep_pending(p_older_than interval) returns table(storage_key text, thumb_key text)
 language sql security definer set search_path = public, pg_temp as
-$$ delete from chat_attachments a where a.message_id is null and a.created_at < now() - p_older_than returning a.storage_key, a.thumb_key $$;
+$$ delete from chat_attachments a where a.message_id is null and a.created_at < now() - greatest(p_older_than, interval '24 hours') returning a.storage_key, a.thumb_key $$;
 
 -- Tarif foydalanishi: fayl joyiga chat fayllari ham kiradi (hujjatlar + chat, MB)
 create or replace function org_usage(p_org uuid) returns jsonb language sql stable security definer set search_path = pg_catalog, public as $$
@@ -206,10 +221,10 @@ $$;
 grant select, insert, delete on chat_attachments to crm_app;
 grant update (message_id, position) on chat_attachments to crm_app;
 grant select, insert, delete on chat_reactions to crm_app;
-grant select, insert, delete on chat_polls to crm_app;
+grant select, insert on chat_polls to crm_app;
 grant select, insert on chat_poll_options to crm_app;
 grant select on chat_poll_votes to crm_app;
-grant execute on function chat_poll_vote(bigint, smallint[]), chat_poll_close(bigint), chat_poll_counts(bigint[]),
+grant execute on function chat_poll_vote(bigint, smallint[], bytea), chat_poll_close(bigint), chat_poll_counts(bigint[]), chat_poll_mine(bigint[], bytea[]),
   chat_message_purge(bigint), chat_storage_used(), chat_sweep_pending(interval) to crm_app;
-revoke execute on function chat_poll_vote(bigint, smallint[]), chat_poll_close(bigint), chat_poll_counts(bigint[]),
+revoke execute on function chat_poll_vote(bigint, smallint[], bytea), chat_poll_close(bigint), chat_poll_counts(bigint[]), chat_poll_mine(bigint[], bytea[]),
   chat_message_purge(bigint), chat_storage_used(), chat_sweep_pending(interval) from public;

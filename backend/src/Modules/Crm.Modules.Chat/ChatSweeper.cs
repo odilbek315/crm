@@ -15,6 +15,7 @@ public sealed class ChatSweeper(IServiceProvider sp, IConfiguration cfg, ILogger
     {
         var seconds = cfg.GetValue("Chat:SweepSeconds", 3600);
         if (seconds <= 0) return;
+        PurgeTemp(TimeSpan.Zero); // ishga tushganda: oldingi jarayondan qolgan (ochiq) vaqtinchalik fayllar
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
@@ -23,8 +24,22 @@ public sealed class ChatSweeper(IServiceProvider sp, IConfiguration cfg, ILogger
         }
     }
 
+    /// <summary>Vaqtinchalik yuklash papkasidagi eski fayllarni o'chiradi (jarayon to'satdan to'xtasa DeleteOnClose ishlamaydi).</summary>
+    public int PurgeTemp(TimeSpan olderThan)
+    {
+        var dir = sp.GetRequiredService<ChatFileOptions>().WorkDir();
+        var n = 0;
+        foreach (var f in new DirectoryInfo(dir).EnumerateFiles())
+        {
+            if (f.LastWriteTimeUtc > DateTime.UtcNow - olderThan) continue;
+            try { f.Delete(); n++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        return n;
+    }
+
     public async Task<int> RunOnce(CancellationToken ct = default)
     {
+        PurgeTemp(ChatUploadLimiter.UploadTimeout + TimeSpan.FromMinutes(5));
         var keys = await sp.GetRequiredService<ChatStore>().SweepPending(PendingLifetime, ct);
         var storage = sp.GetRequiredService<IFileStorage>();
         foreach (var k in keys)

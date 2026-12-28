@@ -40,8 +40,8 @@ public sealed class DataExportOptions
     public int PollSeconds { get; set; } = 15;
     /// <summary>JSON bilan birga har jadval uchun CSV ham.</summary>
     public bool IncludeCsv { get; set; }
-    /// <summary>Eksportga kirmaydigan jadvallar (ichki navbatlar, sessiyalar).</summary>
-    public string ExcludeTables { get; set; } = "sessions,data_exports,audit_anchors,tenant_ping,telegram_link_codes,automation_events,webhook_deliveries";
+    /// <summary>Eksportga kirmaydigan jadvallar (ichki navbatlar, sessiyalar; chat — shaxsiy yozishmalar, faqat a'zolariga tegishli).</summary>
+    public string ExcludeTables { get; set; } = "sessions,data_exports,audit_anchors,tenant_ping,telegram_link_codes,automation_events,webhook_deliveries,chat_conversations,chat_members,chat_messages,chat_attachments,chat_reactions,chat_polls,chat_poll_options,chat_poll_votes";
     /// <summary>Qo'shimcha chiqarib tashlanadigan ustunlar. bytea (xesh, shifrlangan sir) va nomida secret/password/token/_hash/_enc bo'lganlar doim chiqariladi.</summary>
     public string ExcludeColumns { get; set; } = "hook_id";
 }

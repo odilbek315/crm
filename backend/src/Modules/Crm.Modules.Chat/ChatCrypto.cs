@@ -31,6 +31,17 @@ public sealed class ChatCrypto(ChatOptions o)
     public byte[] FileKey(Guid orgId) =>
         HKDF.DeriveKey(HashAlgorithmName.SHA256, SHA256.HashData(Encoding.UTF8.GetBytes(o.DataKey)), 32, salt: orgId.ToByteArray(), info: "crm-chat-file-v1"u8.ToArray());
 
+    /// <summary>So'rovnomadagi ovoz beruvchi kaliti: HMAC(korxona kaliti, so'rovnoma + foydalanuvchi). Kalit bazada yo'q — anonim ovozlarni
+    /// baza nusxasi yoki to'g'ridan-to'g'ri SQL orqali foydalanuvchiga bog'lab bo'lmaydi.</summary>
+    public byte[] Voter(Guid orgId, long pollMessageId, Guid userId)
+    {
+        var key = HKDF.DeriveKey(HashAlgorithmName.SHA256, SHA256.HashData(Encoding.UTF8.GetBytes(o.DataKey)), 32, salt: orgId.ToByteArray(), info: "crm-chat-voter-v1"u8.ToArray());
+        Span<byte> data = stackalloc byte[24];
+        BitConverter.TryWriteBytes(data[..8], pollMessageId);
+        userId.TryWriteBytes(data[8..]);
+        return HMACSHA256.HashData(key, data);
+    }
+
     public byte[] Encrypt(Guid orgId, Guid conversationId, string text)
     {
         var nonce = RandomNumberGenerator.GetBytes(12);
