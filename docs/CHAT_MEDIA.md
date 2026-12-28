@@ -29,7 +29,7 @@ type MessageView = {
   reactions: ReactionView[];      // har doim massiv; birinchi qo'yilgan vaqt tartibida
   poll: PollView | null;          // kind === 'poll' bo'lsa
 };
-type ReplyPreview = { id: number; senderId: string; snippet: string /* ≤120 belgi */; deleted: boolean; kind: 'text'|'poll'; attachments: number };
+type ReplyPreview = { id: number; senderId: string; snippet: string /* ≤120 belgi */; deleted: boolean; kind: 'text'|'poll'; attachments: number; images: number /* attachments ichidan rasmlar */ };
 type AttachmentView = {
   id: string; kind: 'image' | 'file';
   name: string; contentType: string; size: number;

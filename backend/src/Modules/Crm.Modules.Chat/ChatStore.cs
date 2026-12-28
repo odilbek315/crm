@@ -132,7 +132,8 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         {
             await using var q = Cmd("""
                 select m.id, m.sender_id, m.body_enc, m.kind, m.deleted_at is not null, m.conversation_id,
-                       (select count(*) from chat_attachments a where a.message_id = m.id)::int
+                       (select count(*) from chat_attachments a where a.message_id = m.id)::int,
+                       (select count(*) from chat_attachments a where a.message_id = m.id and a.kind = 'image')::int
                 from chat_messages m where m.id = any(@ids)
                 """, c, t);
             q.Parameters.AddWithValue("ids", replyIds);
@@ -141,7 +142,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             {
                 var deleted = r.GetBoolean(4);
                 var text = deleted ? "" : crypto.Decrypt(org, r.GetGuid(5), (byte[])r[2]);
-                replies[r.GetInt64(0)] = new(r.GetInt64(0), r.GetGuid(1), Snippet(text), deleted, r.GetString(3), deleted ? 0 : r.GetInt32(6));
+                replies[r.GetInt64(0)] = new(r.GetInt64(0), r.GetGuid(1), Snippet(text), deleted, r.GetString(3), deleted ? 0 : r.GetInt32(6), deleted ? 0 : r.GetInt32(7));
             }
         }
 

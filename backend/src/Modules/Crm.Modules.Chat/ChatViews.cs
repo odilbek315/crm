@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Crm.Modules.Chat;
 
-public sealed record ReplyPreview(long Id, Guid SenderId, string Snippet, bool Deleted, string Kind, int Attachments);
+public sealed record ReplyPreview(long Id, Guid SenderId, string Snippet, bool Deleted, string Kind, int Attachments, int Images);
 public sealed record AttachmentView(Guid Id, string Kind, string Name, string ContentType, long Size, int? Width, int? Height, bool HasThumb);
 public sealed record ReactionView(string Emoji, List<Guid> UserIds);
 public sealed record PollOptionView(string Text, int? Votes, List<Guid>? Voters);
