@@ -41,6 +41,10 @@ public static class ChatServiceExtensions
         s.AddSingleton<ChatHub>();
         s.AddHostedService(sp => sp.GetRequiredService<ChatHub>());
         s.AddSingleton<Crm.SharedKernel.IRealtime>(sp => sp.GetRequiredService<ChatHub>());
+        s.AddSingleton(ChatFileOptions.From(cfg));
+        s.AddSingleton<ChatUploadLimiter>();
+        s.AddSingleton<ChatSweeper>();
+        s.AddHostedService(sp => sp.GetRequiredService<ChatSweeper>());
         return s;
     }
 }
@@ -67,6 +71,7 @@ public static class ChatEndpoints
         g.MapGet("/messages/{id:long}/poll", GetPoll).RequirePermission("chat.use");
         g.MapPost("/messages/{id:long}/vote", Vote).RequirePermission("chat.use");
         g.MapPost("/messages/{id:long}/poll/close", ClosePoll).RequirePermission("chat.use");
+        g.MapChatFiles(api.ServiceProvider);
     }
 
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);

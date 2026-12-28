@@ -12,6 +12,10 @@ public sealed class ChatOptions
     public int RevalidateSeconds { get; set; } = 20;
     public int SendsPerWindow { get; set; } = 30;
     public int SendWindowSeconds { get; set; } = 10;
+    /// <summary>Bitta foydalanuvchining bitta suhbatdagi yuborilmagan fayllari chegarasi.</summary>
+    public int MaxPendingAttachments { get; set; } = 30;
+    /// <summary>Daqiqasiga yuklashlar (foydalanuvchi bo'yicha).</summary>
+    public int UploadsPerMinute { get; set; } = 40;
 }
 
 /// <summary>
@@ -22,6 +26,10 @@ public sealed class ChatCrypto(ChatOptions o)
 {
     private byte[] KeyFor(Guid orgId) =>
         HKDF.DeriveKey(HashAlgorithmName.SHA256, SHA256.HashData(Encoding.UTF8.GetBytes(o.DataKey)), 32, salt: orgId.ToByteArray(), info: "crm-chat-v1"u8.ToArray());
+
+    /// <summary>Chat fayllari uchun alohida kalit (matn kalitidan mustaqil). AAD — biriktirma id'si.</summary>
+    public byte[] FileKey(Guid orgId) =>
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, SHA256.HashData(Encoding.UTF8.GetBytes(o.DataKey)), 32, salt: orgId.ToByteArray(), info: "crm-chat-file-v1"u8.ToArray());
 
     public byte[] Encrypt(Guid orgId, Guid conversationId, string text)
     {

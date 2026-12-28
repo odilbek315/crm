@@ -105,6 +105,7 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseSetting("Automation:PollSeconds", "0");
         b.UseSetting("DataExport:PollSeconds", "0");
         b.UseSetting("DataRights:PollSeconds", "0");
+        b.UseSetting("Chat:SweepSeconds", "0");
         // Har fabrika uchun alohida fayl ildizi (testlar bir-birining fayllarini ko'rmaydi)
         b.UseSetting("Storage:Local:Root", StorageRoot);
         b.UseSetting("Storage:TempDir", Path.Combine(StorageRoot, "_tmp"));

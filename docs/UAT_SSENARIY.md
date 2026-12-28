@@ -404,6 +404,47 @@ Profil: o'ng yuqoridagi ism → **Profil**. Rasm, ism va "O'zim haqimda" hamma k
 | Z23 | — | Z1–Z12 ni **yorug'** va qorong'i mavzuda, telefon o'lchamida (≈375 px) | Matnlar o'qiladi, hech narsa ekrandan chiqib ketmaydi, kesish oynasi barmoq bilan ishlaydi | |
 | Z24 | — | Z1, Z9 ni RU, EN, ЎЗ tillarida | Hamma yozuv tarjima qilingan, kalit nomlari ("pf.…") ko'rinmaydi | |
 
+## AA. Chat: rasm, fayl, emoji, reaksiya, javob, so'rovnoma (2026-12-28, `feat/chat-media`)
+
+Hammasi chat ichida. Sinov uchun **S1 ↔ MEN** shaxsiy suhbati va **S1, MEN, BUX** guruhi ishlatiladi.
+Xavfsizlik sinovi uchun **EICAR** test fayli: Bloknotda quyidagi bitta qatorni yozib `eicar.txt` deb saqlang (bu haqiqiy virus emas —
+barcha antiviruslar uni "test virusi" deb taniydi; kompyuteringiz antivirusi uni o'chirib yuborsa, o'sha ham normal):
+`X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*`
+
+| ID | Kim | Qadam | Kutilgan natija | ✅/❌ |
+|---|---|---|---|---|
+| AA1 | S1 | 📎 → telefon/kompyuterdan 3 ta rasm + 1 ta PDF, izoh yozib yuborish | Yuklanish foizi ko'rinadi; xabarda rasmlar to'r ko'rinishida, PDF nomi va hajmi bilan | |
+| AA2 | MEN | Rasmni bosish | Katta ko'rinish: ← → (yoki barmoq bilan surish) bilan boshqa rasmlar, Esc/✕ yopadi, "Yuklab olish" ishlaydi | |
+| AA3 | MEN | PDF ni bosish | Fayl **yuklab olinadi** (brauzerda ochilmaydi), nomi to'g'ri | |
+| AA4 | S1 | Rasmni suhbat oynasiga sudrab tashlash; boshqa safar skrinshotni Ctrl+V | Ikkala usulda ham fayl yuborishga tayyorlanadi | |
+| AA5 | S1 | Telefonda olingan (joylashuvi yoqilgan) rasmni yuborish; MEN uni yuklab olib xususiyatlariga qarash | Joylashuv/GPS va kamera ma'lumotlari **yo'q** (server rasmni qayta ishlaydi) | |
+| AA6 | S1 | 11 ta fayl tanlash | 10 tadan ortig'i qabul qilinmaydi (xabar chiqadi) | |
+| AA7 | S1 | 25 MB dan katta fayl | "Fayl 25 MB dan katta bo'lmasligi kerak", yuborilmaydi | |
+| AA8 | S1 | `.exe` yoki `.bat` fayl | "…turidagi fayllarni yuborib bo'lmaydi" | |
+| AA9 | S1 | `eicar.txt` (yuqoridagi test fayli) | "Faylda zararli kod aniqlandi — yuborilmadi"; MEN hech narsa olmaydi | |
+| AA10 | S1 | `.exe` faylning nomini `hisobot.pdf` ga o'zgartirib yuborish | "Bu fayl dastur (bajariladigan fayl) — yuborib bo'lmaydi" | |
+| AA11 | S1 | Makrosli Excel (`.xlsm`) yoki ichida `.exe` bo'lgan `.zip` | Makros / arxiv ichidagi taqiqlangan fayl haqida xabar, yuborilmaydi | |
+| AA12 | S1 | Rasmli xabarni o'chirish | MEN da "Xabar o'chirildi"; eski rasm havolasi ochilmaydi | |
+| AA13 | OWN | (suhbatda yo'q) S1–MEN suhbatidagi rasm manzilini (AA2 da MEN brauzeridan nusxa) ochishga urinish | "Topilmadi" — Owner ham ko'rmaydi | |
+| AA14 | S1 | 😊 tugmasi → qidiruvda "kul" / "smile" → emoji tanlash | Emoji kursor turgan joyga qo'yiladi; keyingi safar "Yaqinda" bo'limida | |
+| AA15 | MEN | Xabar ustiga sichqoncha (telefonda — bosib turish) → 👍 | Xabar ostida "👍 1"; S1 **sahifani yangilamasdan** ko'radi | |
+| AA16 | MEN | O'sha 👍 ni qayta bosish | Reaksiya olinadi, S1 da ham yo'qoladi | |
+| AA17 | S1 | "+" orqali boshqa emoji; reaksiya ustiga olib borish | Kim qo'yganining ismi ko'rinadi | |
+| AA18 | MEN | Xabarga "Javob berish" → yozib yuborish | Xabar ustida asl xabardan parcha; uni bosganda asl xabarga o'tadi va u bir lahza ajralib turadi | |
+| AA19 | MEN | Ancha eski xabarga javob bergan xabardagi parchani bosish | Eski xabarlar yuklanib, asl xabarga o'tadi | |
+| AA20 | S1 | 📊 → So'rovnoma: savol, 3 variant, "bir nechta tanlash" yoqilgan, ochiq (anonim emas) | Guruhda so'rovnoma; ovoz bermaganlar natijani ko'rmaydi | |
+| AA21 | MEN, BUX | Ovoz berish | Foizlar, soni, kim nimaga bergani; S1 sahifani yangilamasdan ko'radi | |
+| AA22 | MEN | Ovozni qaytarib olish / almashtirish | Natija yangilanadi | |
+| AA23 | S1 | Anonim so'rovnoma; MEN ovoz beradi | Hammada (S1 da ham) faqat soni, **kim** bergani hech kimda ko'rinmaydi | |
+| AA24 | S1 | Viktorina: savol, 3 variant, to'g'ri javob, izoh | MEN javob bermaguncha to'g'ri javob ko'rinmaydi | |
+| AA25 | MEN | Noto'g'ri javobni tanlash | ✗ meniki, ✓ to'g'risi, izoh ko'rinadi; javobni o'zgartirib bo'lmaydi | |
+| AA26 | S1 | So'rovnomani "Yopish"; MEN ovoz berishga urinadi | "Yakunlangan"; ovoz berib bo'lmaydi; natija hammaga ochiq | |
+| AA27 | S1 | Yopilish vaqti "1 soat" bilan so'rovnoma (UAT da vaqtni kutish shart emas — faqat yaratilishini tekshiring) | Yopilish vaqti ko'rsatiladi | |
+| AA28 | MEN | So'rovnomani tahrirlashga urinish (menyuda) | "Tahrirlash" yo'q; oddiy xabar va rasm izohi tahrirlanadi | |
+| AA29 | — | Suhbatlar ro'yxatida oxirgi xabar rasm / fayl / so'rovnoma bo'lsa | "📷 Rasm", "📎 fayl nomi", "📊 savol" ko'rinadi | |
+| AA30 | — | AA1–AA26 ni **yorug'** va qorong'i mavzuda, telefon o'lchamida (≈375 px) | Hammasi sig'adi, barmoq bilan ishlaydi, matn o'qiladi | |
+| AA31 | — | AA1, AA15, AA20 ni RU, EN, ЎЗ tillarida | Hamma yozuv tarjima qilingan, kalit nomlari ("ch.…") ko'rinmaydi | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.

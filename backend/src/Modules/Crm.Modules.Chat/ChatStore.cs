@@ -508,6 +508,98 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         return (ChatError.None, poll, conv, recipients);
     }
 
+    // ---------- biriktirmalar ----------
+    public sealed record NewAttachment(Guid Id, string Kind, string Name, string ContentType, long Size, int? Width, int? Height, string StorageKey, string? ThumbKey, long? ThumbSize, string Sha256);
+    public sealed record AttachmentFile(Guid ConversationId, string Kind, string Name, string ContentType, long Size, string StorageKey, string? ThumbKey);
+
+    /// <summary>Joriy korxona egallagan joy: hujjatlar + chat fayllari (kvota uchun).</summary>
+    public async Task<long> StorageUsed(Guid org, Guid me, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, me, ct);
+        await using var _ = c; await using var __ = t;
+        await using var q = Cmd("select chat_storage_used() + (select coalesce(sum(size), 0)::bigint from documents where storage_key is not null and deleted_at is null)", c, t);
+        return (long)(await q.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>A'zo bo'lmasa — null; aks holda shu suhbatdagi yuborilmagan fayllarim soni.</summary>
+    public async Task<int?> PendingCount(Guid org, Guid me, Guid conv, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, me, ct);
+        await using var _ = c; await using var __ = t;
+        if (!await IsMember(c, t, conv, me, ct)) return null;
+        await using var q = Cmd("select count(*)::int from chat_attachments where conversation_id = @c and uploader_id = @u and message_id is null", c, t);
+        q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", me);
+        return (int)(await q.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Yuklangan (hali yuborilmagan) faylni yozadi. A'zolik RLS bilan qayta tekshiriladi; a'zo bo'lmasa false.</summary>
+    public async Task<bool> AddAttachment(Guid org, Guid me, Guid conv, NewAttachment a, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, me, ct);
+        await using var _ = c; await using var __ = t;
+        if (!await IsMember(c, t, conv, me, ct)) return false;
+        await using (var q = Cmd("""
+            insert into chat_attachments(id, org_id, conversation_id, uploader_id, kind, name_enc, content_type, size, width, height, storage_key, thumb_key, thumb_size, sha256)
+            values (@id, @o, @c, @u, @k, @n, @ct, @s, @w, @h, @key, @tk, @ts, @sha)
+            """, c, t))
+        {
+            q.Parameters.AddWithValue("id", a.Id); q.Parameters.AddWithValue("o", org); q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", me);
+            q.Parameters.AddWithValue("k", a.Kind); q.Parameters.AddWithValue("n", crypto.Encrypt(org, conv, a.Name)); q.Parameters.AddWithValue("ct", a.ContentType);
+            q.Parameters.AddWithValue("s", a.Size); q.Parameters.AddWithValue("w", (object?)a.Width ?? DBNull.Value); q.Parameters.AddWithValue("h", (object?)a.Height ?? DBNull.Value);
+            q.Parameters.AddWithValue("key", a.StorageKey); q.Parameters.AddWithValue("tk", (object?)a.ThumbKey ?? DBNull.Value);
+            q.Parameters.AddWithValue("ts", (object?)a.ThumbSize ?? DBNull.Value); q.Parameters.AddWithValue("sha", a.Sha256);
+            await q.ExecuteNonQueryAsync(ct);
+        }
+        await t.CommitAsync(ct);
+        return true;
+    }
+
+    /// <summary>Faylni olish uchun: faqat suhbat a'zosi (yuborilmagan bo'lsa — faqat yuklovchi), xabari o'chirilmagan. RLS majburlaydi.</summary>
+    public async Task<AttachmentFile?> GetAttachment(Guid org, Guid me, Guid id, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, me, ct);
+        await using var _ = c; await using var __ = t;
+        await using var q = Cmd("""
+            select a.conversation_id, a.kind, a.name_enc, a.content_type, a.size, a.storage_key, a.thumb_key
+            from chat_attachments a left join chat_messages m on m.id = a.message_id
+            where a.id = @id and (a.message_id is null or m.deleted_at is null)
+            """, c, t);
+        q.Parameters.AddWithValue("id", id);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return null;
+        var conv = r.GetGuid(0);
+        return new(conv, r.GetString(1), crypto.Decrypt(org, conv, (byte[])r[2]), r.GetString(3), r.GetInt64(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6));
+    }
+
+    /// <summary>Yuborilmagan o'z faylini bekor qilish. Saqlashdan o'chiriladigan kalitlar qaytadi (topilmasa null).</summary>
+    public async Task<List<string>?> DeletePending(Guid org, Guid me, Guid id, CancellationToken ct)
+    {
+        var (c, t) = await Open(org, me, ct);
+        await using var _ = c; await using var __ = t;
+        await using var q = Cmd("delete from chat_attachments where id = @id and uploader_id = @u and message_id is null returning storage_key, thumb_key", c, t);
+        q.Parameters.AddWithValue("id", id); q.Parameters.AddWithValue("u", me);
+        var keys = new List<string>();
+        await using (var r = await q.ExecuteReaderAsync(ct))
+        {
+            if (!await r.ReadAsync(ct)) return null;
+            keys.Add(r.GetString(0)); if (!r.IsDBNull(1)) keys.Add(r.GetString(1));
+        }
+        await t.CommitAsync(ct);
+        return keys;
+    }
+
+    /// <summary>Fon tozalovchisi: muddati o'tgan yuborilmagan fayllar (barcha korxonalar).</summary>
+    public async Task<List<string>> SweepPending(TimeSpan olderThan, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var q = new NpgsqlCommand("select storage_key, thumb_key from chat_sweep_pending(@i)", c);
+        q.Parameters.AddWithValue("i", olderThan);
+        var keys = new List<string>();
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) { keys.Add(r.GetString(0)); if (!r.IsDBNull(1)) keys.Add(r.GetString(1)); }
+        return keys;
+    }
+
     // ---------- umumiy ----------
     private static async Task<List<Guid>> Recipients(NpgsqlConnection c, NpgsqlTransaction t, Guid conv, CancellationToken ct)
     {
