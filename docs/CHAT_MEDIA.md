@@ -51,7 +51,8 @@ type PollView = {
 
 WS `message.new`/`message.edited` dagi `poll` — hech kim ovoz bermagan holat (myVotes = []); har bir mijoz o'zinikini `GET /messages/{id}/poll` bilan oladi (`poll.updated` dan keyin).
 
-Ko'rinish qoidalari: `votes`/`totalVoters` — men ovoz berganimdan keyin yoki so'rovnoma yopilgandan keyin (aks holda null).
+Ko'rinish qoidalari: `votes`/`totalVoters` (va viktorinada `correctOption`/`explanation`) — men ovoz berganimdan keyin, so'rovnoma yopilgandan keyin
+yoki men uning muallifi bo'lsam (aks holda null). Muallif WS `message.new` dagi neytral ko'rinishni olgach, `GET /messages/{id}/poll` bilan o'zinikini olsin.
 `voters` — faqat ochiq (anonim emas) so'rovnomada va natijalar ko'rinadigan bo'lsa.
 
 ## Endpointlar (`/api/v1/chat`, hammasi `chat.use` huquqi bilan)
