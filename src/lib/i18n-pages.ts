@@ -706,6 +706,7 @@ const P: Record<string, Row> = {
   'ch.up.network': ["Server bilan aloqa yo'q — fayl yuklanmadi", 'Нет связи с сервером — файл не загружен', 'No connection — the file was not uploaded'],
   'ch.up.failed': ["Faylni yuklab bo'lmadi", 'Не удалось загрузить файл', 'Could not upload the file'],
   'ch.up.file_too_large': ['Fayl juda katta', 'Файл слишком большой', 'The file is too large'],
+  'ch.up.tooBig': ["Fayl {size} dan katta bo'lmasligi kerak — yuborilmadi", 'Файл больше {size} — не отправлен', 'The file is larger than {size} — not sent'],
   'ch.up.blocked_type': ['Bu turdagi fayl taqiqlangan', 'Этот тип файла запрещён', 'This file type is not allowed'],
   'ch.up.storage_quota': ["Korxona fayl hajmi chegarasi to'lgan", 'Исчерпан лимит хранилища компании', "The company's storage limit is reached"],
   'ch.up.malware_detected': ['Faylda virus aniqlandi — yuklanmadi', 'В файле обнаружен вирус — файл не загружен', 'Malware detected — the file was rejected'],

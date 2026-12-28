@@ -319,6 +319,9 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         }
         await using (var u = Cmd("update chat_conversations set last_message_at = @t where id = @c", c, t))
         { u.Parameters.AddWithValue("t", at); u.Parameters.AddWithValue("c", conv); await u.ExecuteNonQueryAsync(ct); }
+        // Yozgan odam suhbatni shu joygacha o'qigan hisoblanadi: o'z javobidan oldingi xabarlar "o'qilmagan" bo'lib qolmaydi
+        await using (var rd = Cmd("update chat_members set last_read_message_id = greatest(last_read_message_id, @m) where conversation_id = @c and user_id = @u", c, t))
+        { rd.Parameters.AddWithValue("m", id); rd.Parameters.AddWithValue("c", conv); rd.Parameters.AddWithValue("u", me); await rd.ExecuteNonQueryAsync(ct); }
         return (id, at);
     }
 

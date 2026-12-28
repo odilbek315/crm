@@ -5364,6 +5364,25 @@
         }
       }
     },
+    "/api/v1/chat/limits": {
+      "get": {
+        "tags": [
+          "Crm.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatLimits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chat/attachments/{id}": {
       "delete": {
         "tags": [
@@ -5631,6 +5650,32 @@
               "null",
               "string"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChatLimits": {
+        "required": [
+          "maxUploadBytes",
+          "maxAttachmentsPerMessage"
+        ],
+        "type": "object",
+        "properties": {
+          "maxUploadBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "maxAttachmentsPerMessage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         },
         "additionalProperties": false

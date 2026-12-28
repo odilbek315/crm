@@ -31,6 +31,15 @@ export function MessageAttachments({ attachments, onOpenImage }: { attachments: 
   );
 }
 
+/** 6 ustunli to'r: qatorlar bo'sh katak qoldirmaydi (UAT AA1). Ortiqcha 1–2 ta rasm birinchi qatorda kattaroq. */
+export function gridSpans(n: number): Array<2 | 3 | 6> {
+  if (n === 2 || n === 4) return Array(n).fill(3);
+  if (n === 3) return [6, 3, 3];
+  const head = n % 3;
+  return [...Array<2 | 3 | 6>(head).fill(head === 1 ? 6 : 3), ...Array<2 | 3 | 6>(n - head).fill(2)];
+}
+const SPAN_CLASS = { 2: 'col-span-2 aspect-square', 3: 'col-span-3 aspect-square', 6: 'col-span-6 aspect-[16/9]' } as const;
+
 function ImageGrid({ images, onOpen }: { images: ChatAttachment[]; onOpen: (i: number) => void }) {
   const { t } = useI18n();
   const n = images.length;
@@ -47,12 +56,12 @@ function ImageGrid({ images, onOpen }: { images: ChatAttachment[]; onOpen: (i: n
       </button>
     );
   }
-  const cols = n === 2 || n === 4 ? 'grid-cols-2' : 'grid-cols-3';
+  const spans = gridSpans(n);
   return (
-    <div className={cn('grid gap-1 w-[min(20rem,62vw)]', cols)} data-testid="chat-image-grid">
+    <div className="grid grid-cols-6 gap-1 w-[min(20rem,62vw)]" data-testid="chat-image-grid">
       {images.map((a, i) => (
         <button key={a.id} type="button" onClick={() => onOpen(i)} aria-label={t('ch.img.open', { name: a.name })} data-testid="chat-image"
-          className={cn('block overflow-hidden rounded-lg bg-white/5 aspect-square focus-visible:outline-2 focus-visible:outline-sky-400', n === 3 && i === 0 && 'col-span-3 aspect-[16/9]')}>
+          className={cn('block overflow-hidden rounded-lg bg-white/5 focus-visible:outline-2 focus-visible:outline-sky-400', SPAN_CLASS[spans[i]])}>
           <img src={thumbUrl(a)} alt={a.name} width={a.width ?? 160} height={a.height ?? 160} loading="lazy" decoding="async" draggable={false} className="size-full object-cover" />
         </button>
       ))}

@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import type { ChatAttachment } from '../../frontend/hooks/useChat';
-import { normalizeAttachment } from './format';
+import { formatBytes, normalizeAttachment } from './format';
 import { trayReducer, trayRoom, type TrayItem } from './uploadTray';
 import { uploadError } from './uploadErrors';
 
 const PARALLEL = 3;
 let seq = 0;
+
+/** Server chegaralari (GET /chat/limits): fayl hajmi va bitta xabardagi fayllar soni. */
+export interface ChatLimits { maxUploadBytes: number; maxAttachmentsPerMessage: number }
+export function useChatLimits() {
+  return useQuery<ChatLimits>({ queryKey: ['chat', 'limits'], queryFn: async () => (await api.get('/chat/limits')).data, staleTime: 10 * 60_000 });
+}
 
 /**
  * Suhbatga fayl yuklash navbati (bir vaqtda 3 tagacha). Komponent (suhbat) yopilsa — yuklanayotganlar to'xtatiladi,
@@ -23,6 +30,11 @@ export function useAttachmentUploads(conversationId: string) {
   const committed = useRef(new Set<string>());
   const tr = useRef({ t, language });
   tr.current = { t, language };
+  // Hajm brauzerda oldindan tekshiriladi: juda katta faylni server/proksi uzib qo'yadi va sabab ko'rinmay qoladi (UAT AA7)
+  const maxBytes = useRef<number | null>(null);
+  maxBytes.current = useChatLimits().data?.maxUploadBytes ?? null;
+  const tooBig = (size: number) => maxBytes.current !== null && size > maxBytes.current;
+  const tooBigText = () => tr.current.t('ch.up.tooBig', { size: formatBytes(maxBytes.current ?? 0) });
 
   const start = useCallback((item: TrayItem) => {
     launched.current.add(item.key);
@@ -43,6 +55,11 @@ export function useAttachmentUploads(conversationId: string) {
       })
       .catch((err) => {
         if (ctrl.signal.aborted) return;
+        // Chegara keyin ma'lum bo'lgan yoki server 413 qaytargan bo'lsa ham sababi aniq aytiladi
+        if (tooBig(item.size) || (err as { response?: { status?: number } })?.response?.status === 413) {
+          dispatch({ type: 'error', key: item.key, error: maxBytes.current !== null ? tooBigText() : tr.current.t('ch.up.file_too_large'), retryable: false });
+          return;
+        }
         const { text, retryable } = uploadError(err, tr.current.language, tr.current.t);
         dispatch({ type: 'error', key: item.key, error: text, retryable });
       })
@@ -75,17 +92,17 @@ export function useAttachmentUploads(conversationId: string) {
   const addFiles = useCallback((files: File[]): number => {
     const room = trayRoom(itemsRef.current);
     const take = files.slice(0, room);
-    const items: TrayItem[] = take.map((file) => ({
+    const items: TrayItem[] = take.map((file): TrayItem => ({
       key: `u${++seq}`,
       file,
       name: file.name || (file.type.startsWith('image/') ? `image-${seq}.${file.type.slice(6) || 'png'}` : `file-${seq}`),
       size: file.size,
       type: file.type,
       preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-      status: 'queued',
+      status: tooBig(file.size) ? 'error' : 'queued',
       progress: 0,
       attachment: null,
-      error: null,
+      error: tooBig(file.size) ? tooBigText() : null,
       retryable: false,
     }));
     if (items.length) {

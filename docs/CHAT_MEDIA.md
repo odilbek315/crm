@@ -59,6 +59,7 @@ yoki men uning muallifi bo'lsam (aks holda null). Muallif WS `message.new` dagi 
 
 | Metod | Yo'l | Tana / javob |
 |---|---|---|
+| GET | `/limits` | → 200 `{ maxUploadBytes, maxAttachmentsPerMessage }` — brauzer faylni yuborishdan oldin hajmini tekshiradi (juda katta faylni proksi uzib qo'yadi, sabab ko'rinmay qoladi) |
 | POST | `/conversations/{id}/attachments` | multipart, bitta `file` maydoni → 201 `AttachmentView` (hali xabarga bog'lanmagan, faqat yuklovchiga ko'rinadi, 24 soatda yuborilmasa o'chadi) |
 | DELETE | `/attachments/{id}` | yuborilmagan biriktirmani bekor qilish → 204 |
 | GET | `/attachments/{id}` | fayl (rasm — `inline`, boshqasi — `attachment`); `?download=1` — rasmni ham yuklab olish |
@@ -85,3 +86,11 @@ Cheklovlar: matn/izoh ≤4000, savol ≤300, variant ≤100, izoh (explanation) 
 - `message.deleted` — `{ id, conversationId }` (o'zgarmagan).
 - `message.reactions` — `{ messageId, conversationId, reactions: ReactionView[] }`.
 - `poll.updated` — `{ messageId, conversationId }` → mijoz `GET /messages/{id}/poll` qiladi (natija har kimga har xil ko'rinadi).
+
+## Bir brauzerda bir nechta varaq
+
+Cookie butun brauzer uchun bitta. Frontend har API so'rovida `X-Session-User` / `X-Session-Org` (WebSocket'da `?su=&so=`)
+yuboradi — sessiyadagi foydalanuvchi/korxona boshqa bo'lsa server **409 `session_changed`** qaytaradi va varaq yangilanadi.
+Qo'shimcha: kirish/chiqish/korxona almashtirishda `BroadcastChannel('crm-session')` orqali boshqa varaqlar yangilanadi, varaqqa
+qaytilganda `/auth/me` qayta tekshiriladi (`src/lib/sessionIdentity.ts`). Sarlavhasiz so'rovlar (API kalit, eski mijoz) avvalgidek ishlaydi.
+

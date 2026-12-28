@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { latinToCyrillicUz } from './translit';
+import { identityHeaders, reloadForSessionChange } from './sessionIdentity';
 
 /**
  * API klienti. Tokenlar JavaScript'ga ko'rinmaydi: access/refresh HttpOnly cookie'larda.
@@ -25,9 +26,15 @@ async function ensureCsrf(): Promise<string> {
 
 const SAFE = new Set(['get', 'head', 'options']);
 
+/** Kirish/chiqish va joriy hisobni o'qish — varaq kutgan hisob bilan tekshirilmaydi (aynan shular orqali yangilanadi). */
+const IDENTITY_FREE = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/csrf', '/auth/me'];
+
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   if (!SAFE.has((config.method ?? 'get').toLowerCase())) {
     config.headers.set('X-CSRF-Token', await ensureCsrf());
+  }
+  if (!IDENTITY_FREE.some((p) => config.url?.startsWith(p))) {
+    for (const [k, v] of Object.entries(identityHeaders())) config.headers.set(k, v);
   }
   return config;
 });
@@ -65,6 +72,12 @@ api.interceptors.response.use(
       original._retried = true;
       csrfToken = null;
       return api(original);
+    }
+
+    // Boshqa varaqda boshqa hisobga kirilgan: bu varaq eski hisob nomidan ishlamasin — to'liq yangilanadi
+    if (status === 409 && (error.response?.data as { code?: unknown } | undefined)?.code === 'session_changed') {
+      reloadForSessionChange();
+      return Promise.reject(error);
     }
 
     if (status === 401 && original && !original._retried && !isAuthCall) {

@@ -2,7 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mailToken, randomPassword, selectByText, STATE, uniqueEmail } from './helpers';
+import { login, mailToken, OWNER_FILE, randomPassword, selectByText, STATE, uniqueEmail } from './helpers';
 
 /**
  * Chat: fayllar, emoji, reaksiyalar, javob, so'rovnoma/viktorina (docs/CHAT_MEDIA.md). Ikki foydalanuvchi: Ega (umumiy sessiya)
@@ -16,6 +16,7 @@ const SHOTS = process.env.CHAT_SHOTS ?? '';
 const memberName = `E2E Media ${Date.now()}`;
 let owner: BrowserContext; let member: BrowserContext;
 let op: Page; let mp: Page;
+let memberEmail = ''; let memberPw = '';
 
 const composer = (p: Page) => p.getByTestId('chat-composer');
 const input = (p: Page) => composer(p).getByRole('textbox', { name: 'Xabar' });
@@ -48,6 +49,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await browser.newContext({ storageState: STATE, viewport: { width: 1280, height: 860 }, locale: 'uz-UZ' });
   op = await owner.newPage();
   const email = uniqueEmail('chat-media');
+  memberEmail = email;
   await op.goto('/settings?tab=members');
   await op.getByLabel('Email').fill(email);
   await selectByText(op.getByLabel('Rol'), 'Sotuvchi');
@@ -60,6 +62,7 @@ test.beforeAll(async ({ browser }) => {
   await mp.goto(`/auth/accept-invite?token=${token}`);
   await mp.getByLabel('Ismingiz').fill(memberName);
   const pw = randomPassword();
+  memberPw = pw;
   await mp.getByLabel('Parol (kamida 10 belgi)').fill(pw);
   await mp.getByLabel('Parolni takrorlang').fill(pw);
   await mp.getByRole('button', { name: 'Qabul qilish' }).click();
@@ -96,8 +99,17 @@ test('emoji: tanlagich kursor joyiga qo\'yadi, CDN\'ga so\'rov yo\'q, "so\'nggi"
   await first.click();
   await expect(input(op)).toHaveValue(`A${emoji}b`);
   // Qidiruv (ru ma'lumotlari, chunki emojibase'da o'zbekcha yo'q)
-  await picker.getByRole('searchbox').or(picker.locator('input')).first().fill('сердце');
+  const search = picker.getByRole('searchbox').or(picker.locator('input')).first();
+  await search.fill('сердце'); // ruscha kalit so'zlar ham ishlaydi
   await expect(picker.locator('[frimousse-emoji]:visible').first()).toBeVisible();
+  // UAT AA14: o'zbekcha qidiruv (lotin va kirill) va bo'lim nomlari
+  for (const q of ['kul', 'кул', 'rahmat', 'smile']) {
+    await search.fill(q);
+    await expect(picker.locator('[frimousse-emoji]:visible').first(), q).toBeVisible();
+    await expect(picker.getByText('Hech narsa topilmadi')).toHaveCount(0);
+  }
+  await search.fill('');
+  await expect(picker.getByText("Kulgichlar va his-tuyg'ular")).toBeVisible();
   await op.keyboard.press('Escape');
   await expect(op.getByTestId('emoji-popover')).toHaveCount(0);
   const recent = await op.evaluate(() => localStorage.getItem('crm-chat-emoji-recent'));
@@ -321,4 +333,63 @@ test('fayllar: taqiqlangan .exe — xato belgisi server matni bilan, yuborishga 
   await composer(op).getByTestId('chat-send').click();
   await expect(tray).toHaveCount(0);
   await expect(op.getByTestId('chat-file').filter({ hasText: 'izoh.txt' }).last()).toBeVisible();
+});
+
+test('fayllar: 25 MB dan katta fayl serverga yuborilmaydi, sababi aytiladi (UAT AA7)', async () => {
+  const uploads: string[] = [];
+  const onReq = (r: import('@playwright/test').Request) => { if (r.method() === 'POST' && r.url().includes('/attachments')) uploads.push(r.url()); };
+  op.on('request', onReq);
+  await composer(op).getByTestId('chat-file-input').setInputFiles([
+    { name: 'katta.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(26 * 1024 * 1024, 0x20) },
+  ]);
+  const tray = composer(op).getByTestId('chat-tray');
+  const bad = tray.locator('[data-status="error"]');
+  await expect(bad).toHaveCount(1);
+  await expect(bad.getByTestId('chat-tray-error')).toContainText('25 MB');
+  await op.waitForTimeout(500);
+  op.off('request', onReq);
+  expect(uploads, 'katta fayl yuborilmasligi kerak').toEqual([]);
+  await bad.getByTestId('chat-tray-remove').click();
+  await expect(tray).toHaveCount(0);
+});
+
+/** Boshqa varaq: AuthContext'ni chetlab, faqat cookie'ni almashtiradi (BroadcastChannel xabari yo'q). */
+async function cookieSession(p: Page, as: { email: string; password: string } | null) {
+  await p.evaluate(async (as) => {
+    const csrf = async () => ((await (await fetch('/api/v1/auth/csrf')).json()) as { token: string }).token;
+    await fetch('/api/v1/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': await csrf() } });
+    if (!as) return;
+    const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'X-CSRF-Token': await csrf(), 'Content-Type': 'application/json' }, body: JSON.stringify(as) });
+    if (!r.ok) throw new Error(`login ${r.status}`);
+  }, as);
+}
+
+test('ikki varaq: boshqa varaqda boshqa hisobga kirilsa, eski varaq yangilanadi va eski nom bilan yozmaydi (UAT)', async () => {
+  const ownerInfo = JSON.parse(fs.readFileSync(OWNER_FILE, 'utf8')) as { email: string; password: string };
+  await mp.bringToFront();
+  await mp.goto('/chat');
+  await mp.getByRole('button', { name: /E2E Owner/ }).first().click();
+  const tab2 = await member.newPage();
+  await tab2.goto('/');
+
+  // 1) Odatiy yo'l: 2-varaqda chiqib, Ega bilan kirildi — 1-varaq o'zi yangilanadi va endi Ega nomidan ko'rinadi
+  await cookieSession(tab2, null);
+  const reloaded = mp.waitForEvent('load');
+  await login(tab2, ownerInfo.email, ownerInfo.password);
+  await reloaded;
+  await expect(mp.getByRole('button', { name: new RegExp(memberName) }).first()).toBeVisible();
+
+  // 2) Xabar kelmagan holat (BroadcastChannel'siz): cookie jimgina a'zoga qaytdi. 1-varaq hali "Ega" —
+  //    yozgan xabari server tomonidan rad etiladi (409), varaq yangilanadi, xabar a'zo nomidan ketmaydi.
+  await mp.getByRole('button', { name: new RegExp(memberName) }).first().click();
+  await cookieSession(tab2, { email: memberEmail, password: memberPw });
+  const again = mp.waitForEvent('load');
+  await input(mp).fill('eski varaqdan');
+  await composer(mp).getByTestId('chat-send').click();
+  await again;
+  await mp.getByRole('button', { name: /E2E Owner/ }).first().click();
+  await expect(mp.getByTestId('chat-file').filter({ hasText: 'izoh.txt' }).last()).toBeVisible();
+  await expect(mp.locator('[data-testid="chat-conversation"] header').getByText('E2E Owner')).toBeVisible();
+  await expect(mp.getByTestId('chat-message-body').getByText('eski varaqdan', { exact: true })).toHaveCount(0);
+  await tab2.close();
 });

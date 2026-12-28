@@ -3,6 +3,8 @@
  * Obunachi bo'lsa ulanadi, oxirgisi ketsa yopiladi. Avtomatik qayta ulanish (eksponensial kutish, maks. 30 s), 25 s da ping.
  * Server Origin va cookie sessiyani tekshiradi; token JavaScript'ga ko'rinmaydi.
  */
+import { identityQuery } from './sessionIdentity';
+
 /** data shakli hodisa turiga bog'liq — obunachi o'zi aniqlaydi. */
 export interface RealtimeEvent { type: string; data?: any }
 type Listener = (e: RealtimeEvent) => void;
@@ -39,7 +41,7 @@ class RealtimeClient {
 
   private connect() {
     this.timer = undefined;
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/chat/ws`);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/chat/ws${identityQuery()}`);
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0; this.setConnected(true);

@@ -1,22 +1,34 @@
 /**
  * To'liq emoji tanlagich (frimousse). Faqat `EmojiPopover` orqali dinamik yuklanadi — asosiy bo'lakka kirmaydi.
  * Ma'lumot o'z serverimizdan (`virtual:emojibase-url`, vite.config.ts → emojibase-self-host), CDN'ga so'rov yo'q.
- * Emojibase'da o'zbek tili yo'q: uz/uz-Cyrl/ru → `ru`, en → `en`.
+ * Emojibase'da o'zbek tili yo'q: uz/uz-Cyrl uchun inglizcha ma'lumot + o'zbekcha nomlar va kalit so'zlar
+ * (`emojiUz.ts`) + ruscha kalit so'zlar; ru → `ru`, en → `en`.
  */
 import { useState } from 'react';
-import { EmojiPicker } from 'frimousse';
+import { EmojiPicker, defaultEmojiDataResolver, type EmojiDataResolver } from 'frimousse';
 import emojibaseUrl from 'virtual:emojibase-url';
 import { useI18n } from '../../lib/i18n';
 import { loadRecent, rememberEmoji } from './emojiRecent';
+import { uzbekEmojiData } from './emojiUz';
 
-export const emojiLocale = (language: string) => (language === 'en' ? 'en' : 'ru');
+export const emojiLocale = (language: string) => (language === 'en' ? 'en' : language === 'ru' ? 'ru' : language === 'uz-Cyrl' ? 'uz-Cyrl' : 'uz');
+
+/** uz / uz-Cyrl — o'zimizning to'plam; qolganlari — Emojibase'ning o'zi. Ruscha kalit so'zlar yuklanmasa ham ishlaydi. */
+const resolveEmojiData: EmojiDataResolver = async (locale, options) => {
+  if (locale !== 'uz' && locale !== 'uz-Cyrl') return defaultEmojiDataResolver(locale, options);
+  const [en, ru] = await Promise.all([
+    defaultEmojiDataResolver('en', options),
+    Promise.resolve(defaultEmojiDataResolver('ru', options)).catch(() => null),
+  ]);
+  return uzbekEmojiData(en, ru, locale === 'uz-Cyrl');
+};
 
 export default function EmojiPickerPanel({ onSelect }: { onSelect: (emoji: string) => void }) {
   const { t, language } = useI18n();
   const [recent, setRecent] = useState(loadRecent);
   const pick = (emoji: string) => { setRecent(rememberEmoji(emoji)); onSelect(emoji); };
   return (
-    <EmojiPicker.Root locale={emojiLocale(language)} emojibaseUrl={emojibaseUrl} columns={8} onEmojiSelect={(e) => pick(e.emoji)}
+    <EmojiPicker.Root locale={emojiLocale(language)} resolveEmojiData={resolveEmojiData} emojibaseUrl={emojibaseUrl} columns={8} onEmojiSelect={(e) => pick(e.emoji)}
       className="isolate flex h-[min(22rem,60vh)] w-full flex-col" data-testid="emoji-picker">
       <div className="p-2 pb-1">
         <EmojiPicker.Search placeholder={t('ch.emoji.search')} aria-label={t('ch.emoji.search')}

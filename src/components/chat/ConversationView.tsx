@@ -72,9 +72,10 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
   const lastId = messages[messages.length - 1]?.id;
   const markRead = useCallback(() => {
     const last = messages[messages.length - 1];
-    if (!last || last.senderId === myId || !pageVisible()) return;
+    // Oxirgisi o'z xabarim bo'lsa ham, undan oldin o'qilmaganlar qolgan bo'lsa belgilanadi (UAT: soni o'chmay qolgan edi)
+    if (!last || !pageVisible() || (last.senderId === myId && !(active.unread > 0))) return;
     api.post(`/chat/conversations/${conversationId}/read`, { messageId: last.id }).then(() => qc.invalidateQueries({ queryKey: convKey(orgId) })).catch(() => {});
-  }, [conversationId, messages, myId, orgId, qc]);
+  }, [conversationId, messages, myId, orgId, qc, active.unread]);
   useEffect(() => { markRead(); }, [lastId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = () => { if (pageVisible()) markRead(); };

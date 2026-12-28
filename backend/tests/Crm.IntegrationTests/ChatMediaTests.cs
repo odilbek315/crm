@@ -383,4 +383,74 @@ public class ChatMediaTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal("poll", last.GetProperty("kind").GetString());
         Assert.Equal("Oxirgi so'rov", last.GetProperty("body").GetString());
     }
+
+    // ---- UAT 4-raund tuzatishlari ----
+
+    static HttpRequestMessage As(HttpMethod m, string url, Guid? user, Guid? org, object? body = null, string? csrf = null)
+    {
+        var req = new HttpRequestMessage(m, url);
+        req.Headers.Add("Origin", ApiClient.Origin);
+        if (csrf is not null) req.Headers.Add("X-CSRF-Token", csrf);
+        if (user is { } u) req.Headers.Add("X-Session-User", u.ToString());
+        if (org is { } o) req.Headers.Add("X-Session-Org", o.ToString());
+        if (body is not null) req.Content = System.Net.Http.Json.JsonContent.Create(body);
+        return req;
+    }
+
+    [Fact]
+    public async Task Stale_tab_identity_is_rejected_and_does_not_act_as_the_new_user()
+    {
+        var (owner, orgId, a, aId, _, _, conv) = await Pair();
+        // Mos kelsa — oddiy ishlaydi; sarlavhasiz ham (API kalit, eski mijoz)
+        Assert.Equal(HttpStatusCode.OK, (await a.Http.SendAsync(As(HttpMethod.Get, "/api/v1/chat/conversations", aId, orgId))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await a.Http.SendAsync(As(HttpMethod.Get, "/api/v1/chat/conversations", null, null))).StatusCode);
+
+        // Boshqa foydalanuvchi yoki boshqa korxona kutilgan — 409 session_changed
+        var r = await a.Http.SendAsync(As(HttpMethod.Get, "/api/v1/chat/conversations", Guid.NewGuid(), orgId));
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal("session_changed", (await J(r)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await a.Http.SendAsync(As(HttpMethod.Get, "/api/v1/chat/conversations", aId, Guid.NewGuid()))).StatusCode);
+
+        // UAT holati: bir brauzer (bitta cookie) — 2-varaqda chiqib, boshqa hisob (Owner) bilan kirildi.
+        Assert.True((await a.Post("/api/v1/auth/logout")).IsSuccessStatusCode);
+        var ownerMe = await J(await owner.Get("/api/v1/auth/me"));
+        var ownerEmail = ownerMe.GetProperty("user").GetProperty("email").GetString();
+        var login = await a.Post("/api/v1/auth/login", new { email = ownerEmail, password = IdentityTests.Pw });
+        Assert.True(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync());
+        var fresh = await ApiClient.Json(await a.Http.GetAsync("/api/v1/auth/csrf"));
+        var csrf = fresh.GetProperty("token").GetString();
+
+        // 1-varaq hali A deb o'ylaydi: yozgan xabari Owner nomidan ketmasligi kerak
+        var send = await a.Http.SendAsync(As(HttpMethod.Post, $"/api/v1/chat/conversations/{conv}/messages", aId, orgId, new { body = "eski varaqdan" }, csrf));
+        Assert.Equal(HttpStatusCode.Conflict, send.StatusCode);
+        Assert.Equal(0L, (long)(await f.Scalar($"select count(*) from chat_messages where conversation_id = '{conv}'"))!);
+
+        // WebSocket: sarlavha qo'yib bo'lmaydi — so'rov parametri bilan ham rad etiladi
+        var wsc = f.Server.CreateWebSocketClient();
+        wsc.ConfigureRequest = q => { q.Headers["Origin"] = ApiClient.Origin; q.Headers["Cookie"] = a.Jar.GetCookieHeader(new Uri("https://localhost/")); };
+        await Assert.ThrowsAnyAsync<Exception>(() => wsc.ConnectAsync(new Uri($"wss://localhost/api/v1/chat/ws?su={aId}&so={orgId}"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Limits_endpoint_gives_upload_size_and_file_count()
+    {
+        var (_, _, a, _, _, _, _) = await Pair();
+        var l = await J(await a.Get("/api/v1/chat/limits"));
+        Assert.Equal(25L * 1024 * 1024, l.GetProperty("maxUploadBytes").GetInt64());
+        Assert.Equal(10, l.GetProperty("maxAttachmentsPerMessage").GetInt32());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await ApiClient.Create(f)).Get("/api/v1/chat/limits")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Replying_marks_earlier_messages_read_for_the_sender()
+    {
+        var (_, _, a, _, b, _, conv) = await Pair();
+        for (var i = 0; i < 3; i++) await Say(b, conv, $"savol {i}");
+        static async Task<int> Unread(ApiClient c, Guid conv) =>
+            (await J(await c.Get("/api/v1/chat/conversations"))).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == conv).GetProperty("unread").GetInt32();
+        Assert.Equal(3, await Unread(a, conv));
+        await Say(a, conv, "javob"); // ochib o'qimasdan (masalan, boshqa qurilmadan) javob yozildi
+        Assert.Equal(0, await Unread(a, conv));
+        Assert.Equal(1, await Unread(b, conv)); // B uchun A ning javobi o'qilmagan
+    }
 }

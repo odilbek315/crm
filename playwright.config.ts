@@ -7,6 +7,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
+  // e2e/.auth/ — sessiya fayllari va faqat UAT stendida (ClamAV bilan) ishlaydigan lokal testlar; dev to'plamiga kirmaydi
+  testIgnore: ['**/.auth/**'],
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

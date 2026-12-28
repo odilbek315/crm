@@ -419,14 +419,14 @@ barcha antiviruslar uni "test virusi" deb taniydi; kompyuteringiz antivirusi uni
 | AA4 | S1 | Rasmni suhbat oynasiga sudrab tashlash; boshqa safar skrinshotni Ctrl+V | Ikkala usulda ham fayl yuborishga tayyorlanadi | |
 | AA5 | S1 | Telefonda olingan (joylashuvi yoqilgan) rasmni yuborish; MEN uni yuklab olib xususiyatlariga qarash | Joylashuv/GPS va kamera ma'lumotlari **yo'q** (server rasmni qayta ishlaydi) | |
 | AA6 | S1 | 11 ta fayl tanlash | 10 tadan ortig'i qabul qilinmaydi (xabar chiqadi) | |
-| AA7 | S1 | 25 MB dan katta fayl | "Fayl 25 MB dan katta bo'lmasligi kerak", yuborilmaydi | |
+| AA7 | S1 | 25 MB dan katta fayl (25 MB + 1 KB, 26 MB va 40 MB) | Har uchalasida "Fayl 25 MB dan katta bo'lmasligi kerak", yuborilmaydi (26 MB va undan kattasi serverga umuman yuborilmaydi) | |
 | AA8 | S1 | `.exe` yoki `.bat` fayl | "…turidagi fayllarni yuborib bo'lmaydi" | |
 | AA9 | S1 | `eicar.txt` (yuqoridagi test fayli) | "Faylda zararli kod aniqlandi — yuborilmadi"; MEN hech narsa olmaydi | |
 | AA10 | S1 | `.exe` faylning nomini `hisobot.pdf` ga o'zgartirib yuborish | "Bu fayl dastur (bajariladigan fayl) — yuborib bo'lmaydi" | |
 | AA11 | S1 | Makrosli Excel (`.xlsm`) yoki ichida `.exe` bo'lgan `.zip` | Makros / arxiv ichidagi taqiqlangan fayl haqida xabar, yuborilmaydi | |
 | AA12 | S1 | Rasmli xabarni o'chirish | MEN da "Xabar o'chirildi"; eski rasm havolasi ochilmaydi | |
 | AA13 | OWN | (suhbatda yo'q) S1–MEN suhbatidagi rasm manzilini (AA2 da MEN brauzeridan nusxa) ochishga urinish | "Topilmadi" — Owner ham ko'rmaydi | |
-| AA14 | S1 | 😊 tugmasi → qidiruvda "kul" / "smile" → emoji tanlash | Emoji kursor turgan joyga qo'yiladi; keyingi safar "Yaqinda" bo'limida | |
+| AA14 | S1 | 😊 tugmasi → qidiruvda "kul", "rahmat", "кул" (ЎЗ), "smile", "сердце" → emoji tanlash | Har birida mos emojilar chiqadi; UZ/ЎЗ da bo'lim nomlari o'zbekcha ("Kulgichlar va his-tuyg'ular"); emoji kursor turgan joyga qo'yiladi; keyingi safar "So'nggi ishlatilganlar"da | |
 | AA15 | MEN | Xabar ustiga sichqoncha (telefonda — bosib turish) → 👍 | Xabar ostida "👍 1"; S1 **sahifani yangilamasdan** ko'radi | |
 | AA16 | MEN | O'sha 👍 ni qayta bosish | Reaksiya olinadi, S1 da ham yo'qoladi | |
 | AA17 | S1 | "+" orqali boshqa emoji; reaksiya ustiga olib borish | Kim qo'yganining ismi ko'rinadi | |
@@ -444,6 +444,9 @@ barcha antiviruslar uni "test virusi" deb taniydi; kompyuteringiz antivirusi uni
 | AA29 | — | Suhbatlar ro'yxatida oxirgi xabar rasm / fayl / so'rovnoma bo'lsa | "📷 Rasm", "📎 fayl nomi", "📊 savol" ko'rinadi | |
 | AA30 | — | AA1–AA26 ni **yorug'** va qorong'i mavzuda, telefon o'lchamida (≈375 px) | Hammasi sig'adi, barmoq bilan ishlaydi, matn o'qiladi | |
 | AA31 | — | AA1, AA15, AA20 ni RU, EN, ЎЗ tillarida | Hamma yozuv tarjima qilingan, kalit nomlari ("ch.…") ko'rinmaydi | |
+| AA32 | S1, MEN | Bitta brauzerda 2 varaq: 1-varaqda S1 ochiq; 2-varaqda "Chiqish" → MEN bilan kirish; 1-varaqqa qaytib xabar yozish | 1-varaq o'zi yangilanadi va MEN nomini ko'rsatadi; S1 ismi ostida MEN nomidan xabar ketmaydi. Korxona almashtirilganda ham shunday | |
+| AA33 | S1 | 1, 2, 3, 5 va 7 ta rasm bitta xabarda | To'rda bo'sh katak qolmaydi | |
+| AA34 | S1 | Boshqa qurilmada (yoki API orqali) javob yozib, keyin suhbatni ochish | O'qilmaganlar soni o'chadi | |
 
 ## Xato yozish tartibi
 

@@ -116,6 +116,38 @@ public static class IdentityServiceExtensions
             }
             await next();
         });
+        // Brauzerning boshqa varag'ida boshqa hisobga (yoki korxonaga) o'tilsa cookie umumiy bo'lgani uchun eski varaq
+        // yangi foydalanuvchi nomidan ishlab ketardi. Varaq o'zi ko'rsatayotgan foydalanuvchi/korxonani yuboradi
+        // (sarlavha; WebSocket'da so'rov parametri) — sessiyadagidan farq qilsa so'rov bajarilmaydi, varaq yangilanadi.
+        app.Use(async (ctx, next) =>
+        {
+            var expUser = ctx.Request.Headers[SessionUserHeader].FirstOrDefault();
+            var expOrg = ctx.Request.Headers[SessionOrgHeader].FirstOrDefault();
+            if (ctx.WebSockets.IsWebSocketRequest)
+            {
+                expUser ??= ctx.Request.Query["su"].FirstOrDefault();
+                expOrg ??= ctx.Request.Query["so"].FirstOrDefault();
+            }
+            if (!string.IsNullOrEmpty(expUser) && ctx.User.Identity?.IsAuthenticated == true &&
+                !ctx.User.HasClaim(c => c.Type == AuthSchemes.KeyClaim))
+            {
+                var sub = ctx.User.FindFirst("sub")?.Value;
+                var org = ctx.User.FindFirst("org")?.Value ?? "";
+                if (!string.Equals(expUser, sub, StringComparison.OrdinalIgnoreCase) ||
+                    (expOrg is not null && !string.Equals(expOrg, org, StringComparison.OrdinalIgnoreCase)))
+                {
+                    ctx.Response.StatusCode = 409;
+                    await ctx.Response.WriteAsJsonAsync(new { title = "Bu brauzerda boshqa hisob yoki korxona ochilgan — sahifa yangilanadi", status = 409, code = "session_changed" });
+                    return;
+                }
+            }
+            await next();
+        });
         app.UseAuthorization();
     }
+
+    /// <summary>Varaq kutayotgan foydalanuvchi id'si (frontend yuboradi).</summary>
+    public const string SessionUserHeader = "X-Session-User";
+    /// <summary>Varaq kutayotgan faol korxona id'si (bo'lmasa yuborilmaydi).</summary>
+    public const string SessionOrgHeader = "X-Session-Org";
 }

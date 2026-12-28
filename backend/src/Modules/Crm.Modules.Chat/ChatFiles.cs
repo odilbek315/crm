@@ -47,6 +47,9 @@ public sealed class ChatFileOptions
     public string WorkDir() => Directory.CreateDirectory(Path.Combine(string.IsNullOrWhiteSpace(TempDir) ? Path.GetTempPath() : TempDir, "chat-uploads")).FullName;
 }
 
+/// <summary>Chat fayl chegaralari: bitta fayl hajmi (bayt) va bitta xabardagi fayllar soni.</summary>
+public sealed record ChatLimits(long MaxUploadBytes, int MaxAttachmentsPerMessage);
+
 internal sealed class ChatBodyLimit(long max) : IRequestSizeLimitMetadata
 {
     public long? MaxRequestBodySize => max;
@@ -172,6 +175,8 @@ public static class ChatFiles
         g.MapPost("/conversations/{id:guid}/attachments", Upload).RequirePermission("chat.use")
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery().DisableRequestTimeout()
             .WithMetadata(new ChatBodyLimit(opt.MaxUploadBytes + 1024 * 1024));
+        // Brauzer faylni yuborishdan oldin hajmini tekshirishi uchun (katta faylni proksi uzib qo'yadi — sabab ko'rinmay qoladi)
+        g.MapGet("/limits", () => TypedResults.Ok(new ChatLimits(opt.MaxUploadBytes, ChatEndpoints.MaxAttachmentsPerMessage))).RequirePermission("chat.use");
         g.MapDelete("/attachments/{id:guid}", CancelPending).RequirePermission("chat.use");
         g.MapGet("/attachments/{id:guid}", (Guid id, string? download, HttpContext h, ChatStore s, IFileStorage st, ChatCrypto cr, ILoggerFactory lf, CancellationToken ct)
             => Download(id, thumb: false, download is "1" or "true", h, s, st, cr, lf, ct)).RequirePermission("chat.use").DisableRequestTimeout();
