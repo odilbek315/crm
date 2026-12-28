@@ -85,6 +85,9 @@ describe('snippets', () => {
     const r = { id: 5, senderId: 'u', snippet: '', deleted: false, kind: 'text' as const, attachments: 1 };
     expect(replySnippet({ ...r, deleted: true }, undefined, tr)).toBe('ch.reply.deleted');
     expect(replySnippet(r, undefined, tr)).toBe('ch.reply.attachment');
+    expect(replySnippet({ ...r, images: 1 }, undefined, tr)).toBe('ch.preview.image');
+    expect(replySnippet({ ...r, images: 1, snippet: 'izoh' }, undefined, tr)).toBe('📷 izoh');
+    expect(replySnippet({ ...r, attachments: 2, images: 1, snippet: 'izoh' }, undefined, tr)).toBe('📎 izoh');
     expect(replySnippet(r, msg({ id: 5, attachments: [att({ kind: 'image' })] }), tr)).toBe('ch.preview.image');
     expect(replySnippet({ ...r, kind: 'poll', snippet: 'Savol', attachments: 0 }, undefined, tr)).toBe('📊 Savol');
     expect(replySnippet({ ...r, snippet: 'matn', attachments: 0 }, undefined, tr)).toBe('matn');

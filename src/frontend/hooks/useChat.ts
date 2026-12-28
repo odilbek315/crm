@@ -12,7 +12,7 @@ export interface ChatAttachment {
   width: number | null; height: number | null; hasThumb: boolean;
 }
 export interface ChatReaction { emoji: string; userIds: string[] }
-export interface ChatReplyPreview { id: number; senderId: string; snippet: string; deleted: boolean; kind: 'text' | 'poll'; attachments: number }
+export interface ChatReplyPreview { id: number; senderId: string; snippet: string; deleted: boolean; kind: 'text' | 'poll'; attachments: number; images?: number }
 export interface ChatPollOption { text: string; votes: number | null; voters: string[] | null }
 /** Har bir foydalanuvchiga o'z ko'rinishi (ovozlar/natija ko'rinishi unga bog'liq). "Yopish" — xabar muallifi va ochiq bo'lsa. */
 export interface ChatPoll {

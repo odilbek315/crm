@@ -125,6 +125,7 @@ export function apiErrorCode(err: unknown): string | undefined {
 
 // Server xato kodlari → [uz, ru, en]. Kirill uz dan avtomatik.
 const CODE: Record<string, [string, string, string]> = {
+  rate_limited: ["Juda tez-tez so'rov yuborilyapti. Biroz kuting.", 'Слишком частые запросы. Немного подождите.', 'Too many requests. Please wait a moment.'],
   login_throttled: ["Juda ko'p urinish. Birozdan so'ng qayta urinib ko'ring.", 'Слишком много попыток. Повторите позже.', 'Too many attempts. Please try again later.'],
   invalid_input: ["Ma'lumotlar noto'g'ri. Maydonlarni tekshiring.", 'Неверные данные. Проверьте поля.', 'Invalid data. Please check the fields.'],
   invalid_link: ["Havola yaroqsiz yoki muddati tugagan", 'Ссылка недействительна или устарела', 'The link is invalid or has expired'],

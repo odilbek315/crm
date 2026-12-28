@@ -89,7 +89,11 @@ export function replySnippet(r: ChatReplyPreview, original: ChatMessage | undefi
   if (r.kind === 'poll') return `📊 ${r.snippet || tr('ch.poll.poll')}`;
   if (original && !original.deleted) return messageSnippet(original, tr);
   const s = r.snippet.trim();
-  if (r.attachments > 0) return s ? `📎 ${s}` : tr('ch.reply.attachment');
+  if (r.attachments > 0) {
+    const allImages = (r.images ?? 0) === r.attachments;
+    if (s) return `${allImages ? '📷' : '📎'} ${s}`;
+    return allImages ? tr('ch.preview.image') : tr('ch.reply.attachment');
+  }
   return s;
 }
 
