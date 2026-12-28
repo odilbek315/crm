@@ -7,7 +7,8 @@ namespace Crm.UnitTests;
 /// <summary>Qo'lda yasalgan ZIP (istalgan sarlavha qiymatlari bilan — bomba, shifrlangan bayroq, ZIP64, nomuvofiqliklar).</summary>
 public sealed record ZEntry(string Name, byte[] Data, ushort Flags = 0, ushort Method = 0, long? ClaimUncompressed = null,
     byte[]? CdExtra = null, byte[]? LocalExtra = null, string? LocalName = null, long? CdOffsetOverride = null,
-    uint? Crc = null, long? LocalCompressed = null, long? LocalUncompressed = null);
+    uint? Crc = null, long? LocalCompressed = null, long? LocalUncompressed = null,
+    uint? LocalCrc = null, ushort? LocalFlags = null, byte[]? Descriptor = null);
 
 public static class ZipCraft
 {
@@ -21,10 +22,11 @@ public static class ZipCraft
             offsets.Add(ms.Position);
             var name = Encoding.UTF8.GetBytes(e.LocalName ?? e.Name);
             var extra = e.LocalExtra ?? [];
-            w.Write(0x04034b50u); w.Write((ushort)20); w.Write(e.Flags); w.Write(e.Method); w.Write((ushort)0); w.Write((ushort)0);
-            w.Write(CrcOf(e));
+            w.Write(0x04034b50u); w.Write((ushort)20); w.Write(e.LocalFlags ?? e.Flags); w.Write(e.Method); w.Write((ushort)0); w.Write((ushort)0);
+            w.Write(e.LocalCrc ?? CrcOf(e));
             w.Write((uint)(e.LocalCompressed ?? e.Data.Length)); w.Write((uint)Math.Min(e.LocalUncompressed ?? e.ClaimUncompressed ?? e.Data.Length, uint.MaxValue - 1));
             w.Write((ushort)name.Length); w.Write((ushort)extra.Length); w.Write(name); w.Write(extra); w.Write(e.Data);
+            if (e.Descriptor is not null) w.Write(e.Descriptor);
         }
         if (beforeCd is not null) w.Write(beforeCd);
         var cdStart = ms.Position;
@@ -66,6 +68,18 @@ public static class ZipCraft
         w.Write(zip64 ? uint.MaxValue : (uint)cdSize); w.Write(zip64 ? uint.MaxValue : (uint)cdStart);
         w.Write((ushort)c.Length); w.Write(c);
         if (afterEocd is not null) w.Write(afterEocd);
+        w.Flush();
+        return ms.ToArray();
+    }
+
+    /// <summary>Data descriptor: [imzo] CRC, siqilgan, ochilgan (wide — 8 baytli hajmlar).</summary>
+    public static byte[] Descriptor(uint crc, long comp, long uncomp, bool sig = true, bool wide = false)
+    {
+        var ms = new MemoryStream();
+        var w = new BinaryWriter(ms);
+        if (sig) w.Write(0x08074b50u);
+        w.Write(crc);
+        if (wide) { w.Write((ulong)comp); w.Write((ulong)uncomp); } else { w.Write((uint)comp); w.Write((uint)uncomp); }
         w.Flush();
         return ms.ToArray();
     }

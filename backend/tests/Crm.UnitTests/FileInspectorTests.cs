@@ -478,6 +478,69 @@ public class FileInspectorTests
         Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([e])), "a.txt: malformed");
     }
 
+    // ---------- data descriptor ----------
+    private static ZEntry DescEntry(byte[] data, bool sig = true, bool wide = false, uint? crc = null, long? comp = null, long? uncomp = null)
+    {
+        var d = Def(data);
+        var c = Crc32.Compute(data);
+        return new ZEntry("a.txt", d, Flags: 8, Method: 8, ClaimUncompressed: data.Length, LocalCrc: 0, LocalCompressed: 0, LocalUncompressed: 0,
+            Descriptor: ZipCraft.Descriptor(crc ?? c, comp ?? d.Length, uncomp ?? data.Length, sig, wide));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void Data_descriptor_forms_are_accepted_when_they_match(bool sig, bool wide)
+    {
+        var data = Encoding.UTF8.GetBytes(new string('d', 4000));
+        Assert.True(Inspect(ZipCraft.Build([DescEntry(data, sig, wide), new("b.txt", "x"u8.ToArray())])).Allowed);
+        Assert.True(Inspect(ZipCraft.Build([DescEntry(data, sig, wide)])).Allowed); // oxirgi yozuv (katalog oldidan)
+    }
+
+    [Fact]
+    public void Data_descriptor_must_match_the_directory()
+    {
+        var data = Encoding.UTF8.GetBytes(new string('d', 4000));
+        var ok = DescEntry(data);
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([DescEntry(data, crc: 1)])), "malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([DescEntry(data, comp: ok.Data.Length - 1)])), "malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([DescEntry(data, uncomp: 10)])), "malformed");
+        // lokal qiymatlar: 0 yoki katalogdagi bilan teng
+        Assert.True(Inspect(ZipCraft.Build([ok with { LocalCrc = Crc32.Compute(data), LocalCompressed = ok.Data.Length, LocalUncompressed = data.Length }])).Allowed);
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { LocalCrc = 7 }])), "malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { LocalUncompressed = 3 }])), "malformed");
+        // 3-bit ikkala yo'nalishda mos bo'lishi shart
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { LocalFlags = 0 }])), "malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { Flags = 0, LocalFlags = 8 }])), "malformed");
+        // descriptor yo'q (bo'shliq 0) yoki noto'g'ri uzunlik
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { Descriptor = null }])), "malformed");
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([ok with { Descriptor = [.. ok.Descriptor!, 0] }])), "malformed");
+        // "stored" + descriptor — rad
+        var stored = new ZEntry("s.txt", data, Flags: 8, LocalCrc: 0, LocalCompressed: 0, LocalUncompressed: 0,
+            Descriptor: ZipCraft.Descriptor(Crc32.Compute(data), data.Length, data.Length));
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([stored])), "malformed");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(63)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(5000)]
+    public void Any_slack_after_the_deflate_stream_is_malformed(int slack)
+    {
+        var data = Encoding.UTF8.GetBytes(new string('z', 3000) + "oxiri");
+        var e = new ZEntry("a.txt", [.. Def(data), .. new byte[slack]], Method: 8, ClaimUncompressed: data.Length);
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([e])), "a.txt: malformed");
+        Assert.True(Inspect(ZipCraft.Build([e with { Data = Def(data) }])).Allowed);
+        // bo'sh yozuv: [03 00] — bo'sh deflate oqimi
+        Assert.True(Inspect(ZipCraft.Build([new("b.txt", [0x03, 0x00], Method: 8, ClaimUncompressed: 0)])).Allowed);
+        Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("b.txt", [0x03, 0x00, .. new byte[Math.Min(slack, 14)]], Method: 8, ClaimUncompressed: 0)])), "b.txt: malformed");
+    }
+
     [Fact]
     public void Corrupt_deflate_data_is_malformed() =>
         Rejected(UploadRejection.ArchiveBlockedContent, Inspect(ZipCraft.Build([new("a.txt", [0x00, 0x00, 0x00, 0x00, 0x00, 0x13], Method: 8, ClaimUncompressed: 40)])), "a.txt: malformed");

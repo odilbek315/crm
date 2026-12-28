@@ -427,7 +427,19 @@ public sealed class FileInspector
                 }
                 if (lcrc != e.Crc || lcomp != e.Compressed || luncomp != e.Uncompressed) return Malformed;
             }
-            else if ((e.Flags & 0x0008) == 0) return Malformed; // bayroq lokal va katalogda farq qiladi
+            else
+            {
+                // Data descriptor: lokal qiymatlar 0 (ZIP64 da hajm 0xFFFFFFFF ham) yoki katalogdagi bilan teng;
+                // haqiqiy qiymatlar DataEnd dagi descriptor'da (GapOk tekshiradi). "Stored" + descriptor — oqimli ochuvchi
+                // ma'lumot oxirini bila olmaydi (talqin farqi) — rad.
+                if ((e.Flags & 0x0008) == 0 || e.Method == 0) return Malformed;
+                var lcrc = BinaryPrimitives.ReadUInt32LittleEndian(lh[14..]);
+                uint lcomp = BinaryPrimitives.ReadUInt32LittleEndian(lh[18..]), luncomp = BinaryPrimitives.ReadUInt32LittleEndian(lh[22..]);
+                if (lcrc != 0 && lcrc != e.Crc) return Malformed;
+                if (lcomp is not (0 or 0xFFFFFFFF) && lcomp != e.Compressed) return Malformed;
+                if (luncomp is not (0 or 0xFFFFFFFF) && luncomp != e.Uncompressed) return Malformed;
+            }
+            if (((flags ^ e.Flags) & 0x0008) != 0) return Malformed; // 3-bit lokal va katalogda bir xil
             e.DataStart = e.LocalOffset + 30 + nameLen + extraLen;
             e.DataEnd = e.DataStart + e.Compressed;
             if (e.DataEnd > cdOffset) return Malformed;
@@ -457,9 +469,8 @@ public sealed class FileInspector
     /// <item>ZIP bilan boshlanmagan yozuv oxirida EOCD + ichida markaziy sarlavha — yashirin ZIP, buzilgan;</item>
     /// <item>deflate/stored'dan boshqa siqish usuli — rad.</item>
     /// <item>ochilgan mazmun CRC-32 si katalogdagi bilan teng bo'lishi shart.</item>
-    /// <item>Qoldiq xavf: deflate oqimi e.Compressed dan oldin tugasa, ortiqcha baytlar DeflateStream o'qib-oldi buferidan
-    /// (8 KB) katta bo'lsagina aniqlanadi — System.IO.Compression iste'mol qilingan bayt sonini bermaydi. Bunday "yashirin"
-    /// baytlarni oddiy ochuvchilar chiqarmaydi; ClamAV esa butun faylni tekshiradi.</item>
+    /// <item>deflate oqimi aynan e.Compressed baytda tugashi shart (oxirgi 64 bayt 1 tadan beriladi — o'qib-oldi bufer
+    /// iste'mol qilinmagan baytni yashira olmaydi); oldinroq tugasa — yashirin ma'lumot, buzilgan.</item>
     /// </list>
     /// </summary>
     private UploadVerdict InspectContents(Stream s, List<Entry> entries, Ctx ctx, int depth)
@@ -568,8 +579,8 @@ public sealed class FileInspector
                 }
             }
             if (total != e.Uncompressed || Crc32.Final(crc) != e.Crc) return MalformedIn(e.Name);
-            // deflate oqimi e.Compressed dan oldin tugagan va ortiqcha baytlar DeflateStream o'qib olgan buferdan (8 KB) ham ko'p
-            if (raw.Position < e.Compressed) return MalformedIn(e.Name);
+            // deflate oqimi e.Compressed dan oldin tugagan — yozuv ichida "yashirin" baytlar (trickle tufayli aniq)
+            if (raw.Position != e.Compressed) return MalformedIn(e.Name);
             if (copy is not null)
             {
                 var v = InspectBlob(copy, e.Name, ctx, depth + 1); // yuqori daraja bilan aynan bir xil tekshiruvlar
@@ -609,7 +620,7 @@ public sealed class FileInspector
 
     private static Stream OpenEntry(Stream s, Entry e, out SubReadStream raw)
     {
-        raw = new SubReadStream(s, e.DataStart, e.Compressed);
+        raw = new SubReadStream(s, e.DataStart, e.Compressed, e.Method == 8 ? 64 : 0);
         return e.Method == 8 ? new System.IO.Compression.DeflateStream(raw, System.IO.Compression.CompressionMode.Decompress) : raw;
     }
 
@@ -623,9 +634,18 @@ public sealed class FileInspector
     private static bool GapOk(Stream s, Entry prev, long gap)
     {
         if ((prev.Flags & 0x0008) == 0) return gap == 0;
-        Span<byte> sig = stackalloc byte[4];
-        var hasSig = ReadAt(s, prev.DataEnd, sig) && BinaryPrimitives.ReadUInt32LittleEndian(sig) == SigDescriptor;
-        return hasSig ? gap is 16 or 24 : gap is 12 or 20;
+        if (gap is not (12 or 16 or 20 or 24)) return false;
+        // Descriptor: [imzo] CRC, siqilgan, ochilgan (4 yoki ZIP64 da 8 baytdan). Uchala qiymat katalog bilan aynan teng.
+        Span<byte> d = stackalloc byte[24];
+        if (!ReadAt(s, prev.DataEnd, d[..(int)gap])) return false;
+        var hasSig = BinaryPrimitives.ReadUInt32LittleEndian(d) == SigDescriptor && gap is 16 or 24;
+        var v = hasSig ? d[4..(int)gap] : d[..(int)gap];
+        if (v.Length is not (12 or 20)) return false;
+        var wide = v.Length == 20;
+        var crc = BinaryPrimitives.ReadUInt32LittleEndian(v);
+        long comp = wide ? (long)BinaryPrimitives.ReadUInt64LittleEndian(v[4..]) : BinaryPrimitives.ReadUInt32LittleEndian(v[4..]);
+        long uncomp = wide ? (long)BinaryPrimitives.ReadUInt64LittleEndian(v[12..]) : BinaryPrimitives.ReadUInt32LittleEndian(v[8..]);
+        return crc == prev.Crc && comp == prev.Compressed && uncomp == prev.Uncompressed;
     }
 
     private UploadVerdict? CheckName(string name, ref bool hasManifest, ref bool hasMimetype, ref int nested)
@@ -761,7 +781,11 @@ public sealed class FileInspector
     }
 
     /// <summary>Asosiy oqimning [offset, offset+length) oralig'ini ketma-ket o'qish (katalogni BufferedStream bilan o'qish uchun).</summary>
-    private sealed class SubReadStream(Stream inner, long offset, long length) : Stream
+    /// <param name="trickleTail">
+    /// &gt;0 bo'lsa oxirgi shuncha baytdan oldin katta o'qish chegarada to'xtaydi, oxirgi baytlar esa 1 tadan beriladi.
+    /// DeflateStream o'qib-oldi buferi shunda ortiqcha bayt ushlamaydi: oqim tugaganda Position = haqiqatda iste'mol qilingan bayt.
+    /// </param>
+    private sealed class SubReadStream(Stream inner, long offset, long length, int trickleTail = 0) : Stream
     {
         private long _pos;
         public override bool CanRead => true;
@@ -775,6 +799,8 @@ public sealed class FileInspector
             var left = length - _pos;
             if (left <= 0) return 0;
             if (buffer.Length > left) buffer = buffer[..(int)left];
+            if (trickleTail > 0 && buffer.Length > 1)
+                buffer = buffer[..(int)(left > trickleTail ? Math.Min(buffer.Length, left - trickleTail) : 1)];
             inner.Position = offset + _pos;
             var n = inner.Read(buffer);
             _pos += n;
