@@ -190,6 +190,19 @@ create function chat_sweep_pending(p_older_than interval) returns table(storage_
 language sql security definer set search_path = public, pg_temp as
 $$ delete from chat_attachments a where a.message_id is null and a.created_at < now() - p_older_than returning a.storage_key, a.thumb_key $$;
 
+-- Tarif foydalanishi: fayl joyiga chat fayllari ham kiradi (hujjatlar + chat, MB)
+create or replace function org_usage(p_org uuid) returns jsonb language sql stable security definer set search_path = pg_catalog, public as $$
+  select jsonb_build_object(
+    'users', (select count(*) from memberships where org_id = p_org)
+           + (select count(*) from invites i where i.org_id = p_org and i.accepted_at is null and i.expires_at > now()
+                and not exists (select 1 from memberships m join users u on u.id = m.user_id where m.org_id = p_org and lower(u.email) = lower(i.email))),
+    'members', (select count(*) from memberships where org_id = p_org),
+    'customers', (select count(*) from customers where org_id = p_org and deleted_at is null),
+    'pipelines', greatest(1, (select count(*) from pipelines where org_id = p_org and archived_at is null)),
+    'storage_mb', (select ceil((coalesce((select sum(size) from documents where org_id = p_org and storage_key is not null and deleted_at is null), 0)
+                              + coalesce((select sum(size + coalesce(thumb_size, 0)) from chat_attachments where org_id = p_org), 0)) / 1048576.0)::bigint))
+$$;
+
 grant select, insert, delete on chat_attachments to crm_app;
 grant update (message_id, position) on chat_attachments to crm_app;
 grant select, insert, delete on chat_reactions to crm_app;

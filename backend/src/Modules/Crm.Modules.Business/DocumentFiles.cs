@@ -150,7 +150,7 @@ public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, Sto
 
     private static async Task<long> UsedBytes(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct)
     {
-        await using var q = new NpgsqlCommand("select coalesce(sum(size), 0)::bigint from documents where storage_key is not null and deleted_at is null", c, tx);
+        await using var q = new NpgsqlCommand("select coalesce(sum(size), 0)::bigint + chat_storage_used() from documents where storage_key is not null and deleted_at is null", c, tx);
         return (long)(await q.ExecuteScalarAsync(ct))!;
     }
 

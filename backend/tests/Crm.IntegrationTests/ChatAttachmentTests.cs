@@ -288,3 +288,41 @@ public class ChatAttachmentTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         _ = owner;
     }
 }
+
+/// <summary>Kvota chat fayllari va hujjatlar uchun umumiy (1 MB fayl, 2 MB korxona).</summary>
+public class ChatQuotaTests(SmallStorageFactory f) : IClassFixture<SmallStorageFactory>
+{
+    static Task<HttpResponseMessage> UploadTo(ApiClient c, Guid conv, string fileName, byte[] bytes)
+    {
+        var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(bytes), "file", fileName);
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/chat/conversations/{conv}/attachments") { Content = form };
+        req.Headers.Add("Origin", ApiClient.Origin);
+        if (c.Csrf is not null) req.Headers.Add("X-CSRF-Token", c.Csrf);
+        return c.Http.SendAsync(req);
+    }
+
+    [Fact]
+    public async Task Chat_files_and_documents_share_one_quota_even_in_parallel()
+    {
+        var (owner, _, _) = await IdentityTests.Onboard(f);
+        var email = IdentityTests.Email();
+        await owner.Post("/api/v1/orgs/current/invites", new { email, roleId = SystemRoles.Sales });
+        var b = await ApiClient.Create(f);
+        await b.Post("/api/v1/auth/accept-invite", new { token = f.Mail.Token(email), name = "B", password = IdentityTests.Pw });
+        var bId = (await ApiClient.Json(await b.Get("/api/v1/auth/me"))).GetProperty("user").GetProperty("id").GetGuid();
+        var conv = (await ApiClient.Json(await owner.Post("/api/v1/chat/conversations", new { kind = "direct", userId = bId }))).GetProperty("id").GetGuid();
+
+        var big = new byte[1024 * 1024 - 4096]; Array.Fill(big, (byte)'a');
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await UploadTo(owner, conv, "katta.txt", new byte[1024 * 1024 + 1])).StatusCode);
+        // Parallel 3 ta ~1 MB: kvota 2 MB — bittasi albatta rad etiladi
+        var res = await Task.WhenAll(Enumerable.Range(0, 3).Select(i => UploadTo(owner, conv, $"f{i}.txt", big)));
+        Assert.Equal(2, res.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(1, res.Count(r => r.StatusCode == HttpStatusCode.PaymentRequired));
+        // Hujjat yuklash ham chat egallagan joyni hisobga oladi
+        var doc = await Upload.Send(owner, "hujjat.pdf", [.. Upload.Pdf, .. new byte[10_000]]); // qolgan ~8 KB dan katta
+        Assert.Equal(HttpStatusCode.PaymentRequired, doc.StatusCode);
+        var usage = (string)(await f.Scalar($"select org_usage(org_id)->>'storage_mb' from chat_conversations where id = '{conv}'"))!;
+        Assert.Equal("2", usage);
+    }
+}

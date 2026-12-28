@@ -7,7 +7,7 @@ namespace Crm.Modules.Chat;
 public sealed record MemberInfo(Guid UserId, string Name, string Role, long LastRead);
 /// <param name="FormerPeer">Shaxsiy suhbatning ikkinchi tomoni korxonadan chiqqan bo'lsa — uning ismi (suhbat faqat tarix); aks holda null.</param>
 public sealed record ConversationView(Guid Id, string Kind, string? Title, DateTimeOffset? LastMessageAt, int Unread, MessageView? Last, List<MemberInfo> Members, string? FormerPeer = null);
-public enum ChatError { None, NotMember, NotFound, Forbidden, Invalid, Closed, AlreadyVoted, BadAttachment, TooMany }
+public enum ChatError { None, NotMember, NotFound, Forbidden, Invalid, Closed, AlreadyVoted, BadAttachment, TooMany, Quota }
 
 public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
 {
@@ -512,12 +512,14 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     public sealed record NewAttachment(Guid Id, string Kind, string Name, string ContentType, long Size, int? Width, int? Height, string StorageKey, string? ThumbKey, long? ThumbSize, string Sha256);
     public sealed record AttachmentFile(Guid ConversationId, string Kind, string Name, string ContentType, long Size, string StorageKey, string? ThumbKey);
 
-    /// <summary>Joriy korxona egallagan joy: hujjatlar + chat fayllari (kvota uchun).</summary>
+    /// <summary>Joriy korxona egallagan joy: hujjatlar + chat fayllari (kvota uchun; DocumentFiles.UsedBytes bilan bir xil hisob).</summary>
+    private const string UsedSql = "select coalesce(sum(size), 0)::bigint + chat_storage_used() from documents where storage_key is not null and deleted_at is null";
+
     public async Task<long> StorageUsed(Guid org, Guid me, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        await using var q = Cmd("select chat_storage_used() + (select coalesce(sum(size), 0)::bigint from documents where storage_key is not null and deleted_at is null)", c, t);
+        await using var q = Cmd(UsedSql, c, t);
         return (long)(await q.ExecuteScalarAsync(ct))!;
     }
 
@@ -532,12 +534,25 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         return (int)(await q.ExecuteScalarAsync(ct))!;
     }
 
-    /// <summary>Yuklangan (hali yuborilmagan) faylni yozadi. A'zolik RLS bilan qayta tekshiriladi; a'zo bo'lmasa false.</summary>
-    public async Task<bool> AddAttachment(Guid org, Guid me, Guid conv, NewAttachment a, CancellationToken ct)
+    /// <summary>Yuklangan (hali yuborilmagan) faylni yozadi. Korxona qulfi ostida (Hujjatlar bilan bir xil) kvota va kutayotganlar soni qayta tekshiriladi;
+    /// a'zolik RLS bilan ham tekshiriladi.</summary>
+    public async Task<ChatError> AddAttachment(Guid org, Guid me, Guid conv, NewAttachment a, long? quotaBytes, int maxPending, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        if (!await IsMember(c, t, conv, me, ct)) return false;
+        if (!await IsMember(c, t, conv, me, ct)) return ChatError.NotFound;
+        await using (var l = Cmd("select pg_advisory_xact_lock(hashtextextended(@o::text, 29))", c, t))
+        { l.Parameters.AddWithValue("o", org.ToString()); await l.ExecuteNonQueryAsync(ct); }
+        if (quotaBytes is { } qb)
+        {
+            await using var u = Cmd(UsedSql, c, t);
+            if ((long)(await u.ExecuteScalarAsync(ct))! + a.Size + (a.ThumbSize ?? 0) > qb) return ChatError.Quota;
+        }
+        await using (var pq = Cmd("select count(*)::int from chat_attachments where conversation_id = @c and uploader_id = @u and message_id is null", c, t))
+        {
+            pq.Parameters.AddWithValue("c", conv); pq.Parameters.AddWithValue("u", me);
+            if ((int)(await pq.ExecuteScalarAsync(ct))! >= maxPending) return ChatError.TooMany;
+        }
         await using (var q = Cmd("""
             insert into chat_attachments(id, org_id, conversation_id, uploader_id, kind, name_enc, content_type, size, width, height, storage_key, thumb_key, thumb_size, sha256)
             values (@id, @o, @c, @u, @k, @n, @ct, @s, @w, @h, @key, @tk, @ts, @sha)
@@ -551,7 +566,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             await q.ExecuteNonQueryAsync(ct);
         }
         await t.CommitAsync(ct);
-        return true;
+        return ChatError.None;
     }
 
     /// <summary>Faylni olish uchun: faqat suhbat a'zosi (yuborilmagan bo'lsa — faqat yuklovchi), xabari o'chirilmagan. RLS majburlaydi.</summary>

@@ -159,7 +159,7 @@ public static class ChatFiles
         await using (c) await using (tx)
         {
             await AuditLog.Append(c, tx, "chat.upload_rejected", "chat_conversation", conv.ToString(),
-                new { fileName = name, size, code = v.Code, detail = v.Detail }, h.Connection.RemoteIpAddress?.ToString(), ct);
+                new { extension = Path.GetExtension(name).ToLowerInvariant(), size, code = v.Code, detail = v.Detail }, h.Connection.RemoteIpAddress?.ToString(), ct);
             await tx.CommitAsync(ct);
         }
     }
@@ -273,12 +273,17 @@ public static class ChatFiles
             else { tmp.Position = 0; await PutEncrypted(storage, key, tmp, size, fileKey, Aad(attId, false), work, ct); }
             if (img is not null) await PutEncrypted(storage, thumbKey!, new MemoryStream(img.Thumbnail, writable: false), img.Thumbnail.LongLength, fileKey, Aad(attId, true), work, ct);
 
-            var ok = await store.AddAttachment(a.OrgId, a.UserId, id, new(attId, kind, name, contentType, storedSize, img?.Width, img?.Height, key, thumbKey,
-                img?.Thumbnail.LongLength, img is null ? sha! : Convert.ToHexStringLower(SHA256.HashData(img.Image))), ct);
-            if (!ok)
+            var err = await store.AddAttachment(a.OrgId, a.UserId, id, new(attId, kind, name, contentType, storedSize, img?.Width, img?.Height, key, thumbKey,
+                img?.Thumbnail.LongLength, img is null ? sha! : Convert.ToHexStringLower(SHA256.HashData(img.Image))), quota, co.MaxPendingAttachments, ct);
+            if (err != ChatError.None)
             {
                 await ChatEndpoints.DeleteFiles(storage, lf, thumbKey is null ? [key] : [key, thumbKey]);
-                return Problem(404, "Suhbat topilmadi");
+                return err switch
+                {
+                    ChatError.Quota => Problem(402, "Fayl joyi kvotasi tugadi", "storage_quota"),
+                    ChatError.TooMany => Problem(429, "Yuborilmagan fayllar juda ko'p — avval yuboring yoki bekor qiling", "too_many_pending"),
+                    _ => Problem(404, "Suhbat topilmadi"),
+                };
             }
         }
         catch
@@ -324,7 +329,7 @@ public static class ChatFiles
         h.Response.Headers["X-Content-Type-Options"] = "nosniff";
         h.Response.Headers["X-Download-Options"] = "noopen";
         h.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-        h.Response.Headers.CacheControl = "private, max-age=3600";
+        // Kesh: umumiy "no-store" qoladi — a'zolikdan chiqqan odam brauzer keshidan ham ololmasin
         // Faqat serverda qayta kodlangan rasm brauzerda ko'rsatiladi; qolgan hammasi — yuklab olish (o'z turi bilan berilmaydi)
         var inline = f.Kind == "image" && !forceDownload;
         var type = f.Kind == "image" ? (thumb ? "image/webp" : f.ContentType) : Octet;
