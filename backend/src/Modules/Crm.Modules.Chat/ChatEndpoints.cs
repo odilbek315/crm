@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Crm.Infrastructure.Storage;
 using Crm.Modules.Access;
 using Crm.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -10,11 +11,15 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Crm.Modules.Chat;
 
 public sealed record CreateConversationRequest(string Kind, Guid? UserId, string? Title, List<Guid>? MemberIds);
-public sealed record SendRequest(string Body, long? ReplyTo);
+public sealed record SendRequest(string? Body, long? ReplyTo, List<Guid>? AttachmentIds);
+public sealed record PollRequest(string Question, List<string> Options, string Kind, bool Anonymous, bool? Multiple, int? CorrectOption, string? Explanation, DateTimeOffset? ClosesAt, long? ReplyTo);
+public sealed record VoteRequest(List<int>? Options);
+public sealed record ReactionRequest(string Emoji, bool Active);
 public sealed record EditRequest(string Body);
 public sealed record ReadRequest(long MessageId);
 public sealed record MemberRequest(Guid UserId);
@@ -57,14 +62,19 @@ public static class ChatEndpoints
         g.MapDelete("/conversations/{id:guid}/members/{userId:guid}", RemoveMember).RequirePermission("chat.use");
         g.MapPatch("/messages/{id:long}", Edit).RequirePermission("chat.use");
         g.MapDelete("/messages/{id:long}", Delete).RequirePermission("chat.use");
+        g.MapPost("/messages/{id:long}/reactions", React).RequirePermission("chat.use");
+        g.MapPost("/conversations/{id:guid}/polls", CreatePoll).RequirePermission("chat.use");
+        g.MapGet("/messages/{id:long}/poll", GetPoll).RequirePermission("chat.use");
+        g.MapPost("/messages/{id:long}/vote", Vote).RequirePermission("chat.use");
+        g.MapPost("/messages/{id:long}/poll/close", ClosePoll).RequirePermission("chat.use");
     }
 
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
 
-    private static string? CleanBody(string? body, int max)
+    private static string? CleanBody(string? body, int max, bool allowEmpty = false)
     {
         var t = (body ?? "").Trim();
-        if (t.Length == 0 || t.Length > max || t.Contains('\0')) return null;
+        if ((t.Length == 0 && !allowEmpty) || t.Length > max || t.Contains('\0')) return null;
         return t;
     }
 
@@ -98,16 +108,21 @@ public static class ChatEndpoints
         return list is null ? Problem(404, "Suhbat topilmadi") : Results.Ok(list);
     }
 
+    public const int MaxAttachmentsPerMessage = 10;
+
     private static async Task<IResult> Send(Guid id, SendRequest req, HttpContext h, ChatStore s, ChatHub hub, ChatRateLimiter rl, ChatOptions o, CancellationToken ct)
     {
         var a = h.Access();
-        var body = CleanBody(req.Body, o.MaxMessageChars);
+        var files = req.AttachmentIds ?? [];
+        if (files.Count > MaxAttachmentsPerMessage || files.Distinct().Count() != files.Count) return Problem(400, $"Bitta xabarda {MaxAttachmentsPerMessage} tagacha (takrorlanmas) fayl", "bad_attachment");
+        var body = CleanBody(req.Body, o.MaxMessageChars, allowEmpty: files.Count > 0);
         if (body is null) return Problem(400, $"Xabar bo'sh bo'lmasligi va {o.MaxMessageChars} belgidan oshmasligi kerak");
         if (!rl.Allow(a.UserId)) return Problem(429, "Juda tez yuboryapsiz, biroz kuting", "rate_limited");
-        var sent = await s.Send(a.OrgId, a.UserId, id, body, req.ReplyTo, ct);
-        if (sent is null) return Problem(404, "Suhbat topilmadi");
-        await hub.Publish(a.OrgId, sent.Value.Recipients, "message.new", sent.Value.Message);
-        return Results.Json(sent.Value.Message, statusCode: 201);
+        var (err, msg, recipients) = await s.Send(a.OrgId, a.UserId, id, body, req.ReplyTo, files, ct);
+        if (err == ChatError.BadAttachment) return Problem(400, "Fayl topilmadi yoki allaqachon yuborilgan", "bad_attachment");
+        if (err != ChatError.None || msg is null) return Problem(404, "Suhbat topilmadi");
+        await hub.Publish(a.OrgId, recipients, "message.new", msg);
+        return Results.Json(msg, statusCode: 201);
     }
 
     private static async Task<IResult> Read(Guid id, ReadRequest req, HttpContext h, ChatStore s, ChatHub hub, CancellationToken ct)
@@ -122,21 +137,111 @@ public static class ChatEndpoints
     private static async Task<IResult> Edit(long id, EditRequest req, HttpContext h, ChatStore s, ChatHub hub, ChatOptions o, CancellationToken ct)
     {
         var a = h.Access();
-        var body = CleanBody(req.Body, o.MaxMessageChars);
+        var body = CleanBody(req.Body, o.MaxMessageChars, allowEmpty: true);
         if (body is null) return Problem(400, "Xabar matni noto'g'ri");
-        var (msg, recipients) = await s.Edit(a.OrgId, a.UserId, id, body, ct);
-        if (msg is null) return Problem(404, "Xabar topilmadi (faqat o'zingiznikini tahrirlay olasiz)");
+        var (err, msg, recipients) = await s.Edit(a.OrgId, a.UserId, id, body, ct);
+        if (err == ChatError.Invalid) return Problem(400, "So'rovnomani tahrirlab bo'lmaydi; fayli yo'q xabar matni bo'sh bo'lmasligi kerak", "not_editable");
+        if (err != ChatError.None || msg is null) return Problem(404, "Xabar topilmadi (faqat o'zingiznikini tahrirlay olasiz)");
         await hub.Publish(a.OrgId, recipients, "message.edited", msg);
         return Results.Ok(msg);
     }
 
-    private static async Task<IResult> Delete(long id, HttpContext h, ChatStore s, ChatHub hub, CancellationToken ct)
+    private static async Task<IResult> Delete(long id, HttpContext h, ChatStore s, ChatHub hub, IFileStorage storage, ILoggerFactory lf, CancellationToken ct)
     {
         var a = h.Access();
-        var (conv, recipients) = await s.Delete(a.OrgId, a.UserId, id, ct);
+        var (conv, recipients, keys) = await s.Delete(a.OrgId, a.UserId, id, ct);
         if (conv is null) return Problem(404, "Xabar topilmadi (faqat o'zingiznikini o'chira olasiz)");
+        await DeleteFiles(storage, lf, keys);
         await hub.Publish(a.OrgId, recipients, "message.deleted", new { id, conversationId = conv });
         return Results.NoContent();
+    }
+
+    /// <summary>Bazadan o'chirilgan fayllarni saqlashdan o'chiradi; xato bo'lsa jurnalga (korxona tozalanganda prefiks bilan o'chadi).</summary>
+    internal static async Task DeleteFiles(IFileStorage storage, ILoggerFactory lf, IEnumerable<string> keys)
+    {
+        foreach (var k in keys)
+        {
+            try { await storage.DeleteAsync(k, CancellationToken.None); }
+            catch (Exception e) { lf.CreateLogger("Chat").LogWarning(e, "Chat fayli saqlashdan o'chirilmadi"); }
+        }
+    }
+
+    // ---------- reaksiya ----------
+    private static async Task<IResult> React(long id, ReactionRequest req, HttpContext h, ChatStore s, ChatHub hub, ChatRateLimiter rl, CancellationToken ct)
+    {
+        var a = h.Access();
+        if (!EmojiRules.IsEmoji(req.Emoji)) return Problem(400, "Reaksiya bitta emoji bo'lishi kerak", "bad_emoji");
+        if (!rl.Allow(a.UserId)) return Problem(429, "Juda tez, biroz kuting", "rate_limited");
+        var (err, conv, list, recipients) = await s.React(a.OrgId, a.UserId, id, req.Emoji, req.Active, ct);
+        if (err == ChatError.TooMany) return Problem(400, $"Bitta xabarga {ChatStore.MaxReactionsPerUser} tagacha reaksiya", "too_many_reactions");
+        if (err != ChatError.None) return Problem(404, "Xabar topilmadi");
+        var payload = new { messageId = id, conversationId = conv, reactions = list };
+        await hub.Publish(a.OrgId, recipients, "message.reactions", payload);
+        return Results.Ok(payload);
+    }
+
+    // ---------- so'rovnoma / viktorina ----------
+    public const int MaxQuestion = 300, MaxOption = 100, MaxExplanation = 500;
+
+    private static async Task<IResult> CreatePoll(Guid id, PollRequest req, HttpContext h, ChatStore s, ChatHub hub, ChatRateLimiter rl, CancellationToken ct)
+    {
+        var a = h.Access();
+        var question = CleanBody(req.Question, MaxQuestion);
+        if (question is null) return Problem(400, $"Savol 1–{MaxQuestion} belgi bo'lishi kerak", "bad_poll");
+        if (req.Kind is not ("poll" or "quiz")) return Problem(400, "Tur poll yoki quiz bo'lishi kerak", "bad_poll");
+        var options = (req.Options ?? []).Select(x => CleanBody(x, MaxOption)).ToList();
+        if (options.Count is < 2 or > 10 || options.Any(x => x is null)) return Problem(400, $"2–10 ta variant, har biri 1–{MaxOption} belgi", "bad_poll");
+        if (options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != options.Count) return Problem(400, "Variantlar takrorlanmasin", "bad_poll");
+        var quiz = req.Kind == "quiz";
+        if (quiz && (req.CorrectOption is not { } co || co < 0 || co >= options.Count)) return Problem(400, "Viktorinada to'g'ri javobni tanlang", "bad_poll");
+        if (!quiz && (req.CorrectOption is not null || !string.IsNullOrWhiteSpace(req.Explanation))) return Problem(400, "To'g'ri javob va izoh faqat viktorinada", "bad_poll");
+        if (quiz && req.Multiple == true) return Problem(400, "Viktorinada bitta javob", "bad_poll");
+        var explanation = string.IsNullOrWhiteSpace(req.Explanation) ? null : CleanBody(req.Explanation, MaxExplanation);
+        if (!string.IsNullOrWhiteSpace(req.Explanation) && explanation is null) return Problem(400, $"Izoh {MaxExplanation} belgigacha", "bad_poll");
+        var now = DateTimeOffset.UtcNow;
+        if (req.ClosesAt is { } cl && (cl < now.AddSeconds(50) || cl > now.AddDays(30))) return Problem(400, "Yopilish vaqti 1 daqiqadan 30 kungacha", "bad_poll");
+        if (!rl.Allow(a.UserId)) return Problem(429, "Juda tez yuboryapsiz, biroz kuting", "rate_limited");
+        var (err, mine, neutral, recipients) = await s.CreatePoll(a.OrgId, a.UserId, id,
+            new(question, options!, req.Kind, req.Anonymous, !quiz && req.Multiple == true, quiz ? req.CorrectOption : null, explanation, req.ClosesAt), req.ReplyTo, ct);
+        if (err != ChatError.None || mine is null) return Problem(404, "Suhbat topilmadi");
+        await hub.Publish(a.OrgId, recipients, "message.new", neutral!);
+        return Results.Json(mine, statusCode: 201);
+    }
+
+    private static IResult PollResult(ChatError err, PollView? poll) => err switch
+    {
+        ChatError.None when poll is not null => Results.Ok(poll),
+        ChatError.Forbidden => Problem(403, "Faqat so'rovnoma muallifi yopa oladi"),
+        ChatError.Closed => Problem(409, "So'rovnoma yakunlangan", "poll_closed"),
+        ChatError.AlreadyVoted => Problem(409, "Viktorinaga javob berib bo'lgansiz", "already_voted"),
+        ChatError.Invalid => Problem(400, "Variant noto'g'ri tanlangan", "bad_vote"),
+        _ => Problem(404, "So'rovnoma topilmadi"),
+    };
+
+    private static async Task<IResult> GetPoll(long id, HttpContext h, ChatStore s, CancellationToken ct)
+    {
+        var a = h.Access();
+        var (err, poll, _, _) = await s.GetPoll(a.OrgId, a.UserId, id, ct);
+        return PollResult(err, poll);
+    }
+
+    private static async Task<IResult> Vote(long id, VoteRequest req, HttpContext h, ChatStore s, ChatHub hub, ChatRateLimiter rl, CancellationToken ct)
+    {
+        var a = h.Access();
+        var opts = req.Options ?? [];
+        if (opts.Count > 10) return Problem(400, "Variant noto'g'ri tanlangan", "bad_vote");
+        if (!rl.Allow(a.UserId)) return Problem(429, "Juda tez, biroz kuting", "rate_limited");
+        var (err, poll, conv, recipients) = await s.Vote(a.OrgId, a.UserId, id, opts, ct);
+        if (err == ChatError.None) await hub.Publish(a.OrgId, recipients, "poll.updated", new { messageId = id, conversationId = conv });
+        return PollResult(err, poll);
+    }
+
+    private static async Task<IResult> ClosePoll(long id, HttpContext h, ChatStore s, ChatHub hub, CancellationToken ct)
+    {
+        var a = h.Access();
+        var (err, poll, conv, recipients) = await s.ClosePoll(a.OrgId, a.UserId, id, ct);
+        if (err == ChatError.None) await hub.Publish(a.OrgId, recipients, "poll.updated", new { messageId = id, conversationId = conv });
+        return PollResult(err, poll);
     }
 
     private static async Task<IResult> AddMember(Guid id, MemberRequest req, HttpContext h, ChatStore s, ChatHub hub, CancellationToken ct)
