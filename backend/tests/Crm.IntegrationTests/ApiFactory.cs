@@ -74,6 +74,25 @@ public sealed class FakeHooks : HttpMessageHandler
     protected override void Dispose(bool disposing) { } // fabrika qayta ishlatadi
 }
 
+/// <summary>ClamAV o'rniga: EICAR sinov satrini "zararli" deb topadi; Unreachable — antivirus ishlamayotganini taqlid qiladi.</summary>
+public sealed class FakeMalwareScanner : Crm.Infrastructure.Uploads.IMalwareScanner
+{
+    public static readonly byte[] Eicar = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"u8.ToArray();
+    public volatile bool Unreachable;
+    public int Scans;
+    public async Task<Crm.Infrastructure.Uploads.ScanResult> ScanAsync(Stream content, CancellationToken ct)
+    {
+        Interlocked.Increment(ref Scans);
+        if (Unreachable) return new(Crm.Infrastructure.Uploads.ScanStatus.Error, "unreachable");
+        using var ms = new MemoryStream();
+        await content.CopyToAsync(ms, ct);
+        return ms.ToArray().AsSpan().IndexOf(Eicar) >= 0
+            ? new(Crm.Infrastructure.Uploads.ScanStatus.Infected, "Eicar-Test-Signature")
+            : Crm.Infrastructure.Uploads.ScanResult.Clean;
+    }
+    public Task<bool> PingAsync(CancellationToken ct) => Task.FromResult(!Unreachable);
+}
+
 public class TestingFactory : WebApplicationFactory<Program>
 {
     public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "crm-test-files-" + Guid.NewGuid().ToString("N"));
@@ -104,6 +123,7 @@ public class TestingFactory : WebApplicationFactory<Program>
         b.UseSetting("Auth:LoginFailuresPerIp", "100000"); // testlar bitta IP'dan; alohida test past chegarani tekshiradi
         b.UseSetting("Auth:LoginFailuresPerAccount", "1000");
         b.UseSetting("ApiKeys:FailedPerMinutePerIp", "100000");
+        b.UseSetting("Antivirus:Mode", "required"); // haqiqiy rejim; skaner — soxta (FakeMalwareScanner)
         b.ConfigureServices(sv =>
         {
             sv.RemoveAll<IEmailSender>();
@@ -120,6 +140,8 @@ public class TestingFactory : WebApplicationFactory<Program>
             sv.AddHttpClient("eskiz").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
             sv.AddHttpClient("captcha").ConfigurePrimaryHttpMessageHandler(() => AiHttp);
             sv.AddSingleton<Serilog.Core.ILogEventSink>(Logs);
+            sv.RemoveAll<Crm.Infrastructure.Uploads.IMalwareScanner>();
+            sv.AddSingleton<Crm.Infrastructure.Uploads.IMalwareScanner>(Scanner);
         });
     }
     public CapturingMail Mail { get; } = new();
@@ -128,6 +150,7 @@ public class TestingFactory : WebApplicationFactory<Program>
     public FakeHooks Hooks { get; } = new();
     public FakeAiHttp AiHttp { get; } = new();
     public CapturingLogs Logs { get; } = new();
+    public FakeMalwareScanner Scanner { get; } = new();
     /// <summary>Har bir fabrika nusxasi uchun alohida platforma admini emaili.</summary>
     public string PlatformAdminEmail { get; } = $"platform-{Guid.NewGuid():N}@example.test";
 }

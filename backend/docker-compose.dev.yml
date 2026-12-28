@@ -10,4 +10,11 @@ services:
   mailpit:
     image: axllent/mailpit
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
-volumes: { pgdata: {} }
+  # Ixtiyoriy antivirus: `docker compose -f docker-compose.dev.yml --profile av up -d clamav`, so'ng
+  # ANTIVIRUS_MODE=required ./scripts/dev.sh (Antivirus__Host=127.0.0.1). Birinchi ishga tushish ~1 daqiqa (imzolar yuklanadi), ~1.2 GB RAM.
+  clamav:
+    image: clamav/clamav:1.4.7
+    profiles: [av]
+    ports: ["127.0.0.1:3310:3310"]
+    volumes: [clamdb:/var/lib/clamav, "../deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro,z"]
+volumes: { pgdata: {}, clamdb: {} }

@@ -1,0 +1,610 @@
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Text;
+
+namespace Crm.Infrastructure.Uploads;
+
+/// <summary>
+/// Fayl mazmunini (foydalanuvchi aytgan kengaytmaga qaramay) tekshiradi. Sof: tarmoq, disk, holat yo'q — faqat berilgan oqim.
+/// <list type="bullet">
+/// <item>Bajariladigan fayllar imzo bo'yicha: PE (MZ), ELF, Mach-O, Java class / fat Mach-O, shebang (#!), Windows .lnk, MSI.</item>
+/// <item>OLE2 (eski .doc/.xls/.ppt): ichida VBA loyihasi bo'lsa — makros.</item>
+/// <item>ZIP (docx/xlsx/pptx/odt/jar/apk ham): markaziy katalog o'zimiz o'qiymiz (ochmasdan) — makros, taqiqlangan kengaytma,
+/// shifrlangan yozuv, bomba belgilari, lokal sarlavha bilan nomuvofiqlik (antivirusni aylanib o'tish usuli).
+/// Har yozuvning boshi (ochib) ko'riladi: ichidagi dastur — rad; ichidagi ZIP/OLE — BIR daraja chuqurlikkacha ochib tekshiriladi
+/// (jami <see cref="UploadSafetyOptions.MaxNestedInspectBytes"/> gacha). Undan chuqurrog'i yoki kattarog'i — faqat ClamAV.</item>
+/// <item>Boshida boshqa ma'lumot bo'lgan ZIP (poliglot, o'zi ochiladigan arxiv uslubi: EOCD oxirida, lekin fayl PK\x03\x04 bilan
+/// boshlanmaydi) va ZIP asosidagi kengaytmali (docx, xlsx ...), lekin ZIP bo'lmagan fayl — buzilgan deb rad.</item>
+/// <item>RAR, 7z, gzip, xz, bzip2, tar, cab, zstd: ichini o'qiy olmaymiz — antivirus bo'lsa unga qoldiriladi (clamd ScanArchive),
+/// antivirus o'chiq bo'lsa "uninspectable" deb rad (fail-closed).</item>
+/// </list>
+/// Xotira chegaralangan: oqim 64 KB bo'laklarda o'qiladi, butun fayl xotiraga olinmaydi (faqat ichki arxiv — byudjet doirasida).
+/// </summary>
+public sealed class FileInspector
+{
+    private readonly UploadSafetyOptions _opt;
+    private readonly HashSet<string> _blocked;
+
+    public FileInspector(UploadSafetyOptions opt)
+    {
+        _opt = opt;
+        _blocked = opt.BlockedSet();
+    }
+
+    public static FileInspector Default { get; } = new(new UploadSafetyOptions());
+
+    private const long TenMiB = 10L * 1024 * 1024;
+    private const int MaxRatio = 200;
+    private static readonly HashSet<string> ArchiveExt = new(StringComparer.OrdinalIgnoreCase)
+    { ".zip", ".7z", ".rar", ".gz", ".tgz", ".tar", ".bz2", ".tbz2", ".xz", ".txz", ".zst", ".cab", ".arj", ".lzh", ".lha", ".z", ".zipx", ".jar", ".war", ".ear", ".apk" };
+
+    /// <summary>ZIP asosidagi formatlar: shunday kengaytmali fayl PK\x03\x04 bilan boshlanishi shart.</summary>
+    private static readonly HashSet<string> ZipBasedExt = new(StringComparer.OrdinalIgnoreCase)
+    { ".zip", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".odg", ".jar", ".apk", ".epub", ".dotx", ".xltx", ".potx", ".ppsx", ".xlsb" };
+
+    private sealed class Ctx(bool allowOpaque, long budget)
+    {
+        public readonly bool AllowOpaque = allowOpaque;
+        public long Budget = budget;
+    }
+
+    /// <summary>Nomsiz, antivirus bor deb (ichini o'qib bo'lmaydigan arxivlar ClamAV'ga qoldiriladi).</summary>
+    public UploadVerdict Inspect(Stream s) => Inspect(s, null, allowOpaqueArchives: true);
+
+    /// <param name="fileName">Tozalangan nom (ZIP asosidagi kengaytma va mazmun mosligi uchun); null — tekshirilmaydi.</param>
+    /// <param name="allowOpaqueArchives">false — antivirus yo'q: ichini ko'rib bo'lmaydigan arxiv (rar/7z/... yoki chuqur ichki arxiv) rad etiladi.</param>
+    public UploadVerdict Inspect(Stream s, string? fileName, bool allowOpaqueArchives)
+    {
+        if (!s.CanSeek || !s.CanRead) throw new ArgumentException("Oqim o'qiladigan va seek qilinadigan bo'lishi kerak", nameof(s));
+        try
+        {
+            var buf = new byte[HeadSize];
+            s.Position = 0;
+            var n = s.ReadAtLeast(buf, buf.Length, throwOnEndOfStream: false);
+            ReadOnlySpan<byte> head = buf.AsSpan(0, n);
+            var ctx = new Ctx(allowOpaqueArchives, _opt.MaxNestedInspectBytes);
+            if (IsExecutable(head)) return UploadVerdict.Reject(UploadRejection.Executable);
+            if (head.StartsWith(ZipLocalMagic)) return InspectZip(s, ctx, 0);
+            var zipExt = fileName is not null && ZipBasedExt.Contains(Path.GetExtension(fileName.TrimEnd('.', ' ')));
+            if (head.StartsWith(Ole2Magic))
+            {
+                var v = InspectOle(s);
+                if (!v.Allowed) return v;
+            }
+            // docx/zip nomli, lekin ZIP emas; yoki oxirida EOCD bor (oldiga ma'lumot qo'shilgan ZIP — ochuvchilar uni topadi)
+            if (zipExt || HasTrailingEocd(s)) return Malformed;
+            if (IsOpaqueArchive(head) && !ctx.AllowOpaque) return Uninspectable(null);
+            return UploadVerdict.Ok;
+        }
+        finally { s.Position = 0; }
+    }
+
+    private const int HeadSize = 262; // tar: "ustar" 257-baytda
+
+    private static UploadVerdict Uninspectable(string? name) =>
+        UploadVerdict.Reject(UploadRejection.ArchiveBlockedContent, name is null ? "uninspectable" : $"{name}: uninspectable");
+
+    /// <summary>Ichini o'zimiz o'qiy olmaydigan arxivlar (faqat antivirus tekshiradi).</summary>
+    internal static bool IsOpaqueArchive(ReadOnlySpan<byte> h)
+    {
+        if (h.StartsWith("Rar!\x1A\x07"u8)) return true;                                          // RAR 4/5
+        if (h.StartsWith((ReadOnlySpan<byte>)[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])) return true;     // 7z
+        if (h.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x8B, 0x08])) return true;                       // gzip (deflate)
+        if (h.StartsWith((ReadOnlySpan<byte>)[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00])) return true;     // xz
+        if (h.StartsWith((ReadOnlySpan<byte>)[0x28, 0xB5, 0x2F, 0xFD])) return true;                 // zstd
+        if (h.Length >= 10 && h.StartsWith("BZh"u8) && h[3] is >= (byte)'1' and <= (byte)'9'
+            && (h[4..10].SequenceEqual((ReadOnlySpan<byte>)[0x31, 0x41, 0x59, 0x26, 0x53, 0x59]) || h[4..10].SequenceEqual((ReadOnlySpan<byte>)[0x17, 0x72, 0x45, 0x38, 0x50, 0x90])))
+            return true;                                                                              // bzip2 (blok yoki bo'sh oqim)
+        if (h.Length >= 12 && h.StartsWith("MSCF"u8) && BinaryPrimitives.ReadUInt32LittleEndian(h[4..]) == 0) return true; // cab
+        return h.Length >= 262 && h.Slice(257, 5).SequenceEqual("ustar"u8);                          // tar (POSIX/GNU)
+    }
+
+    /// <summary>
+    /// Oxirgi 64 KB + 22 bayt ichida ishonarli ZIP EOCD bormi (imzo + izoh uzunligi fayl ichida + katalog EOCD'dan oldin).
+    /// Tasodifiy ikkilik ma'lumotda bunday moslik ehtimoli juda kichik.
+    /// </summary>
+    private static bool HasTrailingEocd(Stream s)
+    {
+        var len = s.Length;
+        if (len < 22) return false;
+        var tailLen = (int)Math.Min(len, 22 + 65535);
+        var tail = ArrayPool<byte>.Shared.Rent(tailLen);
+        try
+        {
+            if (!ReadAt(s, len - tailLen, tail.AsSpan(0, tailLen))) return false;
+            var t = tail.AsSpan(0, tailLen);
+            for (var i = tailLen - 22; i >= 0; i--)
+            {
+                if (BinaryPrimitives.ReadUInt32LittleEndian(t[i..]) != SigEocd) continue;
+                var pos = len - tailLen + i;
+                var cdSize = BinaryPrimitives.ReadUInt32LittleEndian(t[(i + 12)..]);
+                var cdOff = BinaryPrimitives.ReadUInt32LittleEndian(t[(i + 16)..]);
+                var commentLen = BinaryPrimitives.ReadUInt16LittleEndian(t[(i + 20)..]);
+                if (pos + 22 + commentLen > len) continue;
+                if ((cdSize == uint.MaxValue || cdSize <= pos) && (cdOff == uint.MaxValue || cdOff <= pos)) return true;
+            }
+            return false;
+        }
+        finally { ArrayPool<byte>.Shared.Return(tail); }
+    }
+
+    // ---------- bajariladigan fayllar ----------
+    private static ReadOnlySpan<byte> Ole2Magic => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    private static ReadOnlySpan<byte> ZipLocalMagic => [0x50, 0x4B, 0x03, 0x04];
+    private static ReadOnlySpan<byte> LnkMagic => [0x4C, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00];
+
+    internal static bool IsExecutable(ReadOnlySpan<byte> h)
+    {
+        if (h.StartsWith("MZ"u8) || h.StartsWith("#!"u8)) return true;   // PE/DOS dastur; skript (shebang)
+        if (h.StartsWith((ReadOnlySpan<byte>)[0x7F, 0x45, 0x4C, 0x46])) return true; // ELF
+        if (h.Length >= 4)
+        {
+            var m = BinaryPrimitives.ReadUInt32BigEndian(h);
+            // Mach-O 32/64 (ikkala bayt tartibi) va CAFEBABE (fat Mach-O / Java class)
+            if (m is 0xFEEDFACE or 0xFEEDFACF or 0xCEFAEDFE or 0xCFFAEDFE or 0xCAFEBABE) return true;
+        }
+        return h.StartsWith(LnkMagic); // Windows yorlig'i (.lnk) — istalgan buyruqni ishga tushiradi
+    }
+
+    // ---------- OLE2 (eski Office) ----------
+    private static readonly string[] VbaNames = ["_VBA_PROJECT", "_VBA_PROJECT_CUR", "VBA", "Macros"];
+    // MSI / MSP o'rnatuvchilarning ildiz CLSID'lari ({000C1084-...-46}, {000C1086-...-46}) — bu dasturlar
+    private static ReadOnlySpan<byte> MsiClsid => [0x84, 0x10, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46];
+    private static ReadOnlySpan<byte> MspClsid => [0x86, 0x10, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46];
+
+    /// <summary>
+    /// OLE katalog yozuvlari 128 baytli va sektor chegarasida (512/4096) turadi, demak fayl boshidan 128 ga karrali joyda.
+    /// FAT zanjiriga ishonmasdan butun fayldagi shunday joylar ko'rib chiqiladi (yetim sektorlardagi yozuvlar ham) —
+    /// nomi VBA/_VBA_PROJECT/Macros bo'lgan storage/stream bo'lsa makros. Xotira: 64 KB.
+    /// </summary>
+    private static UploadVerdict InspectOle(Stream s)
+    {
+        const int BufSize = 64 * 1024; // 128 ga karrali — yozuvlar bo'lak chegarasida bo'linmaydi
+        var buf = ArrayPool<byte>.Shared.Rent(BufSize);
+        try
+        {
+            s.Position = 0;
+            long offset = 0;
+            int n;
+            while ((n = s.ReadAtLeast(buf.AsSpan(0, BufSize), BufSize, throwOnEndOfStream: false)) > 0)
+            {
+                for (var i = 0; i + 128 <= n; i += 128)
+                {
+                    if (offset + i < 512) continue; // fayl sarlavhasi
+                    var r = OleEntry(buf.AsSpan(i, 128));
+                    if (r is not null) return r;
+                }
+                offset += n;
+                if (n < BufSize) break;
+            }
+            return UploadVerdict.Ok;
+        }
+        finally { ArrayPool<byte>.Shared.Return(buf); }
+    }
+
+    private static UploadVerdict? OleEntry(ReadOnlySpan<byte> e)
+    {
+        int nameLen = BinaryPrimitives.ReadUInt16LittleEndian(e[64..]);
+        var type = e[66];
+        if (nameLen is < 4 or > 64 || (nameLen & 1) != 0 || type is not (1 or 2 or 5)) return null;
+        if (e[nameLen - 2] != 0 || e[nameLen - 1] != 0) return null; // nom NUL bilan tugaydi
+        var name = Encoding.Unicode.GetString(e[..(nameLen - 2)]);
+        if (type == 5)
+        {
+            var clsid = e.Slice(80, 16);
+            if (name == "Root Entry" && (clsid.SequenceEqual(MsiClsid) || clsid.SequenceEqual(MspClsid)))
+                return UploadVerdict.Reject(UploadRejection.Executable, "msi");
+            return null;
+        }
+        // Parolli Office 2007+ hujjati (docx/xlsx ichi shifrlangan OLE konteynerda) — ichini tekshirib bo'lmaydi
+        if (type == 2 && name == "EncryptedPackage") return UploadVerdict.Reject(UploadRejection.ArchiveEncrypted, name);
+        foreach (var v in VbaNames)
+            if (string.Equals(name, v, StringComparison.OrdinalIgnoreCase)) return UploadVerdict.Reject(UploadRejection.Macro, name);
+        return null;
+    }
+
+    // ---------- ZIP ----------
+    private const uint SigLocal = 0x04034b50, SigCentral = 0x02014b50, SigEocd = 0x06054b50, SigZip64Eocd = 0x06064b50,
+        SigZip64Locator = 0x07064b50, SigDescriptor = 0x08074b50;
+
+    private static UploadVerdict Malformed => UploadVerdict.Reject(UploadRejection.ArchiveBlockedContent, "malformed");
+
+    private sealed class Entry
+    {
+        public long LocalOffset, Compressed, Uncompressed;
+        public ushort Flags, Method;
+        public byte[] RawName = [];
+        public bool Zip64;
+        public long DataStart, DataEnd;
+        public string Name = "";
+    }
+
+    private UploadVerdict InspectZip(Stream s, Ctx ctx, int depth)
+    {
+        var len = s.Length;
+        if (len < 22 + 30) return Malformed;
+
+        // 1) EOCD: oxirgi 64 KB + 22 bayt ichida; izoh uzunligi fayl oxiriga aniq to'g'ri kelishi shart.
+        //    Bir nechta mos EOCD — turli dasturlar turli katalogni ko'radi (aylanib o'tish) — rad.
+        var tailLen = (int)Math.Min(len, 22 + 65535);
+        var tail = ArrayPool<byte>.Shared.Rent(tailLen);
+        long eocdPos = -1;
+        ushort diskNo, cdDisk, entriesDisk, entriesTotal;
+        uint cdSize32, cdOffset32;
+        try
+        {
+            if (!ReadAt(s, len - tailLen, tail.AsSpan(0, tailLen))) return Malformed;
+            var t = tail.AsSpan(0, tailLen);
+            var found = 0;
+            for (var i = tailLen - 22; i >= 0; i--)
+            {
+                if (BinaryPrimitives.ReadUInt32LittleEndian(t[i..]) != SigEocd) continue;
+                var commentLen = BinaryPrimitives.ReadUInt16LittleEndian(t[(i + 20)..]);
+                if (len - tailLen + i + 22 + commentLen != len) continue;
+                if (++found > 1) return Malformed;
+                eocdPos = len - tailLen + i;
+            }
+            if (found != 1) return Malformed;
+            var eo = t[(int)(eocdPos - (len - tailLen))..];
+            diskNo = BinaryPrimitives.ReadUInt16LittleEndian(eo[4..]);
+            cdDisk = BinaryPrimitives.ReadUInt16LittleEndian(eo[6..]);
+            entriesDisk = BinaryPrimitives.ReadUInt16LittleEndian(eo[8..]);
+            entriesTotal = BinaryPrimitives.ReadUInt16LittleEndian(eo[10..]);
+            cdSize32 = BinaryPrimitives.ReadUInt32LittleEndian(eo[12..]);
+            cdOffset32 = BinaryPrimitives.ReadUInt32LittleEndian(eo[16..]);
+        }
+        finally { ArrayPool<byte>.Shared.Return(tail); }
+
+        long totalEntries = entriesTotal, cdSize = cdSize32, cdOffset = cdOffset32, cdEnd = eocdPos;
+        var needs64 = diskNo == 0xFFFF || cdDisk == 0xFFFF || entriesDisk == 0xFFFF || entriesTotal == 0xFFFF || cdSize32 == 0xFFFFFFFF || cdOffset32 == 0xFFFFFFFF;
+        Span<byte> loc = stackalloc byte[20];
+        var hasLocator = eocdPos >= 20 && ReadAt(s, eocdPos - 20, loc) && BinaryPrimitives.ReadUInt32LittleEndian(loc) == SigZip64Locator;
+        if (needs64 && !hasLocator) return Malformed;
+        if (hasLocator)
+        {
+            var locDisk = BinaryPrimitives.ReadUInt32LittleEndian(loc[4..]);
+            var z64Pos = BinaryPrimitives.ReadUInt64LittleEndian(loc[8..]);
+            var disks = BinaryPrimitives.ReadUInt32LittleEndian(loc[16..]);
+            if (locDisk != 0 || disks > 1 || z64Pos > (ulong)(eocdPos - 20 - 56)) return Malformed;
+            Span<byte> z = stackalloc byte[56];
+            if (!ReadAt(s, (long)z64Pos, z) || BinaryPrimitives.ReadUInt32LittleEndian(z) != SigZip64Eocd) return Malformed;
+            var recSize = BinaryPrimitives.ReadUInt64LittleEndian(z[4..]);
+            if (recSize < 44 || (ulong)z64Pos + 12 + recSize != (ulong)(eocdPos - 20)) return Malformed;
+            if (BinaryPrimitives.ReadUInt32LittleEndian(z[16..]) != 0 || BinaryPrimitives.ReadUInt32LittleEndian(z[20..]) != 0) return Malformed;
+            var e64Disk = BinaryPrimitives.ReadUInt64LittleEndian(z[24..]);
+            var e64Total = BinaryPrimitives.ReadUInt64LittleEndian(z[32..]);
+            var cd64Size = BinaryPrimitives.ReadUInt64LittleEndian(z[40..]);
+            var cd64Off = BinaryPrimitives.ReadUInt64LittleEndian(z[48..]);
+            if (e64Disk != e64Total || cd64Size > (ulong)len || cd64Off > (ulong)len) return Malformed;
+            if (e64Total > (ulong)_opt.MaxArchiveEntries) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, $"entries>{_opt.MaxArchiveEntries}");
+            totalEntries = (long)e64Total; cdSize = (long)cd64Size; cdOffset = (long)cd64Off; cdEnd = (long)z64Pos;
+        }
+        else
+        {
+            if (diskNo != 0 || cdDisk != 0 || entriesDisk != entriesTotal) return Malformed;
+        }
+        if (totalEntries > _opt.MaxArchiveEntries) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, $"entries>{_opt.MaxArchiveEntries}");
+        // Katalog EOCD'dan darhol oldin turadi; oradagi bo'shliq — yashirin ma'lumot
+        if (cdOffset < 0 || cdSize < 0 || cdOffset + cdSize != cdEnd) return Malformed;
+        if (totalEntries == 0) return Malformed; // PK\x03\x04 bilan boshlangan, lekin yozuvsiz
+
+        // 2) Markaziy katalog yozuvlari
+        var entries = new List<Entry>((int)Math.Min(totalEntries, 1024));
+        bool hasManifest = false, hasMimetype = false, odfScript = false;
+        string? odfScriptName = null;
+        long totalUncompressed = 0;
+        var nested = 0;
+        var nameBuf = new byte[65535 * 2];
+        using (var cd = new BufferedStream(new SubReadStream(s, cdOffset, cdSize), 64 * 1024))
+        {
+            Span<byte> h = stackalloc byte[46];
+            for (long k = 0; k < totalEntries; k++)
+            {
+                if (cd.ReadAtLeast(h, 46, throwOnEndOfStream: false) != 46 || BinaryPrimitives.ReadUInt32LittleEndian(h) != SigCentral) return Malformed;
+                var e = new Entry
+                {
+                    Flags = BinaryPrimitives.ReadUInt16LittleEndian(h[8..]),
+                    Method = BinaryPrimitives.ReadUInt16LittleEndian(h[10..]),
+                };
+                uint comp = BinaryPrimitives.ReadUInt32LittleEndian(h[20..]), uncomp = BinaryPrimitives.ReadUInt32LittleEndian(h[24..]);
+                int nameLen = BinaryPrimitives.ReadUInt16LittleEndian(h[28..]), extraLen = BinaryPrimitives.ReadUInt16LittleEndian(h[30..]),
+                    commentLen = BinaryPrimitives.ReadUInt16LittleEndian(h[32..]);
+                var diskStart = BinaryPrimitives.ReadUInt16LittleEndian(h[34..]);
+                uint localOff = BinaryPrimitives.ReadUInt32LittleEndian(h[42..]);
+                if (nameLen == 0) return Malformed;
+                var ne = nameBuf.AsSpan(0, nameLen + extraLen);
+                if (cd.ReadAtLeast(ne, ne.Length, throwOnEndOfStream: false) != ne.Length) return Malformed;
+                if (commentLen > 0 && !Skip(cd, commentLen)) return Malformed;
+                e.RawName = ne[..nameLen].ToArray();
+                var extra = ne[nameLen..];
+
+                long c64 = comp, u64 = uncomp, o64 = localOff;
+                if (comp == 0xFFFFFFFF || uncomp == 0xFFFFFFFF || localOff == 0xFFFFFFFF || diskStart == 0xFFFF)
+                {
+                    // ZIP64 extra: faqat 0xFFFFFFFF bo'lgan maydonlar, shu tartibda (ochilgan, siqilgan, lokal ofset, disk)
+                    var z = FindExtra(extra, 0x0001);
+                    var p = 0;
+                    if (uncomp == 0xFFFFFFFF && !Next64(z, ref p, out u64)) return Malformed;
+                    if (comp == 0xFFFFFFFF && !Next64(z, ref p, out c64)) return Malformed;
+                    if (localOff == 0xFFFFFFFF && !Next64(z, ref p, out o64)) return Malformed;
+                    if (diskStart == 0xFFFF && (p + 4 > z.Length || BinaryPrimitives.ReadUInt32LittleEndian(z[p..]) != 0)) return Malformed;
+                    e.Zip64 = true;
+                }
+                else if (diskStart != 0) return Malformed;
+                e.Compressed = c64; e.Uncompressed = u64; e.LocalOffset = o64;
+                if (!e.Zip64 && !FindExtra(extra, 0x0001).IsEmpty) e.Zip64 = true;
+                if (e.Method == 0 && e.Compressed != e.Uncompressed && (e.Flags & 1) == 0) return Malformed; // "stored", lekin hajmlar farqli
+
+                // Nomlar: asosiy (UTF-8 yoki CP437) va Info-ZIP Unicode Path (ba'zi dasturlar shuni ishlatadi)
+                var names = new List<string>(2) { DecodeName(e.RawName, (e.Flags & 0x0800) != 0) };
+                if (UnicodePath(extra) is { } up) names.Add(up);
+
+                foreach (var name in names)
+                {
+                    var v = CheckName(name, ref hasManifest, ref hasMimetype, ref nested);
+                    if (v is not null) return v;
+                    if (IsOdfScript(name)) { odfScript = true; odfScriptName ??= name; }
+                }
+                e.Name = names[0];
+                if ((e.Flags & 0x0001) != 0) return UploadVerdict.Reject(UploadRejection.ArchiveEncrypted, names[0]);
+                if (e.Uncompressed > TenMiB && (e.Compressed == 0 || e.Uncompressed / e.Compressed > MaxRatio))
+                    return UploadVerdict.Reject(UploadRejection.ArchiveBomb, names[0]);
+                totalUncompressed += e.Uncompressed;
+                if (totalUncompressed > _opt.MaxArchiveUncompressedBytes) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, "total");
+                if (nested > _opt.MaxNestedArchives) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, "nested");
+                entries.Add(e);
+            }
+            if (cd.ReadByte() != -1) return Malformed; // katalog hajmi yozuvlar bilan aniq to'g'ri kelishi kerak
+        }
+        if (hasManifest && hasMimetype && odfScript) return UploadVerdict.Reject(UploadRejection.Macro, odfScriptName);
+
+        // 3) Lokal sarlavhalar: katalog bilan bir xil nom/bayroq/usul; yozuvlar ketma-ket, bo'shliqsiz va ustma-ust emas
+        Span<byte> lh = stackalloc byte[30];
+        foreach (var e in entries)
+        {
+            if (e.LocalOffset + 30 > cdOffset || !ReadAt(s, e.LocalOffset, lh) || BinaryPrimitives.ReadUInt32LittleEndian(lh) != SigLocal) return Malformed;
+            var flags = BinaryPrimitives.ReadUInt16LittleEndian(lh[6..]);
+            var method = BinaryPrimitives.ReadUInt16LittleEndian(lh[8..]);
+            int nameLen = BinaryPrimitives.ReadUInt16LittleEndian(lh[26..]), extraLen = BinaryPrimitives.ReadUInt16LittleEndian(lh[28..]);
+            if ((flags & 0x0001) != (e.Flags & 0x0001) || method != e.Method || nameLen != e.RawName.Length) return Malformed;
+            var ne = nameBuf.AsSpan(0, nameLen + extraLen);
+            if (!ReadAt(s, e.LocalOffset + 30, ne) || !ne[..nameLen].SequenceEqual(e.RawName)) return Malformed;
+            if (UnicodePath(ne[nameLen..]) is { } localUp)
+            {
+                var v = CheckName(localUp, ref hasManifest, ref hasMimetype, ref nested);
+                if (v is not null) return v;
+            }
+            if (!FindExtra(ne[nameLen..], 0x0001).IsEmpty) e.Zip64 = true;
+            e.DataStart = e.LocalOffset + 30 + nameLen + extraLen;
+            e.DataEnd = e.DataStart + e.Compressed;
+            if (e.DataEnd > cdOffset) return Malformed;
+        }
+        entries.Sort((a, b) => a.LocalOffset.CompareTo(b.LocalOffset));
+        long expected = 0;
+        Entry? prev = null;
+        foreach (var e in entries)
+        {
+            if (e.LocalOffset < expected) return UploadVerdict.Reject(UploadRejection.ArchiveBomb, "overlap"); // ustma-ust yozuvlar (bomba usuli)
+            if (prev is not null ? !GapOk(s, prev, e.LocalOffset - prev.DataEnd) : e.LocalOffset != 0) return Malformed;
+            expected = e.DataEnd;
+            prev = e;
+        }
+        if (prev is null || cdOffset < prev.DataEnd || !GapOk(s, prev, cdOffset - prev.DataEnd)) return Malformed;
+        return InspectContents(s, entries, ctx, depth);
+    }
+
+    /// <summary>
+    /// 4) Tuzilma to'g'ri: endi har yozuv boshini ochib ko'ramiz. Dastur — rad; ZIP/OLE — bir daraja ichkariga (byudjet bilan);
+    /// ichini o'qib bo'lmaydigan narsa (boshqa siqish usuli, rar/7z, chuqur yoki juda katta ichki arxiv) — antivirus bo'lsa unga, bo'lmasa rad.
+    /// </summary>
+    private UploadVerdict InspectContents(Stream s, List<Entry> entries, Ctx ctx, int depth)
+    {
+        var peek = new byte[HeadSize];
+        foreach (var e in entries)
+        {
+            if (e.Compressed == 0 || e.Name.EndsWith('/')) continue;
+            if (e.Method is not (0 or 8))
+            {
+                if (!ctx.AllowOpaque) return Uninspectable(e.Name);
+                continue;
+            }
+            int got;
+            try
+            {
+                using var es = OpenEntry(s, e);
+                got = es.ReadAtLeast(peek, peek.Length, throwOnEndOfStream: false);
+            }
+            catch (InvalidDataException) { return Malformed; }
+            ReadOnlySpan<byte> h = peek.AsSpan(0, got);
+            if (IsExecutable(h)) return UploadVerdict.Reject(UploadRejection.ArchiveBlockedContent, e.Name);
+            var zip = h.StartsWith(ZipLocalMagic);
+            if (zip || h.StartsWith(Ole2Magic))
+            {
+                var v = depth == 0 ? InspectNested(s, e, zip, ctx) : null;
+                if (v is null)
+                {
+                    if (!ctx.AllowOpaque) return Uninspectable(e.Name); // ikkinchi daraja, byudjetdan katta yoki navbat — faqat ClamAV
+                    continue;
+                }
+                if (!v.Allowed) return UploadVerdict.Reject(v.Rejection, $"{e.Name} → {v.Detail}");
+                continue;
+            }
+            if (IsOpaqueArchive(h) && !ctx.AllowOpaque) return Uninspectable(e.Name);
+        }
+        return UploadVerdict.Ok;
+    }
+
+    /// <summary>Ichki ZIP/OLE'ni ochib tekshiradi (xotira darvozasi ostida). null — ochib bo'lmadi (byudjet yoki navbat).</summary>
+    private UploadVerdict? InspectNested(Stream s, Entry e, bool zip, Ctx ctx)
+    {
+        if (!NestedGate.Wait(TimeSpan.FromSeconds(30))) return null;
+        try
+        {
+            using var inner = Extract(s, e, ctx);
+            if (inner is null) return null;
+            return zip ? InspectZip(inner, ctx, 1) : InspectOle(inner);
+        }
+        catch (InvalidDataException) { return Malformed; }
+        finally { NestedGate.Release(); }
+    }
+
+    private static Stream OpenEntry(Stream s, Entry e)
+    {
+        var sub = new SubReadStream(s, e.DataStart, e.Compressed);
+        return e.Method == 8 ? new System.IO.Compression.DeflateStream(sub, System.IO.Compression.CompressionMode.Decompress) : sub;
+    }
+
+    /// <summary>
+    /// Ichki arxivlarni ochish uchun jarayon bo'yicha xotira chegarasi: bir vaqtda ko'pi bilan shuncha yuklash
+    /// (har biri <see cref="UploadSafetyOptions.MaxNestedInspectBytes"/> gacha). Navbat 30 soniyadan oshsa — ichki arxiv
+    /// "ochib bo'lmadi" deb qaraladi (antivirus bo'lsa unga, bo'lmasa rad) — xotira hech qachon chegaradan oshmaydi.
+    /// </summary>
+    private static readonly SemaphoreSlim NestedGate = new(4, 4);
+
+    /// <summary>Ichki arxivni xotiraga ochadi; umumiy byudjetdan oshsa null (o'qilgan qism byudjetdan baribir ayriladi).</summary>
+    private static MemoryStream? Extract(Stream s, Entry e, Ctx ctx)
+    {
+        if (ctx.Budget <= 0) return null;
+        var ms = new MemoryStream();
+        var buf = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try
+        {
+            using var es = OpenEntry(s, e);
+            int n;
+            while ((n = es.Read(buf, 0, 64 * 1024)) > 0)
+            {
+                ctx.Budget -= n;
+                if (ctx.Budget < 0) { ms.Dispose(); return null; }
+                ms.Write(buf, 0, n);
+            }
+        }
+        catch { ms.Dispose(); throw; }
+        finally { ArrayPool<byte>.Shared.Return(buf); }
+        ms.Position = 0;
+        return ms;
+    }
+
+    /// <summary>Ikki yozuv orasida faqat "data descriptor" bo'lishi mumkin (bayroq 3-bit): 12/16 yoki ZIP64 da 20/24 bayt.</summary>
+    private static bool GapOk(Stream s, Entry prev, long gap)
+    {
+        if ((prev.Flags & 0x0008) == 0) return gap == 0;
+        Span<byte> sig = stackalloc byte[4];
+        var hasSig = ReadAt(s, prev.DataEnd, sig) && BinaryPrimitives.ReadUInt32LittleEndian(sig) == SigDescriptor;
+        return hasSig ? gap is 16 or 24 : gap is 12 or 20;
+    }
+
+    private UploadVerdict? CheckName(string name, ref bool hasManifest, ref bool hasMimetype, ref int nested)
+    {
+        var path = name.Replace('\\', '/');
+        if (path.Equals("META-INF/manifest.xml", StringComparison.OrdinalIgnoreCase)) hasManifest = true;
+        if (path.Equals("mimetype", StringComparison.Ordinal)) hasMimetype = true;
+        if (path.EndsWith('/')) return null; // katalog
+        var leaf = path[(path.LastIndexOf('/') + 1)..];
+        // Windows oxiridagi nuqta va bo'shliqlarni tashlab yuboradi ("setup.exe." → setup.exe)
+        leaf = leaf.TrimEnd('.', ' ');
+        if (leaf.Equals("vbaProject.bin", StringComparison.OrdinalIgnoreCase)) return UploadVerdict.Reject(UploadRejection.Macro, name);
+        if (path.StartsWith("xl/macrosheets/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("xl/intlmacrosheets/", StringComparison.OrdinalIgnoreCase))
+            return UploadVerdict.Reject(UploadRejection.Macro, name); // Excel 4.0 (XLM) makroslari
+        // NTFS oqimi: "a.exe::$DATA" diskka a.exe bo'lib yoziladi — ikkala ko'rinish ham tekshiriladi
+        var colon = leaf.IndexOf(':');
+        foreach (var candidate in colon >= 0 ? new[] { leaf, leaf[..colon].TrimEnd('.', ' ') } : [leaf])
+        {
+            var ext = Path.GetExtension(candidate).ToLowerInvariant();
+            if (ext.Length > 1 && _blocked.Contains(ext)) return UploadVerdict.Reject(UploadRejection.ArchiveBlockedContent, name);
+            if (ext.Length > 1 && ArchiveExt.Contains(ext)) nested++;
+        }
+        return null;
+    }
+
+    /// <summary>OpenDocument makroslari: Basic/ (StarBasic) yoki Scripts/ (Python/JS/BeanShell) papkalari.</summary>
+    private static bool IsOdfScript(string name)
+    {
+        var p = name.Replace('\\', '/');
+        return (p.StartsWith("Basic/", StringComparison.OrdinalIgnoreCase) || p.StartsWith("Scripts/", StringComparison.OrdinalIgnoreCase)) && !p.EndsWith('/');
+    }
+
+    private static string DecodeName(byte[] raw, bool utf8)
+    {
+        // CP437 kengaytma harflari ASCII bilan bir xil; boshqa baytlar uchun Latin-1 yetarli (faqat kengaytma/yo'l solishtiriladi)
+        return utf8 ? Encoding.UTF8.GetString(raw) : Encoding.Latin1.GetString(raw);
+    }
+
+    private static string? UnicodePath(ReadOnlySpan<byte> extra)
+    {
+        var f = FindExtra(extra, 0x7075);
+        if (f.Length < 5 || f[0] != 1) return null;
+        return Encoding.UTF8.GetString(f[5..]);
+    }
+
+    /// <summary>Extra maydondan berilgan ID li blok; topilmasa bo'sh. Buzilgan tuzilma ham bo'sh (katalog tekshiruvi buni boshqa joyda ushlaydi).</summary>
+    private static ReadOnlySpan<byte> FindExtra(ReadOnlySpan<byte> extra, ushort id)
+    {
+        var p = 0;
+        while (p + 4 <= extra.Length)
+        {
+            var hid = BinaryPrimitives.ReadUInt16LittleEndian(extra[p..]);
+            int size = BinaryPrimitives.ReadUInt16LittleEndian(extra[(p + 2)..]);
+            if (p + 4 + size > extra.Length) return default;
+            if (hid == id) return extra.Slice(p + 4, size);
+            p += 4 + size;
+        }
+        return default;
+    }
+
+    private static bool Next64(ReadOnlySpan<byte> z, ref int p, out long v)
+    {
+        v = 0;
+        if (p + 8 > z.Length) return false;
+        var x = BinaryPrimitives.ReadUInt64LittleEndian(z[p..]);
+        p += 8;
+        if (x > long.MaxValue) return false;
+        v = (long)x;
+        return true;
+    }
+
+    private static bool ReadAt(Stream s, long offset, Span<byte> dst)
+    {
+        if (offset < 0 || offset + dst.Length > s.Length) return false;
+        s.Position = offset;
+        return s.ReadAtLeast(dst, dst.Length, throwOnEndOfStream: false) == dst.Length;
+    }
+
+    private static bool Skip(Stream s, int count)
+    {
+        Span<byte> b = stackalloc byte[512];
+        while (count > 0)
+        {
+            var n = s.Read(b[..Math.Min(b.Length, count)]);
+            if (n <= 0) return false;
+            count -= n;
+        }
+        return true;
+    }
+
+    /// <summary>Asosiy oqimning [offset, offset+length) oralig'ini ketma-ket o'qish (katalogni BufferedStream bilan o'qish uchun).</summary>
+    private sealed class SubReadStream(Stream inner, long offset, long length) : Stream
+    {
+        private long _pos;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => length;
+        public override long Position { get => _pos; set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int off, int count) => Read(buffer.AsSpan(off, count));
+        public override int Read(Span<byte> buffer)
+        {
+            var left = length - _pos;
+            if (left <= 0) return 0;
+            if (buffer.Length > left) buffer = buffer[..(int)left];
+            inner.Position = offset + _pos;
+            var n = inner.Read(buffer);
+            _pos += n;
+            return n;
+        }
+        public override void Flush() { }
+        public override long Seek(long o, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int off, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing) { } // asosiy oqim chaqiruvchiniki
+    }
+}

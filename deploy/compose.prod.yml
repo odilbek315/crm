@@ -60,6 +60,11 @@ x-api-env: &api-env
   Storage__S3__ForcePathStyle: ${S3_FORCE_PATH_STYLE:-true}
   DataExport__RetentionDays: ${DATA_EXPORT_RETENTION_DAYS:-7}
   DataRights__OrgDeletionGraceDays: ${ORG_DELETION_GRACE_DAYS:-30}
+  # Antivirus: required — har yuklangan fayl ClamAV'dan o'tadi; ClamAV ishlamasa yuklash rad etiladi (503). off — faqat lokal ishlab chiqish
+  Antivirus__Mode: ${ANTIVIRUS_MODE:-required}
+  Antivirus__Host: clamav
+  Antivirus__Port: "3310"
+  Antivirus__TimeoutSeconds: ${ANTIVIRUS_TIMEOUT_SECONDS:-60}
   # ixtiyoriy xato kuzatuvi (Sentry/GlitchTip DSN); bo'sh — o'chiq
   Sentry__Dsn: ${SENTRY_DSN:-}
   Sentry__Release: ${CRM_IMAGE_TAG:?}
@@ -91,6 +96,31 @@ services:
       retries: 20
     networks: [internal]
 
+  # Antivirus (ClamAV clamd): yuklangan har fayl saqlashdan oldin shu yerda tekshiriladi (API: zINSTREAM, TCP 3310).
+  # Port tashqariga OCHILMAYDI: faqat internal tarmoq (API) + imzolarni yangilash uchun alohida chiqish tarmog'i.
+  # Imzolar "clamdb" volume'da (image ichidagi nusxadan boshlanadi), freshclam kuniga 1 marta yangilaydi. RAM: ~1–1.2 GB.
+  # ClamAV ishlamasa CRM baribir ishga tushadi, faqat fayl yuklashlar 503 bilan rad etiladi (fail-closed).
+  clamav:
+    image: clamav/clamav:1.4.7
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      FRESHCLAM_CHECKS: "${CLAMAV_FRESHCLAM_CHECKS:-1}"   # kuniga necha marta imzo yangilash
+    volumes:
+      - clamdb:/var/lib/clamav
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro,z
+    mem_limit: ${CLAMAV_MEM_LIMIT:-1600m}
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]   # /init: chown + clamav foydalanuvchisiga o'tish
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      start_period: 180s
+      retries: 3
+    networks: [internal, av_egress]
+
   # Bir martalik, faqat qo'lda/deploy-prod.sh dan: `run --rm migrate`. API unga bog'lanmagan — yangi image avval
   # migratsiya qilinadi, keyin API almashtiriladi (eski API kengaytirilgan sxema bilan ishlay oladi: expand/contract).
   migrate:
@@ -113,6 +143,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      clamav: { condition: service_started }   # sog'lomligini kutmaydi: CRM ClamAV'siz ham ishga tushadi
     read_only: true
     tmpfs: [/tmp]
     volumes: [files:/var/lib/crm/files]   # hujjat fayllari va eksport arxivlari (Storage__Provider=local)
@@ -181,5 +212,6 @@ networks:
     # UAT (172.31.77.0/24) va serverdagi boshqa Docker tarmoqlari bilan to'qnashmasin: `docker network inspect` bilan tekshiring
     ipam: { config: [{ subnet: "${CRM_EDGE_SUBNET:-172.31.78.0/24}" }] }
   backup_egress: {}
+  av_egress: {}
 
-volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {}, files: {} }
+volumes: { pgdata: {}, redisdata: {}, caddy_data: {}, caddy_config: {}, files: {}, clamdb: {} }

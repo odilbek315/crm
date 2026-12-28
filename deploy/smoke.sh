@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ishga tushgan muhitni tekshiradi: frontend, sog'liq, TLS, xavfsizlik sarlavhalari, CSRF, root emasligi, Redis paroli, zaxira.
+# Ishga tushgan muhitni tekshiradi: frontend, sog'liq, TLS, xavfsizlik sarlavhalari, CSRF, root emasligi, Redis paroli, zaxira, antivirus.
 # Ishlatish: ./smoke.sh https://crm.example.uz
 #            CRM_COMPOSE=compose.prod.yml CRM_ENV_FILE=.env.prod ./smoke.sh https://crm.example.uz
 set -uo pipefail
@@ -39,4 +39,6 @@ check "API root emas"                    "[ \$(dc exec -T api id -u) != 0 ]"
 check "web root emas"                    "[ \$(dc exec -T web id -u) != 0 ]"
 check "Redis parolsiz javob bermaydi"    "dc exec -T -e REDISCLI_AUTH= redis redis-cli ping | grep -q NOAUTH"
 check "zaxira: oxirgisi 26 soatdan yangi" "dc exec -T backup bash /usr/local/bin/backup-loop.sh health"
+# Imzolar yuklanguncha (birinchi ishga tushish ~1 daqiqa) 3 daqiqagacha kutiladi; ishlamasa fayl yuklashlar 503
+check "antivirus (ClamAV) javob beradi"  "( for _ in \$(seq 36); do dc exec -T clamav clamdcheck.sh && exit 0; sleep 5; done; exit 1 )"
 exit $fail
