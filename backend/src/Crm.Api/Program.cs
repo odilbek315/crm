@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Crm.Infrastructure.Uploads;
 using Crm.Modules.Access;
 using Crm.Modules.Business;
 using Crm.Modules.Chat;
@@ -44,6 +45,8 @@ builder.Services.AddBusinessModule();
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddChatModule(builder.Configuration, builder.Environment);
 Crm.Api.ErrorTracking.AddErrorTracking(builder); // ixtiyoriy: Sentry__Dsn berilsa (ErrorTracking.cs)
+// Yuklash himoyasi (ClamAV + ichki tekshiruv + rasmni qayta kodlash) — hujjatlar va chat fayllari uchun umumiy
+builder.Services.AddUploadSafety(builder.Configuration, builder.Environment);
 builder.Services.AddDocumentStorage(builder.Configuration, builder.Environment);
 builder.Services.AddDataRights(builder.Configuration);
 

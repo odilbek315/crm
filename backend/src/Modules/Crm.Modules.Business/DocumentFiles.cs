@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Crm.Infrastructure;
 using Crm.Infrastructure.Storage;
+using Crm.Infrastructure.Uploads;
 using Crm.Modules.Access;
 using Crm.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -59,9 +60,23 @@ public sealed class BodySizeLimit(long max) : IRequestSizeLimitMetadata
 /// Hujjat fayllari: yuklash (oqim bilan, hajm va kvota cheklovi), yuklab olish (har doim attachment), o'chirish.
 /// Ruxsatlar: documents.read / documents.write / documents.delete, ko'lam filtri — umumiy ScopeFilter.
 /// </summary>
-public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, StorageOptions opt, IPlanService plans, ILogger<DocumentFiles> log)
+public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, StorageOptions opt, IPlanService plans, IUploadGuard guard, ILogger<DocumentFiles> log)
 {
     private static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
+    private static IResult Problem(int status, string title, string? code, string? detail) => Results.Json(new { title, status, code, detail }, statusCode: status);
+
+    /// <summary>Yuklash himoyasi rad etganda foydalanuvchiga ko'rinadigan matn.</summary>
+    internal static (int Status, string Title) RejectionMessage(UploadRejection r) => r switch
+    {
+        UploadRejection.ScanUnavailable => (503, "Fayllarni tekshirish xizmati vaqtincha ishlamayapti, keyinroq urinib ko'ring"),
+        UploadRejection.Malware => (422, "Faylda zararli kod aniqlandi — yuklanmadi"),
+        UploadRejection.Executable => (422, "Bu fayl dastur (bajariladigan fayl) — yuklab bo'lmaydi"),
+        UploadRejection.Macro => (422, "Makrosli Office fayllarni yuklab bo'lmaydi"),
+        UploadRejection.ArchiveBlockedContent => (422, "Arxiv ichida taqiqlangan turdagi fayl bor yoki arxiv buzilgan — yuklanmadi"),
+        UploadRejection.ArchiveBomb => (422, "Arxiv shubhali: ochilganda haddan tashqari katta yoki fayllari juda ko'p — yuklanmadi"),
+        UploadRejection.ArchiveEncrypted => (422, "Parolli (shifrlangan) arxivni tekshirib bo'lmaydi — parolsiz yuklang"),
+        _ => (422, "Fayl yuklanmadi"),
+    };
     private static string? Ip(HttpContext h) => h.Connection.RemoteIpAddress?.ToString();
 
     private static readonly Dictionary<string, string> Types = new(StringComparer.OrdinalIgnoreCase)
@@ -235,6 +250,22 @@ public sealed class DocumentFiles(NpgsqlDataSource ds, IFileStorage storage, Sto
         var contentType = DetectType(extension, head.AsSpan(0, headLen), forced);
         var type = extension.Length > 1 ? extension[1..].ToUpperInvariant() : "FILE";
         if (type.Length > 30) type = type[..30];
+
+        // Zararli/xavfli fayl saqlashga umuman tushmaydi: ichki tekshiruv + antivirus (ishlamasa — rad, 503)
+        var verdict = await guard.CheckAsync(tmp, fileName, ct);
+        if (!verdict.Allowed)
+        {
+            // Audit mijoz uzilsa ham yoziladi (CancellationToken.None)
+            var (c1, t1) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(a.OrgId, a.UserId), CancellationToken.None);
+            await using (c1) await using (t1)
+            {
+                await AuditLog.Append(c1, t1, "document.upload_rejected", "document", null,
+                    new { fileName, size, code = verdict.Code, detail = verdict.Detail }, Ip(h), CancellationToken.None);
+                await t1.CommitAsync(CancellationToken.None);
+            }
+            var (status, msg) = RejectionMessage(verdict.Rejection);
+            return Problem(status, msg, verdict.Code, verdict.Detail);
+        }
 
         // Avval saqlashga (bazada qulf ushlab turmaslik uchun), keyin qulf ostida kvotani qayta tekshirib yoziladi
         var key = StorageKeys.NewDocument(a.OrgId);
