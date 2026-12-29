@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { Copy, Pencil, Plus, Reply, SmilePlus, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Pin, PinOff, Plus, Reply, SmilePlus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { cn } from '../../lib/utils';
 import { useDialog } from '../ui/dialog';
@@ -7,6 +7,8 @@ import { QUICK_REACTIONS } from './emojiRecent';
 
 export interface MessageActionSet {
   react: boolean; reply: boolean; edit: boolean; del: boolean; copy: boolean;
+  /** Qadash/olish (huquq bo'lsa); pinned — hozir qadalganmi */
+  pin?: boolean; pinned?: boolean;
 }
 interface Handlers {
   reacted: (emoji: string) => boolean;
@@ -16,6 +18,7 @@ interface Handlers {
   onEdit: () => void;
   onDelete: () => void;
   onCopy: () => void;
+  onPin?: () => void;
 }
 
 /**
@@ -66,6 +69,11 @@ export function MessageSheet({ actions, preview, h, onClose }: { actions: Messag
         <div className="py-1">
           {actions.reply && <button type="button" data-autofocus className={row} onClick={run(h.onReply)}><Reply className="size-4 text-white/60" />{t('ch.reply')}</button>}
           {actions.copy && <button type="button" className={row} onClick={run(h.onCopy)}><Copy className="size-4 text-white/60" />{t('ch.copy')}</button>}
+          {actions.pin && h.onPin && (
+            <button type="button" className={row} onClick={run(h.onPin)} data-testid="chat-pin-action">
+              {actions.pinned ? <PinOff className="size-4 text-white/60" /> : <Pin className="size-4 text-white/60" />}{actions.pinned ? t('ch.unpin') : t('ch.pin')}
+            </button>
+          )}
           {actions.edit && <button type="button" className={row} onClick={run(h.onEdit)}><Pencil className="size-4 text-white/60" />{t('ch.edit')}</button>}
           {actions.del && <button type="button" className={cn(row, 'text-red-300')} onClick={run(h.onDelete)}><Trash2 className="size-4" />{t('ch.delete')}</button>}
           <button type="button" className={cn(row, 'sm:hidden text-white/60')} onClick={onClose}>{t('ch.cancel')}</button>

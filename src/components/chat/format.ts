@@ -1,5 +1,6 @@
 /** Chat ko'rinishi uchun sof yordamchilar (birlik testlari: format.test.ts). */
 import type { ChatAttachment, ChatMessage, ChatPoll, ChatReplyPreview } from '../../frontend/hooks/useChat';
+import { type NameCtx, systemSnippet } from './systemText';
 
 type T = (k: string, p?: Record<string, string | number>) => string;
 
@@ -71,8 +72,10 @@ export function pollPercents(votes: number[], totalVoters: number, multiple: boo
 export const pollResultsVisible = (p: ChatPoll) => p.totalVoters !== null && p.options.every((o) => o.votes !== null);
 
 /** Iqtibos/ro'yxat uchun xabarning qisqa matni. */
-export function messageSnippet(m: Pick<ChatMessage, 'deleted' | 'kind' | 'body' | 'attachments'>, tr: T): string {
+export function messageSnippet(m: Pick<ChatMessage, 'deleted' | 'kind' | 'body' | 'attachments'> & Partial<Pick<ChatMessage, 'system' | 'senderId'>>, tr: T,
+  ctx?: NameCtx): string {
   if (m.deleted) return tr('ch.deleted');
+  if (m.kind === 'system') return systemSnippet({ kind: 'system', system: m.system ?? null, senderId: m.senderId ?? '' }, ctx ?? { nameOf: () => tr('ch.someone'), myId: null }, tr) ?? '';
   if (m.kind === 'poll') return `📊 ${m.body || tr('ch.poll.poll')}`;
   const body = m.body.trim();
   if (m.attachments.length === 0) return body;

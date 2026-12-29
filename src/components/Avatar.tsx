@@ -19,15 +19,17 @@ export const avatarUrl = (userId: string, v: number) => `/api/v1/users/${encodeU
  * Profil rasmi: rasm bo'lsa — rasm (server faqat hamkasblarga beradi), aks holda bosh harflar. Rasm yuklanmasa (huquq yo'q,
  * o'chirilgan) bosh harflarga qaytadi. Bezak: ekran o'quvchi uchun ism yonidagi matndan olinadi (aria-hidden).
  */
-export function Avatar({ userId, name, avatarV, size = 32, className }: {
+export function Avatar({ userId, name, avatarV, size = 32, className, src: srcOverride }: {
   userId?: string | null;
   name: string;
   avatarV?: number | null;
   size?: number;
   className?: string;
+  /** Profil rasmi o'rniga boshqa rasm (masalan, guruh rasmi) */
+  src?: string | null;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const src = userId && avatarV ? avatarUrl(userId, avatarV) : null;
+  const src = srcOverride ?? (userId && avatarV ? avatarUrl(userId, avatarV) : null);
   const style = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) };
   if (src && failed !== src) {
     return (

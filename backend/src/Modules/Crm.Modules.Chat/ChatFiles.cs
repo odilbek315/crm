@@ -190,7 +190,7 @@ public static class ChatFiles
         return mb is { } m ? m * 1024 * 1024 : null;
     }
 
-    private static async Task Rejected(NpgsqlDataSource ds, EffectiveAccess a, Guid conv, string name, long size, UploadVerdict v, HttpContext h, CancellationToken ct)
+    internal static async Task Rejected(NpgsqlDataSource ds, EffectiveAccess a, Guid conv, string name, long size, UploadVerdict v, HttpContext h, CancellationToken ct)
     {
         var (c, tx) = await OrgScopedConnection.OpenAsync(ds, new TenantContext(a.OrgId, a.UserId), ct);
         await using (c) await using (tx)
@@ -208,7 +208,7 @@ public static class ChatFiles
         return ext.Length is >= 2 and <= 11 && ext[1..].All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9') ? ext : null;
     }
 
-    private static IResult VerdictProblem(UploadVerdict v) => v.Rejection switch
+    internal static IResult VerdictProblem(UploadVerdict v) => v.Rejection switch
     {
         UploadRejection.ScanUnavailable => Problem(503, "Fayllarni tekshirish xizmati vaqtincha ishlamayapti, keyinroq urinib ko'ring", v.Code),
         UploadRejection.Malware => Problem(422, "Faylda zararli kod aniqlandi — yuborilmadi", v.Code),
@@ -236,8 +236,9 @@ public static class ChatFiles
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(ChatUploadLimiter.UploadTimeout);
         ct = deadline.Token;
-        var pending = await store.PendingCount(a.OrgId, a.UserId, id, ct);
-        if (pending is null) return Problem(404, "Suhbat topilmadi");
+        var (pendingErr, pending) = await store.PendingCount(a.OrgId, a.UserId, id, ct);
+        if (pendingErr == ChatError.Archived) return ChatEndpoints.ArchivedProblem();
+        if (pendingErr != ChatError.None) return Problem(404, "Suhbat topilmadi");
         if (pending >= co.MaxPendingAttachments) return Problem(429, "Yuborilmagan fayllar juda ko'p — avval yuboring yoki bekor qiling", "too_many_pending");
         var quota = await QuotaBytes(plans, opt, a.OrgId, ct);
         long? remaining = quota is { } q0 ? q0 - await store.StorageUsed(a.OrgId, a.UserId, ct) : null;
@@ -330,6 +331,7 @@ public static class ChatFiles
                 {
                     ChatError.Quota => Problem(402, "Fayl joyi kvotasi tugadi", "storage_quota"),
                     ChatError.TooMany => Problem(429, "Yuborilmagan fayllar juda ko'p — avval yuboring yoki bekor qiling", "too_many_pending"),
+                    ChatError.Archived => ChatEndpoints.ArchivedProblem(),
                     _ => Problem(404, "Suhbat topilmadi"),
                 };
             }
@@ -343,7 +345,7 @@ public static class ChatFiles
     }
 
     /// <summary>Ochiq matnni bo'laklab shifrlab vaqtinchalik faylga yozadi, so'ng saqlashga (aniq uzunlik bilan) beradi.</summary>
-    private static async Task PutEncrypted(IFileStorage storage, string key, Stream plain, long plainLength, byte[] fileKey, byte[] aad, string work, CancellationToken ct)
+    internal static async Task PutEncrypted(IFileStorage storage, string key, Stream plain, long plainLength, byte[] fileKey, byte[] aad, string work, CancellationToken ct)
     {
         await using var enc = new FileStream(Path.Combine(work, Guid.NewGuid().ToString("N") + ".enc"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         await FileCipher.EncryptAsync(plain, enc, fileKey, aad, ct);

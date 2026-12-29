@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, MessageSquarePlus, Users, X, WifiOff } from 'lucide-react';
+import { Archive, BellOff, Check, MessageSquarePlus, Users, X, WifiOff } from 'lucide-react';
 import { api, apiErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMembers } from '../frontend/hooks/useOrgAdmin';
 import { useI18n } from '../lib/i18n';
-import { convKey, useChatSocket, useConversations } from '../frontend/hooks/useChat';
-import { useDialog } from '../components/ui/dialog';
+import { convKey, groupPhotoUrl, isArchived, isMuted, useChatSocket, useConversations } from '../frontend/hooks/useChat';
+import { Modal, useDialog } from '../components/ui/dialog';
 import { Avatar } from '../components/Avatar';
 import { ConvAvatar, titleOf } from '../components/chat/conversation';
+import { usePeople } from '../frontend/hooks/usePersonName';
+import { isInviteToken, takePendingJoin } from '../components/chat/pendingJoin';
 import { ConversationView } from '../components/chat/ConversationView';
 import { messageSnippet } from '../components/chat/format';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -60,6 +62,54 @@ function NewChatDialog({ orgId, myId, onClose, onCreated }: { orgId: string; myI
   );
 }
 
+interface InvitePreview { id: string; title: string; members: number; isMember: boolean; photoV: number | null }
+
+/** Taklif havolasi orqali kirish: avval guruh nomi ko'rsatiladi, qo'shilish faqat "Qo'shilish" tugmasi bilan (havola bosilishining o'zi qo'shmaydi). */
+function JoinDialog({ token, onClose, onJoined }: { token: string; onClose: () => void; onJoined: (id: string) => void }) {
+  const { t: tr } = useI18n();
+  const [pv, setPv] = useState<InvitePreview | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let alive = true;
+    api.get(`/chat/invites/${encodeURIComponent(token)}`)
+      .then((r) => { if (alive) setPv(r.data as InvitePreview); })
+      .catch(() => { if (alive) setErr(tr('ch.join.invalid')); });
+    return () => { alive = false; };
+  }, [token, tr]);
+  const join = useMutation({
+    mutationFn: async () => (await api.post(`/chat/invites/${encodeURIComponent(token)}/join`)).data as { conversationId: string },
+    onSuccess: (d) => onJoined(d.conversationId),
+    onError: (e) => setErr(apiErrorMessage(e, tr('ch.join.invalid'))),
+  });
+  return (
+    <Modal title={tr('ch.join.title')} onClose={onClose}>
+      <div className="p-5 space-y-4" data-testid="chat-join">
+        {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
+        {!pv && !err && <p className="text-sm text-white/50">{tr('c.loading')}</p>}
+        {pv && (
+          <div className="flex items-center gap-3">
+            <Avatar userId={pv.id} name={pv.title} size={56} src={groupPhotoUrl({ id: pv.id, photoV: pv.photoV })} />
+            <div className="min-w-0">
+              <p className="text-white font-semibold break-words">{pv.title}</p>
+              <p className="text-xs text-white/50">{tr('ch.membersCount', { n: pv.members })}</p>
+            </div>
+          </div>
+        )}
+        {pv && <p className="text-sm text-white/70">{pv.isMember ? tr('ch.join.already') : tr('ch.join.ask')}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="px-4 min-h-9 rounded-lg bg-white/5 hover:bg-white/10 text-white text-sm" onClick={onClose}>{tr('ch.cancel')}</button>
+          {pv && (
+            <button type="button" className="px-4 min-h-9 rounded-lg bg-sky-500/80 hover:bg-sky-500 text-white text-sm disabled:opacity-40" disabled={join.isPending}
+              onClick={() => (pv.isMember ? onJoined(pv.id) : join.mutate())} data-testid="chat-join-confirm">
+              {pv.isMember ? tr('ch.join.open') : tr('ch.join.confirm')}
+            </button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function ChatPage() {
   const { t: tr } = useI18n();
   const { user, activeOrgId } = useAuth();
@@ -71,12 +121,30 @@ export function ChatPage() {
   const [error, setError] = useState('');
 
   const { data: conversations = [], isLoading } = useConversations(orgId);
+  const people = usePeople();
+  const nameIn = (c: (typeof conversations)[number]) => (id: string) => c.members.find((m) => m.userId === id)?.name ?? people(id)?.name ?? tr('ch.someone');
+
+  // Ochiq suhbat ro'yxatdan yo'qolsa (guruh o'chirildi, meni chiqarishdi) — yopiladi. Yangi yaratilgan (hali ro'yxatda yo'q) suhbatga tegilmaydi.
+  const seen = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = new Set(conversations.map((c) => c.id));
+    if (activeId && seen.current.has(activeId) && !ids.has(activeId)) setActiveId(null);
+    seen.current = ids;
+  }, [conversations, activeId]);
 
   // Hamkasb kartochkasidagi "Chatda yozish": router holatida { dm: userId } keladi (URL'da emas — begona havola suhbat ochtira olmaydi).
   // Shaxsiy suhbat ochiladi (mavjud bo'lsa — o'sha), so'ng holat tozalanadi.
   const location = useLocation();
   const navigate = useNavigate();
   const dm = (location.state as { dm?: string } | null)?.dm ?? null;
+  // Taklif havolasi: /chat?join=TOKEN (yoki kirishdan oldin saqlangan). URL darhol tozalanadi — token tarixda/ekranda qolmasin
+  const [joinToken, setJoinToken] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search).get('join');
+    const token = q ?? takePendingJoin();
+    if (q !== null) navigate('/chat', { replace: true, state: null });
+    if (token && isInviteToken(token)) setJoinToken(token);
+  }, [location.search, navigate]);
   // Holat tozalangach effekt qayta ishlaydi — so'rov javobi shu sababli bekor bo'lmasligi kerak (UAT Z12):
   // natija faqat sahifa yopilgan yoki korxona almashgan bo'lsa tashlab yuboriladi.
   const mounted = useRef(true);
@@ -124,12 +192,15 @@ export function ChatPage() {
                   <ConvAvatar c={c} myId={myId} title={title} />
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-white truncate flex items-center gap-1">{c.kind === 'group' && <Users className="size-3.5 text-white/50 shrink-0" />}{title}</span>
+                      <span className="text-sm font-medium text-white truncate flex items-center gap-1">{c.kind === 'group' && <Users className="size-3.5 text-white/50 shrink-0" />}<span className="truncate">{title}</span>
+                        {isMuted(c) && <BellOff className="size-3 text-white/40 shrink-0" aria-label={tr('ch.muted')} />}
+                        {isArchived(c) && <Archive className="size-3 text-amber-300/80 shrink-0" aria-label={tr('ch.archived')} />}
+                      </span>
                       {c.last && <span className="text-[11px] text-white/40 shrink-0">{timeOf(c.last.createdAt)}</span>}
                     </span>
                     <span className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-white/50 truncate" data-testid="chat-conv-preview">{c.last ? `${c.last.senderId === myId && !c.last.deleted ? tr('ch.you') : ''}${messageSnippet(c.last, tr)}` : tr('ch.noMessages')}</span>
-                      {c.unread > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-sky-500 text-white text-[11px] flex items-center justify-center">{c.unread > 99 ? '99+' : c.unread}</span>}
+                      <span className="text-xs text-white/50 truncate" data-testid="chat-conv-preview">{c.last ? `${c.last.senderId === myId && !c.last.deleted && c.last.kind !== 'system' ? tr('ch.you') : ''}${messageSnippet(c.last, tr, { myId, nameOf: nameIn(c) })}` : tr('ch.noMessages')}</span>
+                      {c.unread > 0 && <span data-testid="chat-unread" className={`min-w-5 h-5 px-1.5 rounded-full text-white text-[11px] flex items-center justify-center ${isMuted(c) ? 'bg-white/25' : 'bg-sky-500'}`}>{c.unread > 99 ? '99+' : c.unread}</span>}
                     </span>
                   </span>
                 </button>
@@ -148,10 +219,15 @@ export function ChatPage() {
           </div>
         ) : (
           <ConversationView key={`${orgId}:${active.id}`} orgId={orgId} myId={myId} conversation={active} connected={connected}
-            typingName={typingNow} sendTyping={sendTyping} onBack={() => setActiveId(null)} />
+            typingName={typingNow} sendTyping={sendTyping} onBack={() => setActiveId(null)}
+            onGone={() => { setActiveId(null); qc.invalidateQueries({ queryKey: convKey(orgId) }); }} />
         )}
       </section>
 
+      {joinToken && orgId && (
+        <JoinDialog token={joinToken} onClose={() => setJoinToken(null)}
+          onJoined={(id) => { setJoinToken(null); setActiveId(id); qc.invalidateQueries({ queryKey: convKey(orgId) }); }} />
+      )}
       {showNew && orgId && myId && <NewChatDialog orgId={orgId} myId={myId} onClose={() => setShowNew(false)} onCreated={(id) => { setActiveId(id); qc.invalidateQueries({ queryKey: ['chat', orgId, 'conversations'] }); }} />}
     </div>
   );

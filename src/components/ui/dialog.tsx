@@ -160,7 +160,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-[80] flex flex-col gap-2 items-stretch sm:items-end pointer-events-none print:hidden" aria-live="polite">
         {items.map((x) => (
           <div key={x.id} role={x.kind === 'error' ? 'alert' : 'status'} data-testid={`toast-${x.kind}`}
-            className={cn('pointer-events-auto max-w-sm rounded-lg border px-4 py-3 text-sm shadow-2xl backdrop-blur-xl flex items-start gap-3',
+            className={cn('on-dark pointer-events-auto max-w-sm rounded-lg border px-4 py-3 text-sm shadow-2xl backdrop-blur-xl flex items-start gap-3',
               x.kind === 'error' ? 'bg-red-950/90 border-red-500/30 text-red-100' : x.kind === 'success' ? 'bg-emerald-950/90 border-emerald-500/30 text-emerald-100' : 'bg-black/90 border-white/10 text-white')}>
             <span className="flex-1 min-w-0 break-words">{x.text}</span>
             <button type="button" onClick={() => dismiss(x.id)} aria-label={t('sl.close')} className="shrink-0 text-white/50 hover:text-white"><X className="size-4" /></button>

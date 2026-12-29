@@ -69,7 +69,7 @@ function ImageGrid({ images, onOpen }: { images: ChatAttachment[]; onOpen: (i: n
   );
 }
 
-function FileRow({ a }: { a: ChatAttachment }) {
+export function FileRow({ a }: { a: ChatAttachment }) {
   const { t } = useI18n();
   const units = useByteUnits();
   return (

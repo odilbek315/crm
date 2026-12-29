@@ -1,9 +1,11 @@
 import React from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { hasPendingJoin, rememberPendingJoin } from '../../../components/chat/pendingJoin';
 
 export function ProtectedRoute() {
   const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -14,8 +16,11 @@ export function ProtectedRoute() {
   }
 
   if (!isAuthenticated) {
+    // Guruhga taklif havolasi (/chat?join=…) kirishdan keyin ham ishlashi uchun token saqlanadi (faqat token, boshqa yo'naltirish yo'q)
+    if (location.pathname === '/chat') rememberPendingJoin(location.search);
     return <Navigate to="/auth/login" replace />;
   }
+  if (location.pathname !== '/chat' && hasPendingJoin()) return <Navigate to="/chat" replace />;
 
   return <Outlet />;
 }

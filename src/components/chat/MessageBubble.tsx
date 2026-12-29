@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { Check, CheckCheck } from 'lucide-react';
+import { Check, CheckCheck, Pin } from 'lucide-react';
 import type { ChatAttachment, ChatMessage } from '../../frontend/hooks/useChat';
 import { hasReacted } from '../../frontend/hooks/chatCache';
 import { useI18n } from '../../lib/i18n';
@@ -22,16 +22,20 @@ export interface BubbleHandlers {
   onReact: (m: ChatMessage, emoji: string, active: boolean) => void;
   onPickEmoji: (m: ChatMessage) => void;
   onCopy: (m: ChatMessage) => void;
+  onPin: (m: ChatMessage, pinned: boolean) => void;
 }
 
 /**
  * Bitta xabar. Amallar: sichqonchada — tepadagi panel; telefonda — uzoq bosish; klaviaturada — xabarga fokus + Enter
  * (yoki kontekst menyu tugmasi). Uchalasi ham bir xil `MessageSheet`ni ochadi.
  */
-export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId, senderName, showSender, read, highlighted, readOnly, original, replySender, nameOf, h }: {
+export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId, senderName, showSender, read, highlighted, readOnly, original, replySender, nameOf, h,
+  canPin = false, pinned = false }: {
   m: ChatMessage; mine: boolean; myId: string | null; orgId: string | null; senderName: string; showSender: boolean; read: boolean;
   highlighted: boolean; readOnly: boolean; original: ChatMessage | undefined; replySender: string;
   nameOf: (id: string) => string; h: BubbleHandlers;
+  /** Qadash huquqi (suhbat arxivlanmagan bo'lsa) va xabar hozir qadalganmi */
+  canPin?: boolean; pinned?: boolean;
 }) {
   const { t } = useI18n();
   const [sheet, setSheet] = useState(false);
@@ -45,8 +49,10 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId,
     edit: mine && !m.deleted && m.kind === 'text',
     del: mine && !m.deleted,
     copy: !m.deleted && m.body.trim().length > 0,
+    pin: canPin && !m.deleted && !readOnly,
+    pinned,
   };
-  const any = actions.react || actions.reply || actions.edit || actions.del || actions.copy;
+  const any = actions.react || actions.reply || actions.edit || actions.del || actions.copy || !!actions.pin;
   const handlers = {
     reacted: (e: string) => hasReacted(m.reactions, e, myId),
     onReact: (e: string) => h.onReact(m, e, !hasReacted(m.reactions, e, myId)),
@@ -55,6 +61,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId,
     onEdit: () => h.onEdit(m),
     onDelete: () => h.onDelete(m),
     onCopy: () => h.onCopy(m),
+    onPin: () => h.onPin(m, !pinned),
   };
   const label = `${mine ? t('ch.you').replace(/:\s*$/, '') : senderName}, ${timeOf(m.createdAt)}: ${messageSnippet(m, t)}`;
 
@@ -93,6 +100,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId,
             </>
           )}
           <p className={cn('text-[11px] mt-0.5 flex items-center gap-1 justify-end', hasMedia && 'px-2 pb-0.5', mine ? 'text-white/70' : 'text-white/40')}>
+            {pinned && !m.deleted && <Pin className="size-3" aria-label={t('ch.pinned')} />}
             {m.editedAt && !m.deleted && <span>{t('ch.edited')}</span>}
             <span>{timeOf(m.createdAt)}</span>
             {mine && !m.deleted && (read ? <CheckCheck className="size-3.5 text-emerald-300" aria-label={t('ch.read')} /> : <Check className="size-3.5" aria-label={t('ch.sent')} />)}

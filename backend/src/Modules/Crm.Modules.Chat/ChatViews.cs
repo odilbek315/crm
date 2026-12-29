@@ -8,12 +8,34 @@ public sealed record ReplyPreview(long Id, Guid SenderId, string Snippet, bool D
 public sealed record AttachmentView(Guid Id, string Kind, string Name, string ContentType, long Size, int? Width, int? Height, bool HasThumb);
 public sealed record ReactionView(string Emoji, List<Guid> UserIds);
 public sealed record PollOptionView(string Text, int? Votes, List<Guid>? Voters);
-/// <summary>Natija (soni, to'g'ri javob, izoh) faqat ovoz bergan, muallif yoki yopilgan so'rovnomada ko'rinadi; anonimda ovoz berganlar ro'yxati hech qachon.</summary>
+/// <summary>Natija (soni, to'g'ri javob, izoh) faqat ovoz bergan yoki yopilgan so'rovnomada ko'rinadi (muallif ham avval ovoz beradi); anonimda ovoz berganlar ro'yxati hech qachon.</summary>
 public sealed record PollView(string Kind, bool Anonymous, bool Multiple, List<PollOptionView> Options, int? TotalVoters, List<int> MyVotes,
     int? CorrectOption, string? Explanation, DateTimeOffset? ClosesAt, bool Closed);
 
 public sealed record MessageView(long Id, Guid ConversationId, Guid SenderId, string Body, long? ReplyTo, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, bool Deleted,
-    string Kind, ReplyPreview? Reply, List<AttachmentView> Attachments, List<ReactionView> Reactions, PollView? Poll);
+    string Kind, ReplyPreview? Reply, List<AttachmentView> Attachments, List<ReactionView> Reactions, PollView? Poll, SystemEvent? System = null);
+
+/// <summary>
+/// Tizim xabari (kind = "system"): kim (SenderId) nima qildi. Matn bazada shifrlangan JSON. Turlari: created, added, removed, left, joined,
+/// admin, unadmin, promoted, title, description, photo, photo_removed, settings, archived, unarchived, pinned.
+/// Users — tegishli a'zolar (qo'shilgan, chiqarilgan, admin bo'lgan); Text — yangi nom; Ref — qadalgan xabar.
+/// </summary>
+public sealed record SystemEvent(string Type, List<Guid> Users, string? Text = null, long? Ref = null)
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+    public static readonly HashSet<string> Types = ["created", "added", "removed", "left", "joined", "admin", "unadmin", "promoted", "title", "description",
+        "photo", "photo_removed", "settings", "archived", "unarchived", "pinned"];
+    public string ToJson() => System.Text.Json.JsonSerializer.Serialize(this, Json);
+    public static SystemEvent? Parse(string json)
+    {
+        try
+        {
+            var e = System.Text.Json.JsonSerializer.Deserialize<SystemEvent>(json, Json);
+            return e is not null && Types.Contains(e.Type) ? e with { Users = e.Users ?? [] } : null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+}
 
 /// <summary>Bazadan o'qilgan xom xabar (matn hali shifrlangan).</summary>
 internal sealed record MessageRow(long Id, Guid ConversationId, Guid SenderId, byte[] BodyEnc, long? ReplyTo, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, bool Deleted, string Kind)

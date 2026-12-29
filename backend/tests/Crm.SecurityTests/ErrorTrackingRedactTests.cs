@@ -14,6 +14,8 @@ public class ErrorTrackingRedactTests
     [InlineData("password=hunter2 rejected", "hunter2")]
     [InlineData("POST https://crm.uz/public/pbx/hk_9f8e7d6c/3cx/journal failed", "hk_9f8e7d6c")]
     [InlineData("GET /public/telegram/tgHook123?x=1", "tgHook123")]
+    [InlineData("POST /api/v1/chat/invites/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd/join", "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd")]
+    [InlineData("GET https://crm.uz/api/v1/chat/invites/Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-abc", "Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-Zz9_-abc")]
     [InlineData("POST /public/forms/formKeyABC", "formKeyABC")]
     public void Secrets_are_redacted(string input, string secret)
     {

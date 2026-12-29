@@ -4,8 +4,9 @@ import { api } from '../../lib/api';
 import { realtime } from '../../lib/realtime';
 import { useRealtime } from './useRealtime';
 import { appendMessage, applyEdited, markDeleted, normalizeMessage, setPoll, setReactions } from './chatCache';
+import { normalizeAttachment } from '../../components/chat/format';
 
-export interface ChatMember { userId: string; name: string; role: string; lastRead: number }
+export interface ChatMember { userId: string; name: string; role: string; lastRead: number; joinedAt?: string | null }
 /** Biriktirma (docs/CHAT_MEDIA.md → AttachmentView). */
 export interface ChatAttachment {
   id: string; kind: 'image' | 'file'; name: string; contentType: string; size: number;
@@ -21,17 +22,51 @@ export interface ChatPoll {
   correctOption: number | null; explanation: string | null;
   closesAt: string | null; closed: boolean;
 }
+/** Tizim xabari (docs/CHAT_GROUPS.md): kim (senderId) nima qildi. users — tegishli a'zolar, text — yangi nom, ref — qadalgan xabar. */
+export type SystemEventType = 'created' | 'added' | 'removed' | 'left' | 'joined' | 'admin' | 'unadmin' | 'promoted' | 'title' | 'description'
+  | 'photo' | 'photo_removed' | 'settings' | 'archived' | 'unarchived' | 'pinned';
+export interface SystemEvent { type: SystemEventType; users: string[]; text: string | null; ref: number | null }
 export interface ChatMessage {
   id: number; conversationId: string; senderId: string; body: string; replyTo: number | null; createdAt: string; editedAt: string | null; deleted: boolean;
-  kind: 'text' | 'poll';
+  kind: 'text' | 'poll' | 'system';
+  system?: SystemEvent | null;
   reply: ChatReplyPreview | null;
   attachments: ChatAttachment[];
   reactions: ChatReaction[];
   poll: ChatPoll | null;
 }
+export interface GroupSettings { membersCanEdit: boolean; membersCanAdd: boolean; membersCanPin: boolean; historyVisible: boolean }
+/** Mening huquqlarim (server chat_can() bilan bir xil; baribir server tekshiradi). */
+export interface ConversationCan { edit: boolean; add: boolean; pin: boolean; admin: boolean }
 export interface ChatConversation { id: string; kind: 'direct' | 'group'; title: string | null; lastMessageAt: string | null; unread: number; last: ChatMessage | null; members: ChatMember[];
   /** Shaxsiy suhbatning ikkinchi tomoni korxonadan chiqqan bo'lsa — uning ismi (suhbat faqat tarix) */
-  formerPeer?: string | null }
+  formerPeer?: string | null;
+  description?: string | null;
+  /** Guruh rasmi versiyasi (URL ?v=); yo'q — null */
+  photoV?: number | null;
+  settings?: GroupSettings | null;
+  /** Arxivlangan guruh — faqat o'qish */
+  archivedAt?: string | null;
+  /** Men uchun ovozsiz shu vaqtgacha (9999-yil — doimiy) */
+  mutedUntil?: string | null;
+  myRole?: string;
+  can?: ConversationCan | null;
+  hasInvite?: boolean }
+
+export interface ChatMediaItem { messageId: number; senderId: string; createdAt: string; attachment: ChatAttachment }
+export interface ChatPin { message: ChatMessage; pinnedBy: string; pinnedAt: string }
+
+/** Huquqlar (eski server javobida bo'lmasa — shaxsiy suhbatda qadash, guruhda faqat admin). */
+export function canOf(c: ChatConversation): ConversationCan {
+  if (c.can) return c.can;
+  if (c.kind === 'direct') return { edit: false, add: false, pin: true, admin: false };
+  const admin = c.myRole === 'admin';
+  return { edit: admin, add: admin, pin: admin, admin };
+}
+export const isMuted = (c: ChatConversation, now = Date.now()) => !!c.mutedUntil && new Date(c.mutedUntil).getTime() > now;
+export const isArchived = (c: ChatConversation) => !!c.archivedAt;
+export const groupPhotoUrl = (c: Pick<ChatConversation, 'id' | 'photoV'>) =>
+  c.photoV ? `/api/v1/chat/conversations/${encodeURIComponent(c.id)}/photo?v=${c.photoV}` : null;
 
 type ServerEvent =
   | { type: 'message.new' | 'message.edited'; data: ChatMessage }
@@ -41,10 +76,14 @@ type ServerEvent =
   | { type: 'read'; data: { conversationId: string; userId: string; messageId: number } }
   | { type: 'typing'; data: { conversationId: string; userId: string } }
   | { type: 'conversation.updated'; data: { conversationId: string } }
+  | { type: 'conversation.deleted'; data: { conversationId: string } }
+  | { type: 'pins.updated'; data: { conversationId: string } }
   | { type: 'pong' };
 
 export const convKey = (orgId: string | null) => ['chat', orgId, 'conversations'];
 export const msgKey = (orgId: string | null, id: string | null) => ['chat', orgId, 'messages', id];
+export const pinsKey = (orgId: string | null, id: string | null) => ['chat', orgId, 'pins', id];
+export const mediaKey = (orgId: string | null, id: string | null, type: 'media' | 'files') => ['chat', orgId, 'media', id, type];
 export const PAGE = 50;
 /** Sahifa ko'rinmayotganda (boshqa tab, ekran o'chiq) xabar "o'qildi" deb belgilanmaydi. */
 export const pageVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
@@ -117,6 +156,7 @@ export function useChatSocket(orgId: string | null, activeConversation: string |
       qc.invalidateQueries({ queryKey: convKey(orgId) });
       // WS'dagi so'rovnoma neytral ko'rinishda; muallif natijani (viktorinada to'g'ri javobni) doim ko'radi — o'zinikini olamiz
       if (m.kind === 'poll' && m.senderId === myId) void refreshPoll(qc, orgId, m.conversationId, m.id);
+      if (m.attachments.length > 0) qc.invalidateQueries({ queryKey: ['chat', orgId, 'media', m.conversationId] });
       if (activeRef.current === m.conversationId && m.senderId !== myId && pageVisible()) {
         api.post(`/chat/conversations/${m.conversationId}/read`, { messageId: m.id }).catch(() => {});
       }
@@ -127,6 +167,8 @@ export function useChatSocket(orgId: string | null, activeConversation: string |
     } else if (e.type === 'message.deleted') {
       qc.setQueryData<ChatMessage[]>(msgKey(orgId, e.data.conversationId), (old) => markDeleted(old, e.data.id));
       qc.invalidateQueries({ queryKey: convKey(orgId) });
+      qc.invalidateQueries({ queryKey: pinsKey(orgId, e.data.conversationId) });
+      qc.invalidateQueries({ queryKey: ['chat', orgId, 'media', e.data.conversationId] });
     } else if (e.type === 'message.reactions') {
       const { messageId, conversationId, reactions } = e.data;
       qc.setQueryData<ChatMessage[]>(msgKey(orgId, conversationId), (old) => setReactions(old, messageId, Array.isArray(reactions) ? reactions : []));
@@ -136,6 +178,12 @@ export function useChatSocket(orgId: string | null, activeConversation: string |
       if (qc.getQueryData<ChatMessage[]>(msgKey(orgId, conversationId))?.some((x) => x.id === messageId)) void refreshPoll(qc, orgId, conversationId, messageId);
     } else if (e.type === 'conversation.updated' || e.type === 'read') {
       qc.invalidateQueries({ queryKey: convKey(orgId) });
+    } else if (e.type === 'conversation.deleted') {
+      qc.removeQueries({ queryKey: msgKey(orgId, e.data.conversationId) });
+      qc.removeQueries({ queryKey: pinsKey(orgId, e.data.conversationId) });
+      qc.invalidateQueries({ queryKey: convKey(orgId) });
+    } else if (e.type === 'pins.updated') {
+      qc.invalidateQueries({ queryKey: pinsKey(orgId, e.data.conversationId) });
     } else if (e.type === 'typing') {
       const { conversationId, userId } = e.data;
       setTyping((t) => ({ ...t, [conversationId]: { userId, until: Date.now() + 3500 } }));
@@ -159,4 +207,23 @@ export function useChatSocket(orgId: string | null, activeConversation: string |
   const sendTyping = useCallback((conversationId: string) => realtime.send({ type: 'typing', conversationId }), []);
 
   return { connected, typing, sendTyping };
+}
+
+/** Qadalgan xabarlar (yangidan eskiga). */
+export function usePins(orgId: string | null, conversationId: string | null) {
+  return useQuery<ChatPin[]>({
+    queryKey: pinsKey(orgId, conversationId),
+    queryFn: async () => ((await api.get(`/chat/conversations/${conversationId}/pins`)).data as ChatPin[]).map((p) => ({ ...p, message: normalizeMessage(p.message) })),
+    enabled: !!orgId && !!conversationId, staleTime: 30_000,
+  });
+}
+
+/** Suhbatdagi rasmlar ("media") yoki fayllar ("files"), yangidan eskiga. */
+export function useMedia(orgId: string | null, conversationId: string | null, type: 'media' | 'files', enabled = true) {
+  return useQuery<ChatMediaItem[]>({
+    queryKey: mediaKey(orgId, conversationId, type),
+    queryFn: async () => ((await api.get(`/chat/conversations/${conversationId}/media`, { params: { type, limit: 100 } })).data as ChatMediaItem[])
+      .map((x) => ({ ...x, attachment: normalizeAttachment(x.attachment) })),
+    enabled: enabled && !!orgId && !!conversationId, staleTime: 30_000,
+  });
 }

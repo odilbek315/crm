@@ -448,6 +448,41 @@ barcha antiviruslar uni "test virusi" deb taniydi; kompyuteringiz antivirusi uni
 | AA33 | S1 | 1, 2, 3, 5 va 7 ta rasm bitta xabarda | To'rda bo'sh katak qolmaydi | |
 | AA34 | S1 | Boshqa qurilmada (yoki API orqali) javob yozib, keyin suhbatni ochish | O'qilmaganlar soni o'chadi | |
 
+## AB. Chat guruhlari: ma'lumot, a'zolar, qadash, ovozsiz, arxiv, havola (2026-12-29, `feat/chat-groups`)
+
+Hammasi chat ichida. **OWN** guruh yaratadi: «Sinov guruhi», a'zolar — **S1, MEN**. Ikkinchi brauzerda S1, uchinchisida (yoki telefonda) MEN.
+Guruh ma'lumotlari oynasi suhbat sarlavhasini (nom yoki ⓘ) bosganda ochiladi.
+
+| ID | Kim | Qadam | Kutilgan natija | ✅/❌ |
+|---|---|---|---|---|
+| AB1 | S1 | Guruh sarlavhasini bosish | «Guruh ma'lumotlari»: nom, a'zolar soni, ovozsiz; «Tahrirlash», «Rasm qo'yish» va «Sozlamalar» **yo'q** (standart — faqat admin) | |
+| AB2 | OWN | Tahrirlash → nomni «Sinov guruhi 2», tavsif yozish → Saqlash | S1 va MEN da **sahifani yangilamasdan**: yangi nom sarlavhada va ro'yxatda, suhbatda «… guruh nomini o'zgartirdi: «Sinov guruhi 2»» va «… tavsifini o'zgartirdi» | |
+| AB3 | OWN | «Rasm qo'yish» → telefon rasmi → kesish → Saqlash | Guruh rasmi hamma uchun ro'yxatda va sarlavhada; «… guruh rasmini o'zgartirdi» | |
+| AB4 | OWN | `.exe` ni `rasm.png` deb, `eicar.txt` ni `rasm.jpg` deb nomlab — har birini guruh rasmi qilishga urinish | «Bu fayl rasm emas…», guruh rasmi o'zgarmaydi | |
+| AB5 | OWN | A'zolar → «A'zo qo'shish» → BUX va S2 → Qo'shish | Ro'yxatda paydo bo'ladi; suhbatda «… guruhga qo'shdi: BUX, S2»; BUX va S2 ro'yxatida guruh paydo bo'ladi | |
+| AB6 | OWN | Sozlamalar → «Yangi a'zolar oldingi xabarlarni ko'radi» ni o'chirish; biror xabar yozish; KUZ ni qo'shish | KUZ faqat o'zi qo'shilgandan keyingi xabarlarni ko'radi (oldingi xabarlar, rasmlar, fayllar, qadalganlar ko'rinmaydi); S1 hammasini ko'radi | |
+| AB7 | OWN | S1 qatoridagi qalqon tugmasi (admin qilish) | S1 yonida «Admin»; suhbatda «… admin qildi: S1»; S1 da endi «Sozlamalar» va «Tahrirlash» bor | |
+| AB8 | MEN | Sozlamalar ko'rinmaydi; boshqani chiqarishga urinish | Tugma yo'q (faqat adminlar chiqaradi) | |
+| AB9 | OWN | Sozlamalar → «A'zolar yangi odam qo'sha oladi» ni yoqish | MEN da «A'zo qo'shish» tugmasi paydo bo'ladi va ishlaydi; chiqarish tugmasi baribir yo'q | |
+| AB10 | OWN | Biror xabarni o'ng tugma (telefonda — bosib turish) → «Qadab qo'yish» | Hamma uchun sarlavha ostida «Qadalgan» paneli; bosilsa xabarga o'tadi va u ajralib turadi; «… xabarni qadab qo'ydi» | |
+| AB11 | MEN | O'sha xabar menyusi | «Qadab qo'yish» yo'q (standart — faqat admin); Sozlamada «A'zolar xabarni qadab qo'ya oladi» yoqilgach paydo bo'ladi | |
+| AB12 | S1 | 11 ta xabarni qadash | Ko'pi bilan 10 ta; 11-chisida eng eskisi avtomatik olinadi | |
+| AB13 | S1, MEN | **Shaxsiy** suhbatda xabarni qadash; sarlavha → Rasmlar / Fayllar / Qadalganlar | Shaxsiy suhbatda ham ishlaydi; rasmlar to'r ko'rinishida (bosilsa katta), fayllar ro'yxati yuklab olinadi | |
+| AB14 | MEN | Ma'lumot → Ovozsiz → «Doimiy»; OWN guruhga yozadi | MEN ro'yxatida guruh yonida 🔕 va **kulrang** o'qilmaganlar soni; OWN da 🔕 yo'q (shaxsiy sozlama). «O'chiq» bilan qaytadi | |
+| AB15 | OWN | Sozlamalar → «Arxivlash» → tasdiqlash | Hamma uchun yozish maydoni o'rniga «Guruh arxivlangan — faqat o'qish mumkin»; reaksiya, javob, ovoz berish ishlamaydi; ro'yxatda arxiv belgisi | |
+| AB16 | OWN | «Arxivdan chiqarish» | Yana yozish mumkin; «… guruhni arxivdan chiqardi» | |
+| AB17 | OWN | Sozlamalar → «Havola yaratish» → «Nusxa olish» → havolani KUZ ga yuborish (havola bilan kirish uchun KUZ avval guruhdan chiqarilgan bo'lsin — AB19 dan keyin ham bo'ladi) | KUZ havolani ochganda guruh nomi va «Qo'shilish» tugmasi; bosmaguncha qo'shilmaydi; bosgach guruh ochiladi, «… havola orqali qo'shildi» | |
+| AB18 | — | Havolani **boshqa korxona** foydalanuvchisi ochadi | «Havola yaroqsiz…» — guruh nomi ham ko'rinmaydi | |
+| AB19 | OWN | KUZ ni chiqarish (A'zolar → chiqarish → tasdiqlash); KUZ eski havolani qayta ochadi | KUZ ro'yxatidan guruh yo'qoladi; eski havola ishlamaydi (chiqarish havolani bekor qiladi); OWN yangi havola yaratishi kerak | |
+| AB20 | OWN | Havolani «Yangilash», keyin «Bekor qilish» | Eski havola ishlamaydi; bekor qilingandan keyin hech qaysi havola ishlamaydi | |
+| AB21 | — | Tizimdan chiqqan holda havolani ochish → kirish | Kirgandan keyin o'zi chatga o'tadi va qo'shilish oynasi chiqadi | |
+| AB22 | OWN | S1 ni adminlikdan olib, so'ng OWN o'zi «Guruhdan chiqish» | Adminlik avtomatik eng oldin qo'shilgan a'zoga o'tadi: suhbatda «… guruhdan chiqdi. Endi admin: …» | |
+| AB23 | S1 | (S1 admin bo'lsa) MEN ni ham admin qilib, keyin S1 chiqadi | Adminlik MEN da qoladi, boshqaga o'tmaydi | |
+| AB24 | OWN | (guruhda emas) S1–MEN guruhining sarlavhasi/manzili orqali hech narsa qila olmaydi | Owner o'zi a'zo bo'lmagan guruhni ko'rmaydi va boshqara olmaydi | |
+| AB25 | admin | Sozlamalar → «Guruhni o'chirish» → tasdiqlash | Hamma ro'yxatidan guruh yo'qoladi (ochiq turgan bo'lsa ham yopiladi); fayllari ham o'chadi | |
+| AB26 | — | AB1–AB16 ni **yorug'** va qorong'i mavzuda, telefon o'lchamida (≈375 px) | Oynalar sig'adi, tugmalar barmoq bilan bosiladi, matn o'qiladi | |
+| AB27 | — | AB2, AB5, AB10, AB14 ni RU, EN, ЎЗ tillarida | Hamma yozuv (tizim xabarlari ham) tarjima qilingan, «ch.…» kalitlari ko'rinmaydi | |
+
 ## Xato yozish tartibi
 
 Har ❌ uchun: **ID**, kim (rol), nima qildingiz, nima kutdingiz, nima bo'ldi, vaqt, skrinshot.

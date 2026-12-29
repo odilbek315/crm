@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Loader2, Upload } from 'lucide-react';
+import { Archive, BellOff, ChevronLeft, Info, Loader2, Upload } from 'lucide-react';
 import { api, apiErrorMessage } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useConfirm, useToast } from '../ui/dialog';
 import { usePeople } from '../../frontend/hooks/usePersonName';
-import { type ChatAttachment, type ChatConversation, type ChatMessage, PAGE, convKey, msgKey, pageVisible, useMessages, useOlderMessages } from '../../frontend/hooks/useChat';
+import { type ChatAttachment, type ChatConversation, type ChatMessage, PAGE, canOf, convKey, isArchived, isMuted, msgKey, pageVisible, useMessages, useOlderMessages, usePins } from '../../frontend/hooks/useChat';
 import { addOwnMessage, applyEdited, hasReacted, markDeleted, normalizeMessage } from '../../frontend/hooks/chatCache';
-import { ConvAvatar, isFormerDirect, titleOf } from './conversation';
+import { ConvAvatar, isFormerDirect, titleOf, useNameCtx } from './conversation';
+import { GroupInfoModal, PinnedBar } from './GroupInfoModal';
+import { SystemNotice } from './SystemNotice';
+import { usePinAction, useGroupActions } from './useGroupActions';
 import { Composer } from './Composer';
 import { EmojiPopover } from './EmojiPopover';
 import { Lightbox } from './Lightbox';
@@ -26,9 +29,11 @@ const JUMP_PAGES = 10;
  * Ochiq suhbat (sarlavha, xabarlar, yozish maydoni). Suhbat almashganda qayta o'rnatiladi (`key`), shuning uchun
  * qoralama, yuklanayotgan fayllar, javob/tahrir holati shu suhbatga tegishli; yopilganda yuborilmagan fayllar o'chiriladi.
  */
-export function ConversationView({ orgId, myId, conversation: active, connected, typingName, sendTyping, onBack }: {
+export function ConversationView({ orgId, myId, conversation: active, connected, typingName, sendTyping, onBack, onGone }: {
   orgId: string | null; myId: string | null; conversation: ChatConversation; connected: boolean; typingName: string;
   sendTyping: (conversationId: string) => void; onBack: () => void;
+  /** Guruhdan chiqildi yoki u o'chirildi — suhbat yopiladi */
+  onGone: () => void;
 }) {
   const { t: tr } = useI18n();
   const qc = useQueryClient();
@@ -53,6 +58,7 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
   const [lightbox, setLightbox] = useState<{ images: ChatAttachment[]; index: number } | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [pickFor, setPickFor] = useState<ChatMessage | null>(null);
+  const [info, setInfo] = useState<null | 'info' | 'pins'>(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
@@ -63,7 +69,14 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const readOnly = isFormerDirect(active, myId);
+  const archived = isArchived(active);
+  const readOnly = isFormerDirect(active, myId) || archived;
+  const can = canOf(active);
+  const { data: pins = [] } = usePins(orgId, conversationId);
+  const pinnedIds = useMemo(() => new Set(pins.map((p) => p.message.id)), [pins]);
+  const pinAct = usePinAction(orgId, conversationId);
+  const groupAct = useGroupActions(orgId, conversationId);
+  const nameCtx = useNameCtx(active, myId, tr);
   const members = active.members;
   const nameOf = useCallback((id: string) => members.find((m) => m.userId === id)?.name ?? people(id)?.name ?? tr('ch.someone'), [members, people, tr]);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
@@ -188,8 +201,8 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
   });
 
   // Bubble'lar memo: ishlovchilar bitta barqaror obyekt orqali (ichida doim oxirgi holat)
-  const latest = useRef({ editing, setEditing, setReplyTo, setText, remove, react, confirm, tr, toast });
-  latest.current = { editing, setEditing, setReplyTo, setText, remove, react, confirm, tr, toast };
+  const latest = useRef({ editing, setEditing, setReplyTo, setText, remove, react, confirm, tr, toast, pinAct });
+  latest.current = { editing, setEditing, setReplyTo, setText, remove, react, confirm, tr, toast, pinAct };
   const focusInput = () => requestAnimationFrame(() => inputRef.current?.focus());
   const handlers = useMemo<BubbleHandlers>(() => ({
     onReply: (m) => { const l = latest.current; if (l.editing) { l.setEditing(null); l.setText(''); } l.setReplyTo(m); focusInput(); },
@@ -209,6 +222,13 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
     onCopy: (m) => {
       const l = latest.current;
       navigator.clipboard?.writeText(m.body).then(() => l.toast.success(l.tr('ch.copied')), () => l.toast.error(l.tr('ch.copyFail')));
+    },
+    onPin: (m, pinned) => {
+      const l = latest.current;
+      l.pinAct.mutate({ id: m.id, pinned }, {
+        onSuccess: () => l.toast.success(pinned ? l.tr('ch.pinnedToast') : l.tr('ch.unpinnedToast')),
+        onError: (e) => l.toast.error(apiErrorMessage(e)),
+      });
     },
   }), []);
   const jumpRef = useRef(jumpTo);
@@ -238,12 +258,23 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
     <div className="relative flex-1 flex flex-col min-h-0 min-w-0" {...dropHandlers} data-testid="chat-conversation">
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-3">
         <button className="md:hidden text-white/70 size-10 -ml-2 inline-flex items-center justify-center" onClick={onBack} aria-label={tr('ch.back')}><ChevronLeft className="size-5" /></button>
-        <ConvAvatar c={active} myId={myId} title={title} size={36} />
-        <div className="min-w-0">
-          <p className="text-white font-medium truncate">{title}</p>
-          <p className="text-xs text-white/50 h-4">{typingName ? tr('ch.typing', { name: typingName }) : active.kind === 'group' ? tr('ch.membersCount', { n: active.members.length }) : connected ? tr('ch.online') : tr('ch.connecting')}</p>
-        </div>
+        <button type="button" onClick={() => setInfo('info')} className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg -my-1 py-1 hover:bg-white/5"
+          aria-label={tr('ch.gi.open', { name: title })} data-testid="chat-header-info">
+          <ConvAvatar c={active} myId={myId} title={title} size={36} />
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5 text-white font-medium">
+              <span className="truncate">{title}</span>
+              {isMuted(active) && <BellOff className="size-3.5 text-white/40 shrink-0" aria-label={tr('ch.muted')} />}
+              {archived && <Archive className="size-3.5 text-amber-300 shrink-0" aria-label={tr('ch.archived')} />}
+            </span>
+            <span className="block text-xs text-white/50 h-4">{typingName ? tr('ch.typing', { name: typingName }) : active.kind === 'group' ? tr('ch.membersCount', { n: active.members.length }) : connected ? tr('ch.online') : tr('ch.connecting')}</span>
+          </span>
+        </button>
+        <button type="button" onClick={() => setInfo('info')} aria-label={tr('ch.gi.open', { name: title })} className="size-10 shrink-0 inline-flex items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white">
+          <Info className="size-5" />
+        </button>
       </header>
+      <PinnedBar orgId={orgId} myId={myId} c={active} onJump={(id) => { void jumpRef.current(id); }} onOpenList={() => setInfo('pins')} />
       <div ref={logRef} className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 space-y-1.5" role="log" aria-live="polite" aria-label={tr('ch.messages')}>
         {mayHaveOlder && (
           <div className="text-center py-1">
@@ -259,17 +290,25 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
           return (
             <React.Fragment key={m.id}>
               {newDay && <div className="text-center my-2"><span className="text-xs text-white/50 bg-white/5 rounded-full px-3 py-0.5">{dayOf(m.createdAt)}</span></div>}
-              <MessageBubble m={m} mine={m.senderId === myId} myId={myId} orgId={orgId} senderName={nameOf(m.senderId)}
-                showSender={active.kind === 'group' && (prev?.senderId !== m.senderId || newDay)} read={m.id <= othersReadUpTo}
+              {m.kind === 'system' ? <SystemNotice m={m} ctx={nameCtx} onJump={handlers.onJump} /> : <MessageBubble m={m} mine={m.senderId === myId} myId={myId} orgId={orgId} senderName={nameOf(m.senderId)}
+                showSender={active.kind === 'group' && (prev?.senderId !== m.senderId || prev?.kind === 'system' || newDay)} read={m.id <= othersReadUpTo}
                 highlighted={highlight === m.id} readOnly={readOnly}
                 original={m.reply ? byId.get(m.reply.id) : undefined} replySender={m.reply ? nameOf(m.reply.senderId) : ''}
-                nameOf={nameOf} h={handlers} />
+                nameOf={nameOf} h={handlers} canPin={can.pin && !archived} pinned={pinnedIds.has(m.id)} />}
             </React.Fragment>
           );
         })}
         <div ref={endRef} />
       </div>
-      {readOnly ? (
+      {archived ? (
+        <footer className="p-3 border-t border-white/10 text-xs text-white/60 text-center space-y-2" data-testid="chat-archived">
+          <p className="flex items-center justify-center gap-1.5"><Archive className="size-3.5 text-amber-300" aria-hidden />{tr('ch.gi.archivedNote')}</p>
+          {can.admin && (
+            <button type="button" className="text-sky-300 hover:text-sky-200 min-h-8 px-3 rounded-lg bg-white/5" disabled={groupAct.archive.isPending}
+              onClick={() => groupAct.archive.mutate(false, { onError: (e) => toast.error(apiErrorMessage(e)) })} data-testid="chat-unarchive">{tr('ch.gi.unarchive')}</button>
+          )}
+        </footer>
+      ) : readOnly ? (
         <footer className="p-3 border-t border-white/10 text-xs text-white/50 text-center" data-testid="chat-former">{tr('ch.formerNote')}</footer>
       ) : (
         <Composer text={text} setText={setText} inputRef={inputRef} uploads={uploads}
@@ -283,6 +322,11 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
           <Upload className="size-8" aria-hidden />
           <p className="text-sm font-medium">{acceptsDrop ? tr('ch.att.drop') : readOnly ? tr('ch.formerNote') : tr('ch.att.noEdit')}</p>
         </div>
+      )}
+      {info && (
+        <GroupInfoModal orgId={orgId} myId={myId} c={active} initialTab={info} onClose={() => setInfo(null)}
+          onJump={(id) => { void jumpRef.current(id); }} onGone={() => { setInfo(null); onGone(); }}
+          onOpenImages={(images, index) => setLightbox({ images, index })} />
       )}
       {lightbox && <Lightbox images={lightbox.images} index={lightbox.index} onClose={() => setLightbox(null)} />}
       {pickFor && (

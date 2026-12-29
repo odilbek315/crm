@@ -4,12 +4,23 @@ using Npgsql;
 
 namespace Crm.Modules.Chat;
 
-public sealed record MemberInfo(Guid UserId, string Name, string Role, long LastRead);
+public sealed record MemberInfo(Guid UserId, string Name, string Role, long LastRead, DateTimeOffset? JoinedAt = null);
 /// <param name="FormerPeer">Shaxsiy suhbatning ikkinchi tomoni korxonadan chiqqan bo'lsa — uning ismi (suhbat faqat tarix); aks holda null.</param>
-public sealed record ConversationView(Guid Id, string Kind, string? Title, DateTimeOffset? LastMessageAt, int Unread, MessageView? Last, List<MemberInfo> Members, string? FormerPeer = null);
-public enum ChatError { None, NotMember, NotFound, Forbidden, Invalid, Closed, AlreadyVoted, BadAttachment, TooMany, Quota }
+/// <param name="Description">Guruh tavsifi (shifrlangan saqlanadi).</param>
+/// <param name="PhotoV">Guruh rasmi versiyasi (URL ?v=); rasm yo'q — null.</param>
+/// <param name="ArchivedAt">Arxivlangan guruh — faqat o'qish.</param>
+/// <param name="MutedUntil">Men uchun ovozsiz shu vaqtgacha (<see cref="ChatStore.MutedForever"/> — doimiy); ovozli — null.</param>
+/// <param name="Can">Mening huquqlarim (arxivdan qat'i nazar; arxivda baribir faqat o'qish).</param>
+/// <param name="HasInvite">Taklif havolasi bor (havolaning o'zi — alohida, faqat qo'sha oladiganlarga).</param>
+public sealed record ConversationView(Guid Id, string Kind, string? Title, DateTimeOffset? LastMessageAt, int Unread, MessageView? Last, List<MemberInfo> Members, string? FormerPeer = null,
+    string? Description = null, long? PhotoV = null, GroupSettings? Settings = null, DateTimeOffset? ArchivedAt = null, DateTimeOffset? MutedUntil = null,
+    string MyRole = "member", ConversationCan? Can = null, bool HasInvite = false);
+/// <summary>Guruh sozlamalari: oddiy a'zo ham tahrirlay/qo'sha/qadaydimi; yangi a'zo oldingi xabarlarni ko'radimi.</summary>
+public sealed record GroupSettings(bool MembersCanEdit, bool MembersCanAdd, bool MembersCanPin, bool HistoryVisible);
+public sealed record ConversationCan(bool Edit, bool Add, bool Pin, bool Admin);
+public enum ChatError { None, NotMember, NotFound, Forbidden, Invalid, Closed, AlreadyVoted, BadAttachment, TooMany, Quota, Archived, LastAdmin }
 
-public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
+public sealed partial class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
 {
     private Task<(NpgsqlConnection, NpgsqlTransaction)> Open(Guid org, Guid user, CancellationToken ct) =>
         OrgScopedConnection.OpenAsync(ds, new TenantContext(org, user), ct);
@@ -32,40 +43,24 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             q.Parameters.AddWithValue("m", list);
             q.Parameters.AddWithValue("d", kind == "direct" ? DirectKey(me, list[0]) : DBNull.Value);
             var id = (Guid)(await q.ExecuteScalarAsync(ct))!;
+            if (kind == "group") await SystemMessage(c, t, org, me, id, new("created", [], title), ct);
             await t.CommitAsync(ct);
             return (id, ChatError.None);
         }
         catch (PostgresException e) when (e.SqlState == "P0002") { return (null, ChatError.NotMember); }
     }
 
-    public async Task<ChatError> AddMember(Guid org, Guid me, Guid conv, Guid user, CancellationToken ct) => await Manage("chat_add_member", org, me, conv, user, ct);
-    public async Task<ChatError> RemoveMember(Guid org, Guid me, Guid conv, Guid user, CancellationToken ct) => await Manage("chat_remove_member", org, me, conv, user, ct);
-
-    private async Task<ChatError> Manage(string fn, Guid org, Guid me, Guid conv, Guid user, CancellationToken ct)
-    {
-        var (c, t) = await Open(org, me, ct);
-        await using var _ = c; await using var __ = t;
-        try
-        {
-            await using var q = Cmd($"select {fn}(@c,@u)", c, t);
-            q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", user);
-            await q.ExecuteNonQueryAsync(ct);
-            await t.CommitAsync(ct);
-            return ChatError.None;
-        }
-        catch (PostgresException e) when (e.SqlState == "42501") { return ChatError.Forbidden; }
-        catch (PostgresException e) when (e.SqlState == "P0002") { return ChatError.NotFound; }
-    }
-
     public async Task<List<ConversationView>> List(Guid org, Guid me, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        var rows = new List<(Guid Id, string Kind, string? Title, DateTimeOffset? Last, int Unread, string? DirectKey)>();
+        var rows = new List<(Guid Id, string Kind, string? Title, DateTimeOffset? Last, int Unread, string? DirectKey, ConvExtra X)>();
         await using (var q = Cmd("""
             select c.id, c.kind, c.title, c.last_message_at,
-              (select count(*) from chat_messages m where m.conversation_id = c.id and m.id > cm.last_read_message_id and m.sender_id <> @me and m.deleted_at is null),
-              c.direct_key
+              (select count(*) from chat_messages m where m.conversation_id = c.id and m.id > cm.last_read_message_id and m.sender_id <> @me
+                 and m.deleted_at is null and m.kind <> 'system'),
+              c.direct_key, c.description_enc, c.photo_updated_at, c.members_can_edit, c.members_can_add, c.members_can_pin, c.history_visible,
+              c.archived_at, case when cm.muted_until > now() then cm.muted_until end, cm.role, c.invite_hash is not null
             from chat_conversations c join chat_members cm on cm.conversation_id = c.id and cm.user_id = @me
             order by c.last_message_at desc nulls last, c.created_at desc limit 200
             """, c, t))
@@ -73,16 +68,24 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             q.Parameters.AddWithValue("me", me);
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
-                rows.Add((r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), (int)r.GetInt64(4), r.IsDBNull(5) ? null : r.GetString(5)));
+            {
+                var id = r.GetGuid(0);
+                var x = new ConvExtra(r.IsDBNull(6) ? null : crypto.Decrypt(org, id, (byte[])r[6]),
+                    r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7).ToUnixTimeMilliseconds(),
+                    new(r.GetBoolean(8), r.GetBoolean(9), r.GetBoolean(10), r.GetBoolean(11)),
+                    r.IsDBNull(12) ? null : r.GetFieldValue<DateTimeOffset>(12), r.IsDBNull(13) ? null : r.GetFieldValue<DateTimeOffset>(13), r.GetString(14), r.GetBoolean(15));
+                rows.Add((id, r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTimeOffset>(3), (int)r.GetInt64(4),
+                    r.IsDBNull(5) ? null : r.GetString(5), x));
+            }
         }
         var members = new Dictionary<Guid, List<MemberInfo>>();
-        await using (var q = Cmd("select cm.conversation_id, cm.user_id, u.name, cm.role, cm.last_read_message_id from chat_members cm join users u on u.id = cm.user_id", c, t))
+        await using (var q = Cmd("select cm.conversation_id, cm.user_id, u.name, cm.role, cm.last_read_message_id, cm.joined_at from chat_members cm join users u on u.id = cm.user_id order by cm.joined_at, cm.user_id", c, t))
         {
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
                 if (!members.TryGetValue(r.GetGuid(0), out var l)) members[r.GetGuid(0)] = l = [];
-                l.Add(new(r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetInt64(4)));
+                l.Add(new(r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetInt64(4), r.GetFieldValue<DateTimeOffset>(5)));
             }
         }
         var lastRows = new List<MessageRow>();
@@ -106,8 +109,17 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             while (await r.ReadAsync(ct)) formerNames[r.GetGuid(0)] = r.GetString(1);
         }
         return rows.Select(x => new ConversationView(x.Id, x.Kind, x.Title, x.Last, x.Unread, lastByConv.GetValueOrDefault(x.Id), members.GetValueOrDefault(x.Id) ?? [],
-            formerPeer.TryGetValue(x.Id, out var p) ? formerNames.GetValueOrDefault(p) : null)).ToList();
+            formerPeer.TryGetValue(x.Id, out var p) ? formerNames.GetValueOrDefault(p) : null,
+            x.X.Description, x.X.PhotoV, x.Kind == "group" ? x.X.Settings : null, x.X.ArchivedAt, x.X.MutedUntil, x.X.Role,
+            CanFor(x.Kind, x.X.Role, x.X.Settings), x.X.HasInvite)).ToList();
     }
+
+    private sealed record ConvExtra(string? Description, long? PhotoV, GroupSettings Settings, DateTimeOffset? ArchivedAt, DateTimeOffset? MutedUntil, string Role, bool HasInvite);
+
+    /// <summary>chat_can() bilan bir xil qoida (bazada majburlanadi; bu — faqat interfeys uchun).</summary>
+    internal static ConversationCan CanFor(string kind, string role, GroupSettings s) => kind == "direct"
+        ? new(false, false, true, false)
+        : role == "admin" ? new(true, true, true, true) : new(s.MembersCanEdit, s.MembersCanAdd, s.MembersCanPin, false);
 
     /// <summary>"uidA:uidB" (arxivda "uidA:uidB#archived:…") kalitidan ikkinchi tomon.</summary>
     internal static Guid? PeerFromKey(string? key, Guid me)
@@ -141,7 +153,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             while (await r.ReadAsync(ct))
             {
                 var deleted = r.GetBoolean(4);
-                var text = deleted ? "" : crypto.Decrypt(org, r.GetGuid(5), (byte[])r[2]);
+                var text = deleted || r.GetString(3) == "system" ? "" : crypto.Decrypt(org, r.GetGuid(5), (byte[])r[2]);
                 replies[r.GetInt64(0)] = new(r.GetInt64(0), r.GetGuid(1), Snippet(text), deleted, r.GetString(3), deleted ? 0 : r.GetInt32(6), deleted ? 0 : r.GetInt32(7));
             }
         }
@@ -172,10 +184,15 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
                 foreach (var (mid, pv) in await LoadPolls(c, t, org, viewer, pollIds, ct)) polls[mid] = pv;
         }
 
-        return rows.Select(r => new MessageView(r.Id, r.ConversationId, r.SenderId, r.Deleted ? "" : crypto.Decrypt(org, r.ConversationId, r.BodyEnc),
-            r.ReplyTo, r.CreatedAt, r.EditedAt, r.Deleted, r.Kind,
-            r.ReplyTo is { } rt && !r.Deleted ? replies.GetValueOrDefault(rt) : null,
-            atts.GetValueOrDefault(r.Id) ?? [], reacts.GetValueOrDefault(r.Id) ?? [], polls.GetValueOrDefault(r.Id))).ToList();
+        return rows.Select(r =>
+        {
+            var text = r.Deleted ? "" : crypto.Decrypt(org, r.ConversationId, r.BodyEnc);
+            var sys = r.Kind == "system" ? SystemEvent.Parse(text) : null;
+            return new MessageView(r.Id, r.ConversationId, r.SenderId, r.Kind == "system" ? "" : text,
+                r.ReplyTo, r.CreatedAt, r.EditedAt, r.Deleted, r.Kind,
+                r.ReplyTo is { } rt && !r.Deleted ? replies.GetValueOrDefault(rt) : null,
+                atts.GetValueOrDefault(r.Id) ?? [], reacts.GetValueOrDefault(r.Id) ?? [], polls.GetValueOrDefault(r.Id), sys);
+        }).ToList();
     }
 
     internal static string Snippet(string text)
@@ -287,6 +304,17 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>
+    /// Yozish mumkinmi: a'zo emas — NotFound; guruh arxivlangan — Archived. Suhbat qatori "for share" bilan qulflanadi:
+    /// arxivlash (for update) shu yozuv tugashini kutadi — "arxivlandi" xabaridan keyin yangi xabar paydo bo'lmaydi.
+    /// </summary>
+    private static async Task<ChatError> CanWrite(NpgsqlConnection c, NpgsqlTransaction t, Guid conv, Guid me, CancellationToken ct)
+    {
+        await using var q = Cmd("select archived_at is not null from chat_conversations where id = @c and chat_is_member(id, @u) for share", c, t);
+        q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", me);
+        return await q.ExecuteScalarAsync(ct) switch { true => ChatError.Archived, false => ChatError.None, _ => ChatError.NotFound };
+    }
+
     public async Task<List<MessageView>?> Messages(Guid org, Guid me, Guid conv, long? before, int limit, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
@@ -327,11 +355,33 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     }
 
     /// <summary>Xabarni (va yuklangan biriktirmalarni) saqlaydi. Natija: yuboruvchi ko'rinishi, WS uchun neytral ko'rinish, oluvchilar.</summary>
-    public async Task<(ChatError Error, MessageView? Message, List<Guid> Recipients)> Send(Guid org, Guid me, Guid conv, string body, long? replyTo, IReadOnlyList<Guid> attachmentIds, CancellationToken ct)
+    /// <summary>
+    /// Shu xabarni ko'ra oladigan a'zolar (tarix chegarasi: history_from &lt; xabar). WS hodisalari faqat ularga — tarixi yopiq
+    /// yangi a'zoga eski xabarning tahriri, reaksiyasi, so'rovnoma yangilanishi bormaydi.
+    /// </summary>
+    private static async Task<List<Guid>> Seeing(NpgsqlConnection c, NpgsqlTransaction t, Guid conv, long messageId, CancellationToken ct)
+    {
+        var l = new List<Guid>();
+        await using var q = Cmd("select user_id from chat_members where conversation_id = @c and history_from < @m", c, t);
+        q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("m", messageId);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) l.Add(r.GetGuid(0));
+        return l;
+    }
+
+    /// <summary>Javob berilgan (iqtibos) xabarni ko'rmaydigan a'zolar — ularga iqtibossiz nusxa yuboriladi.</summary>
+    private static async Task<List<Guid>> NoReplyView(NpgsqlConnection c, NpgsqlTransaction t, Guid conv, MessageView? m, CancellationToken ct)
+    {
+        if (m?.Reply is null) return [];
+        var see = await Seeing(c, t, conv, m.Reply.Id, ct);
+        return [.. (await Recipients(c, t, conv, ct)).Except(see)];
+    }
+
+    public async Task<(ChatError Error, MessageView? Message, List<Guid> Recipients, List<Guid> NoReply)> Send(Guid org, Guid me, Guid conv, string body, long? replyTo, IReadOnlyList<Guid> attachmentIds, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        if (!await IsMember(c, t, conv, me, ct)) return (ChatError.NotFound, null, []);
+        if (await CanWrite(c, t, conv, me, ct) is var w and not ChatError.None) return (w, null, [], []);
         var (id, _) = await InsertMessage(c, t, org, me, conv, crypto.Encrypt(org, conv, body), replyTo, "text", ct);
         if (attachmentIds.Count > 0)
         {
@@ -342,47 +392,56 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
                 """, c, t);
             q.Parameters.AddWithValue("m", id); q.Parameters.AddWithValue("ids", attachmentIds.ToArray());
             q.Parameters.AddWithValue("u", me); q.Parameters.AddWithValue("c", conv);
-            if (await q.ExecuteNonQueryAsync(ct) != attachmentIds.Count) return (ChatError.BadAttachment, null, []); // tranzaksiya bekor (commit yo'q)
+            if (await q.ExecuteNonQueryAsync(ct) != attachmentIds.Count) return (ChatError.BadAttachment, null, [], []); // tranzaksiya bekor (commit yo'q)
         }
         var recipients = await Recipients(c, t, conv, ct);
         var view = await One(c, t, org, me, id, ct);
+        var noReply = await NoReplyView(c, t, conv, view, ct);
         await t.CommitAsync(ct);
-        return (ChatError.None, view, recipients);
+        return (ChatError.None, view, recipients, noReply);
     }
 
-    public async Task<(ChatError Error, MessageView? Message, List<Guid> Recipients)> Edit(Guid org, Guid me, long messageId, string body, CancellationToken ct)
+    public async Task<(ChatError Error, MessageView? Message, List<Guid> Recipients, List<Guid> NoReply)> Edit(Guid org, Guid me, long messageId, string body, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        Guid conv; string kind; int files;
+        Guid conv; string kind; int files; bool archived;
         await using (var q = Cmd("""
-            select m.conversation_id, m.kind, (select count(*) from chat_attachments a where a.message_id = m.id)::int
+            select m.conversation_id, m.kind, (select count(*) from chat_attachments a where a.message_id = m.id)::int, chat_is_archived(m.conversation_id)
             from chat_messages m where m.id=@i and m.sender_id=@u and m.deleted_at is null
             """, c, t))
         {
             q.Parameters.AddWithValue("i", messageId); q.Parameters.AddWithValue("u", me);
             await using var r = await q.ExecuteReaderAsync(ct);
-            if (!await r.ReadAsync(ct)) return (ChatError.NotFound, null, []);
-            conv = r.GetGuid(0); kind = r.GetString(1); files = r.GetInt32(2);
+            if (!await r.ReadAsync(ct)) return (ChatError.NotFound, null, [], []);
+            conv = r.GetGuid(0); kind = r.GetString(1); files = r.GetInt32(2); archived = r.GetBoolean(3);
         }
-        if (kind != "text" || (body.Length == 0 && files == 0)) return (ChatError.Invalid, null, []);
+        if (archived || await CanWrite(c, t, conv, me, ct) == ChatError.Archived) return (ChatError.Archived, null, [], []);
+        if (kind != "text" || (body.Length == 0 && files == 0)) return (ChatError.Invalid, null, [], []);
         await using (var u = Cmd("update chat_messages set body_enc=@b, edited_at=now() where id=@i and sender_id=@u", c, t))
         { u.Parameters.AddWithValue("b", crypto.Encrypt(org, conv, body)); u.Parameters.AddWithValue("i", messageId); u.Parameters.AddWithValue("u", me); await u.ExecuteNonQueryAsync(ct); }
-        var recipients = await Recipients(c, t, conv, ct);
+        var recipients = await Seeing(c, t, conv, messageId, ct);
         var view = await One(c, t, org, me, messageId, ct);
+        // Tahrir faqat xabarni ko'radiganlarga; ular orasida iqtibos qilingan eski xabarni ko'rmaydiganlarga — iqtibossiz
+        var noReply = (await NoReplyView(c, t, conv, view, ct)).Intersect(recipients).ToList();
         await t.CommitAsync(ct);
-        return (ChatError.None, view, recipients);
+        return (ChatError.None, view, recipients, noReply);
     }
 
     /// <summary>Xabarni o'chiradi (matn, reaksiya, so'rovnoma, biriktirmalar). Saqlashdan o'chirilishi kerak bo'lgan fayl kalitlari qaytariladi.</summary>
-    public async Task<(Guid? Conversation, List<Guid> Recipients, List<string> FileKeys)> Delete(Guid org, Guid me, long messageId, CancellationToken ct)
+    public async Task<(ChatError Error, Guid? Conversation, List<Guid> Recipients, List<string> FileKeys)> Delete(Guid org, Guid me, long messageId, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        Guid? conv;
-        await using (var q = Cmd("select conversation_id from chat_messages where id=@i and sender_id=@u and deleted_at is null", c, t))
-        { q.Parameters.AddWithValue("i", messageId); q.Parameters.AddWithValue("u", me); conv = (Guid?)await q.ExecuteScalarAsync(ct); }
-        if (conv is null) return (null, [], []);
+        Guid? conv = null; var archived = false;
+        await using (var q = Cmd("select conversation_id, chat_is_archived(conversation_id) from chat_messages where id=@i and sender_id=@u and deleted_at is null and kind <> 'system'", c, t))
+        {
+            q.Parameters.AddWithValue("i", messageId); q.Parameters.AddWithValue("u", me);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct)) { conv = r.GetGuid(0); archived = r.GetBoolean(1); }
+        }
+        if (conv is null) return (ChatError.NotFound, null, [], []);
+        if (archived || await CanWrite(c, t, conv.Value, me, ct) == ChatError.Archived) return (ChatError.Archived, conv, [], []);
         var keys = new List<string>();
         await using (var q = Cmd("select storage_key, thumb_key from chat_message_purge(@i)", c, t))
         {
@@ -393,9 +452,9 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         // Matn bazadan ham o'chiriladi (shifrlangan bo'sh qiymat bilan almashtiriladi)
         await using (var u = Cmd("update chat_messages set deleted_at=now(), body_enc=@b where id=@i and sender_id=@u", c, t))
         { u.Parameters.AddWithValue("b", crypto.Encrypt(org, conv.Value, "")); u.Parameters.AddWithValue("i", messageId); u.Parameters.AddWithValue("u", me); await u.ExecuteNonQueryAsync(ct); }
-        var recipients = await Recipients(c, t, conv.Value, ct);
+        var recipients = await Seeing(c, t, conv.Value, messageId, ct);
         await t.CommitAsync(ct);
-        return (conv, recipients, keys);
+        return (ChatError.None, conv, recipients, keys);
     }
 
     // ---------- reaksiyalar ----------
@@ -406,12 +465,15 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
         Guid conv;
-        await using (var q = Cmd("select conversation_id from chat_messages where id=@i and deleted_at is null", c, t))
+        await using (var q = Cmd("select conversation_id, chat_is_archived(conversation_id) from chat_messages where id=@i and deleted_at is null and kind <> 'system'", c, t))
         {
             q.Parameters.AddWithValue("i", messageId);
-            if (await q.ExecuteScalarAsync(ct) is not Guid g) return (ChatError.NotFound, default, [], []);
-            conv = g;
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return (ChatError.NotFound, default, [], []);
+            conv = r.GetGuid(0);
+            if (r.GetBoolean(1)) return (ChatError.Archived, conv, [], []);
         }
+        if (await CanWrite(c, t, conv, me, ct) == ChatError.Archived) return (ChatError.Archived, conv, [], []);
         if (active)
         {
             // Bir foydalanuvchining bir xabardagi reaksiyalari ketma-ket: chegara (10 ta) parallel so'rovlarda ham buzilmaydi
@@ -438,7 +500,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             await q.ExecuteNonQueryAsync(ct);
         }
         var list = (await LoadReactions(c, t, [messageId], ct)).GetValueOrDefault(messageId) ?? [];
-        var recipients = await Recipients(c, t, conv, ct);
+        var recipients = await Seeing(c, t, conv, messageId, ct);
         await t.CommitAsync(ct);
         return (ChatError.None, conv, list, recipients);
     }
@@ -446,11 +508,11 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     // ---------- so'rovnoma / viktorina ----------
     public sealed record NewPoll(string Question, IReadOnlyList<string> Options, string Kind, bool Anonymous, bool Multiple, int? CorrectOption, string? Explanation, DateTimeOffset? ClosesAt);
 
-    public async Task<(ChatError Error, MessageView? Message, MessageView? Neutral, List<Guid> Recipients)> CreatePoll(Guid org, Guid me, Guid conv, NewPoll p, long? replyTo, CancellationToken ct)
+    public async Task<(ChatError Error, MessageView? Message, MessageView? Neutral, List<Guid> Recipients, List<Guid> NoReply)> CreatePoll(Guid org, Guid me, Guid conv, NewPoll p, long? replyTo, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        if (!await IsMember(c, t, conv, me, ct)) return (ChatError.NotFound, null, null, []);
+        if (await CanWrite(c, t, conv, me, ct) is var w and not ChatError.None) return (w, null, null, [], []);
         var (id, _) = await InsertMessage(c, t, org, me, conv, crypto.Encrypt(org, conv, p.Question), replyTo, "poll", ct);
         await using (var q = Cmd("""
             insert into chat_polls(message_id, org_id, conversation_id, kind, anonymous, multiple, correct_option, explanation_enc, option_count, closes_at, created_by)
@@ -475,8 +537,9 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         var recipients = await Recipients(c, t, conv, ct);
         var mine = await One(c, t, org, me, id, ct);
         var neutral = await One(c, t, org, Guid.Empty, id, ct);
+        var noReply = await NoReplyView(c, t, conv, mine, ct);
         await t.CommitAsync(ct);
-        return (ChatError.None, mine, neutral, recipients);
+        return (ChatError.None, mine, neutral, recipients, noReply);
     }
 
     public async Task<(ChatError Error, PollView? Poll, Guid Conversation, List<Guid> Recipients)> Vote(Guid org, Guid me, long messageId, IReadOnlyList<int> options, CancellationToken ct)
@@ -497,11 +560,13 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
         Guid conv;
-        await using (var q = Cmd("select p.conversation_id from chat_polls p join chat_messages m on m.id = p.message_id where p.message_id=@m and m.deleted_at is null", c, t))
+        await using (var q = Cmd("select p.conversation_id, chat_is_archived(p.conversation_id) from chat_polls p join chat_messages m on m.id = p.message_id where p.message_id=@m and m.deleted_at is null", c, t))
         {
             q.Parameters.AddWithValue("m", messageId);
-            if (await q.ExecuteScalarAsync(ct) is not Guid g) return (ChatError.NotFound, null, default, []);
-            conv = g;
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return (ChatError.NotFound, null, default, []);
+            conv = r.GetGuid(0);
+            if (sql is not null && r.GetBoolean(1)) return (ChatError.Archived, null, conv, []);
         }
         if (sql is not null)
         {
@@ -524,7 +589,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             }
         }
         var poll = (await LoadPolls(c, t, org, me, [messageId], ct)).GetValueOrDefault(messageId);
-        var recipients = sql is null ? [] : await Recipients(c, t, conv, ct);
+        var recipients = sql is null ? [] : await Seeing(c, t, conv, messageId, ct);
         await t.CommitAsync(ct);
         return (ChatError.None, poll, conv, recipients);
     }
@@ -544,15 +609,15 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
         return (long)(await q.ExecuteScalarAsync(ct))!;
     }
 
-    /// <summary>A'zo bo'lmasa — null; aks holda shu suhbatdagi yuborilmagan fayllarim soni.</summary>
-    public async Task<int?> PendingCount(Guid org, Guid me, Guid conv, CancellationToken ct)
+    /// <summary>A'zo bo'lmasa — NotFound, arxivlangan — Archived; aks holda shu suhbatdagi yuborilmagan fayllarim soni.</summary>
+    public async Task<(ChatError Error, int Count)> PendingCount(Guid org, Guid me, Guid conv, CancellationToken ct)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        if (!await IsMember(c, t, conv, me, ct)) return null;
+        if (await CanWrite(c, t, conv, me, ct) is var w and not ChatError.None) return (w, 0);
         await using var q = Cmd("select count(*)::int from chat_attachments where conversation_id = @c and uploader_id = @u and message_id is null", c, t);
         q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", me);
-        return (int)(await q.ExecuteScalarAsync(ct))!;
+        return (ChatError.None, (int)(await q.ExecuteScalarAsync(ct))!);
     }
 
     /// <summary>Yuklangan (hali yuborilmagan) faylni yozadi. Korxona qulfi ostida (Hujjatlar bilan bir xil) kvota va kutayotganlar soni qayta tekshiriladi;
@@ -561,7 +626,7 @@ public sealed class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     {
         var (c, t) = await Open(org, me, ct);
         await using var _ = c; await using var __ = t;
-        if (!await IsMember(c, t, conv, me, ct)) return ChatError.NotFound;
+        if (await CanWrite(c, t, conv, me, ct) is var w and not ChatError.None) return w;
         await using (var l = Cmd("select pg_advisory_xact_lock(hashtextextended(@o::text, 29))", c, t))
         { l.Parameters.AddWithValue("o", org.ToString()); await l.ExecuteNonQueryAsync(ct); }
         if (quotaBytes is { } qb)

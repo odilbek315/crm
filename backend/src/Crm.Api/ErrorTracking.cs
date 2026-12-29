@@ -46,7 +46,7 @@ public static class ErrorTracking
     // Sirlar: Telegram bot URL'idagi token (/bot<token>/), ommaviy ilgak yo'lidagi maxfiy segment
     // (/public/pbx|telegram|forms/<hook>) va query ko'rinishidagilar (token=, key=, secret=, password=, signature=)
     private static readonly System.Text.RegularExpressions.Regex Secrets = new(
-        @"(/bot|/public/(?:pbx|telegram|forms)/)[^/\s?#]+|((?:token|key|secret|password|signature|sig|apikey|api_key|access_token)=)[^&\s#""']+",
+        @"(/bot|/public/(?:pbx|telegram|forms)/|/chat/invites/)[^/\s?#]+|((?:token|key|secret|password|signature|sig|apikey|api_key|access_token)=)[^&\s#""']+",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(100));
 
