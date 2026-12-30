@@ -18,7 +18,7 @@ public sealed record ConversationView(Guid Id, string Kind, string? Title, DateT
 /// <summary>Guruh sozlamalari: oddiy a'zo ham tahrirlay/qo'sha/qadaydimi; yangi a'zo oldingi xabarlarni ko'radimi.</summary>
 public sealed record GroupSettings(bool MembersCanEdit, bool MembersCanAdd, bool MembersCanPin, bool HistoryVisible);
 public sealed record ConversationCan(bool Edit, bool Add, bool Pin, bool Admin);
-public enum ChatError { None, NotMember, NotFound, Forbidden, Invalid, Closed, AlreadyVoted, BadAttachment, TooMany, Quota, Archived, LastAdmin }
+public enum ChatError { None, NotMember, NotFound, Forbidden, Invalid, Closed, AlreadyVoted, BadAttachment, TooMany, Quota, Archived, LastAdmin, Former }
 
 public sealed partial class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
 {
@@ -309,11 +309,21 @@ public sealed partial class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     /// Yozish mumkinmi: a'zo emas — NotFound; guruh arxivlangan — Archived. Suhbat qatori "for share" bilan qulflanadi:
     /// arxivlash (for update) shu yozuv tugashini kutadi — "arxivlandi" xabaridan keyin yangi xabar paydo bo'lmaydi.
     /// </summary>
-    private static async Task<ChatError> CanWrite(NpgsqlConnection c, NpgsqlTransaction t, Guid conv, Guid me, CancellationToken ct)
+    private static async Task<ChatError> CanWrite(NpgsqlConnection c, NpgsqlTransaction t, Guid conv, Guid me, CancellationToken ct, bool allowFormer = false)
     {
-        await using var q = Cmd("select archived_at is not null from chat_conversations where id = @c and chat_is_member(id, @u) for share", c, t);
+        // Sobiq shaxsiy suhbat (ikkinchi tomon korxonadan chiqqan) — faqat tarix: yozish, tahrir, reaksiya yo'q; o'z xabarini o'chirish mumkin
+        await using var q = Cmd(
+            "select case when archived_at is not null then 'archived' "
+            + "when kind = 'direct' and (select count(*) from chat_members m where m.conversation_id = cc.id) < 2 then 'former' else 'ok' end "
+            + "from chat_conversations cc where id = @c and chat_is_member(id, @u) for share of cc", c, t);
         q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", me);
-        return await q.ExecuteScalarAsync(ct) switch { true => ChatError.Archived, false => ChatError.None, _ => ChatError.NotFound };
+        return await q.ExecuteScalarAsync(ct) switch
+        {
+            "archived" => ChatError.Archived,
+            "former" => allowFormer ? ChatError.None : ChatError.Former,
+            "ok" => ChatError.None,
+            _ => ChatError.NotFound,
+        };
     }
 
     public async Task<List<MessageView>?> Messages(Guid org, Guid me, Guid conv, long? before, int limit, CancellationToken ct)
@@ -417,7 +427,8 @@ public sealed partial class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             if (!await r.ReadAsync(ct)) return (ChatError.NotFound, null, [], []);
             conv = r.GetGuid(0); kind = r.GetString(1); files = r.GetInt32(2); archived = r.GetBoolean(3);
         }
-        if (archived || await CanWrite(c, t, conv, me, ct) == ChatError.Archived) return (ChatError.Archived, null, [], []);
+        if (archived) return (ChatError.Archived, null, [], []);
+        if (await CanWrite(c, t, conv, me, ct) is var w and (ChatError.Archived or ChatError.Former)) return (w, null, [], []);
         if (kind != "text" || (body.Length == 0 && files == 0)) return (ChatError.Invalid, null, [], []);
         await using (var u = Cmd("update chat_messages set body_enc=@b, edited_at=now() where id=@i and sender_id=@u", c, t))
         { u.Parameters.AddWithValue("b", crypto.Encrypt(org, conv, body)); u.Parameters.AddWithValue("i", messageId); u.Parameters.AddWithValue("u", me); await u.ExecuteNonQueryAsync(ct); }
@@ -442,7 +453,7 @@ public sealed partial class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             if (await r.ReadAsync(ct)) { conv = r.GetGuid(0); archived = r.GetBoolean(1); }
         }
         if (conv is null) return (ChatError.NotFound, null, [], []);
-        if (archived || await CanWrite(c, t, conv.Value, me, ct) == ChatError.Archived) return (ChatError.Archived, conv, [], []);
+        if (archived || await CanWrite(c, t, conv.Value, me, ct, allowFormer: true) == ChatError.Archived) return (ChatError.Archived, conv, [], []);
         var keys = new List<string>();
         await using (var q = Cmd("select storage_key, thumb_key from chat_message_purge(@i)", c, t))
         {
@@ -474,7 +485,7 @@ public sealed partial class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
             conv = r.GetGuid(0);
             if (r.GetBoolean(1)) return (ChatError.Archived, conv, [], []);
         }
-        if (await CanWrite(c, t, conv, me, ct) == ChatError.Archived) return (ChatError.Archived, conv, [], []);
+        if (await CanWrite(c, t, conv, me, ct) is var w and (ChatError.Archived or ChatError.Former)) return (w, conv, [], []);
         if (active)
         {
             // Bir foydalanuvchining bir xabardagi reaksiyalari ketma-ket: chegara (10 ta) parallel so'rovlarda ham buzilmaydi

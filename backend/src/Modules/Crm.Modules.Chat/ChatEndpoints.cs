@@ -76,6 +76,10 @@ public static class ChatEndpoints
 
     internal static IResult Problem(int status, string title, string? code = null) => Results.Json(new { title, status, code }, statusCode: status);
     internal static IResult ArchivedProblem() => Problem(409, "Guruh arxivlangan — faqat o'qish mumkin", "archived");
+    /// <summary>Faqat o'qish: arxivlangan guruh yoki sobiq shaxsiy suhbat (ikkinchi tomon korxonadan chiqqan).</summary>
+    internal static IResult ReadOnlyProblem(ChatError e) => e == ChatError.Former
+        ? Problem(409, "Suhbat faqat tarix sifatida saqlanadi — yozib bo'lmaydi", "former")
+        : ArchivedProblem();
 
     private static string? CleanBody(string? body, int max, bool allowEmpty = false)
     {
@@ -126,7 +130,7 @@ public static class ChatEndpoints
         if (!rl.Allow(a.UserId)) return Problem(429, "Juda tez yuboryapsiz, biroz kuting", "rate_limited");
         var (err, msg, recipients, noReply) = await s.Send(a.OrgId, a.UserId, id, body, req.ReplyTo, files, ct);
         if (err == ChatError.BadAttachment) return Problem(400, "Fayl topilmadi yoki allaqachon yuborilgan", "bad_attachment");
-        if (err == ChatError.Archived) return ArchivedProblem();
+        if (err is ChatError.Archived or ChatError.Former) return ReadOnlyProblem(err);
         if (err != ChatError.None || msg is null) return Problem(404, "Suhbat topilmadi");
         await PublishView(hub, a.OrgId, recipients, noReply, msg!, "message.new");
         return Results.Json(msg, statusCode: 201);
@@ -148,7 +152,7 @@ public static class ChatEndpoints
         if (body is null) return Problem(400, "Xabar matni noto'g'ri");
         var (err, msg, recipients, noReply) = await s.Edit(a.OrgId, a.UserId, id, body, ct);
         if (err == ChatError.Invalid) return Problem(400, "So'rovnomani tahrirlab bo'lmaydi; fayli yo'q xabar matni bo'sh bo'lmasligi kerak", "not_editable");
-        if (err == ChatError.Archived) return ArchivedProblem();
+        if (err is ChatError.Archived or ChatError.Former) return ReadOnlyProblem(err);
         if (err != ChatError.None || msg is null) return Problem(404, "Xabar topilmadi (faqat o'zingiznikini tahrirlay olasiz)");
         await PublishView(hub, a.OrgId, recipients, noReply, msg!, "message.edited");
         return Results.Ok(msg);
@@ -158,7 +162,7 @@ public static class ChatEndpoints
     {
         var a = h.Access();
         var (err, conv, recipients, keys) = await s.Delete(a.OrgId, a.UserId, id, ct);
-        if (err == ChatError.Archived) return ArchivedProblem();
+        if (err is ChatError.Archived or ChatError.Former) return ReadOnlyProblem(err);
         if (err != ChatError.None || conv is null) return Problem(404, "Xabar topilmadi (faqat o'zingiznikini o'chira olasiz)");
         await DeleteFiles(storage, lf, keys);
         await hub.Publish(a.OrgId, recipients, "message.deleted", new { id, conversationId = conv });
@@ -190,7 +194,7 @@ public static class ChatEndpoints
         if (!rl.Allow(a.UserId)) return Problem(429, "Juda tez, biroz kuting", "rate_limited");
         var (err, conv, list, recipients) = await s.React(a.OrgId, a.UserId, id, req.Emoji, req.Active, ct);
         if (err == ChatError.TooMany) return Problem(400, $"Bitta xabarga {ChatStore.MaxReactionsPerUser} tagacha reaksiya", "too_many_reactions");
-        if (err == ChatError.Archived) return ArchivedProblem();
+        if (err is ChatError.Archived or ChatError.Former) return ReadOnlyProblem(err);
         if (err != ChatError.None) return Problem(404, "Xabar topilmadi");
         var payload = new { messageId = id, conversationId = conv, reactions = list };
         await hub.Publish(a.OrgId, recipients, "message.reactions", payload);
@@ -220,7 +224,7 @@ public static class ChatEndpoints
         if (!rl.Allow(a.UserId)) return Problem(429, "Juda tez yuboryapsiz, biroz kuting", "rate_limited");
         var (err, mine, neutral, recipients, noReply) = await s.CreatePoll(a.OrgId, a.UserId, id,
             new(question, options!, req.Kind, req.Anonymous, !quiz && req.Multiple == true, quiz ? req.CorrectOption : null, explanation, req.ClosesAt), req.ReplyTo, ct);
-        if (err == ChatError.Archived) return ArchivedProblem();
+        if (err is ChatError.Archived or ChatError.Former) return ReadOnlyProblem(err);
         if (err != ChatError.None || mine is null) return Problem(404, "Suhbat topilmadi");
         await PublishView(hub, a.OrgId, recipients, noReply, neutral!, "message.new");
         return Results.Json(mine, statusCode: 201);
@@ -234,6 +238,7 @@ public static class ChatEndpoints
         ChatError.AlreadyVoted => Problem(409, "Viktorinaga javob berib bo'lgansiz", "already_voted"),
         ChatError.Invalid => Problem(400, "Variant noto'g'ri tanlangan", "bad_vote"),
         ChatError.Archived => ArchivedProblem(),
+        ChatError.Former => ReadOnlyProblem(ChatError.Former),
         _ => Problem(404, "So'rovnoma topilmadi"),
     };
 

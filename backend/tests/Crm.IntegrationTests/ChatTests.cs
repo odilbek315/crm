@@ -334,8 +334,21 @@ public class ChatTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var (a, aId) = await AddMember(owner, SystemRoles.Sales);
         var (b, bId) = await AddMember(owner, SystemRoles.Sales);
         var conv = await Direct(a, bId);
+        var mine = (await J(await a.Post($"/api/v1/chat/conversations/{conv}/messages", new { body = "eski xabar" }))).GetProperty("id").GetInt64();
+        var mine2 = (await J(await a.Post($"/api/v1/chat/conversations/{conv}/messages", new { body = "o'chiriladi" }))).GetProperty("id").GetInt64();
         Assert.Equal(HttpStatusCode.NoContent, (await owner.Delete($"/api/v1/members/{bId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await b.Get("/api/v1/chat/conversations")).StatusCode);
+
+        // Sobiq suhbat — faqat tarix (UAT AB kuzatuvi): yozish, tahrir, reaksiya, fayl, so'rovnoma rad etiladi; o'z xabarini o'chirish mumkin
+        await AssertFormer(a.Post($"/api/v1/chat/conversations/{conv}/messages", new { body = "yangi" }));
+        await AssertFormer(a.Patch($"/api/v1/chat/messages/{mine}", new { body = "tahrir" }));
+        await AssertFormer(a.Post($"/api/v1/chat/messages/{mine}/reactions", new { emoji = "👍", active = true }));
+        await AssertFormer(ChatAttachmentTests.UploadTo(a, conv, "x.txt", "salom"u8.ToArray()));
+        await AssertFormer(a.Post($"/api/v1/chat/conversations/{conv}/polls", new { question = "Q?", options = new[] { "a", "b" }, kind = "poll", anonymous = false }));
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Delete($"/api/v1/chat/messages/{mine2}")).StatusCode);
+        var hist = (await J(await a.Get($"/api/v1/chat/conversations/{conv}/messages"))).EnumerateArray().ToList();
+        Assert.Equal("eski xabar", hist.Single(x => x.GetProperty("id").GetInt64() == mine).GetProperty("body").GetString()); // tahrir o'tmadi
+        Assert.True(hist.Single(x => x.GetProperty("id").GetInt64() == mine2).GetProperty("deleted").GetBoolean());
         // a yuborgan xabar chiqarib tashlangan a'zoga yetmaydi (hali suhbat a'zosi bo'lsa ham u korxona ichida ruxsatsiz)
         Assert.Equal(HttpStatusCode.Forbidden, (await b.Get($"/api/v1/chat/conversations/{conv}/messages")).StatusCode);
 
@@ -368,5 +381,12 @@ public class ChatTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var cur = aList.Single(x => x.GetProperty("id").GetGuid() == fresh);
         Assert.Equal(2, cur.GetProperty("members").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, cur.GetProperty("formerPeer").ValueKind);
+    }
+
+    static async Task AssertFormer(Task<HttpResponseMessage> call)
+    {
+        var r = await call;
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Contains("\"former\"", await r.Content.ReadAsStringAsync());
     }
 }

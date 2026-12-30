@@ -32,7 +32,7 @@ public class ChatAttachmentTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         return (owner, a, b, (await J(r)).GetProperty("id").GetGuid());
     }
 
-    static Task<HttpResponseMessage> UploadTo(ApiClient c, Guid conv, string fileName, byte[] bytes)
+    internal static Task<HttpResponseMessage> UploadTo(ApiClient c, Guid conv, string fileName, byte[] bytes)
     {
         var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(bytes);
@@ -292,7 +292,7 @@ public class ChatAttachmentTests(DbApiFactory f) : IClassFixture<DbApiFactory>
 /// <summary>Kvota chat fayllari va hujjatlar uchun umumiy (1 MB fayl, 2 MB korxona).</summary>
 public class ChatQuotaTests(SmallStorageFactory f) : IClassFixture<SmallStorageFactory>
 {
-    static Task<HttpResponseMessage> UploadTo(ApiClient c, Guid conv, string fileName, byte[] bytes)
+    internal static Task<HttpResponseMessage> UploadTo(ApiClient c, Guid conv, string fileName, byte[] bytes)
     {
         var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent(bytes), "file", fileName);

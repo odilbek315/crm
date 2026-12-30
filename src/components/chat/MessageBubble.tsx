@@ -48,8 +48,8 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId,
   const actions: MessageActionSet = {
     react: !m.deleted && !readOnly,
     reply: !m.deleted && !readOnly,
-    // Arxivlangan guruhda tahrir/o'chirish yo'q (server ham rad etadi); sobiq shaxsiy suhbatda o'z xabari — mumkin
-    edit: mine && !m.deleted && m.kind === 'text' && !archived,
+    // Faqat o'qish (arxiv yoki sobiq suhbat) — tahrir yo'q; o'chirish faqat arxivda yo'q (sobiq suhbatda o'z xabarini o'chirish mumkin). Server ham shunday
+    edit: mine && !m.deleted && m.kind === 'text' && !readOnly,
     del: mine && !m.deleted && !archived,
     copy: !m.deleted && m.body.trim().length > 0,
     pin: canPin && !m.deleted && !readOnly,

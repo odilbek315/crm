@@ -237,7 +237,7 @@ public static class ChatFiles
         deadline.CancelAfter(ChatUploadLimiter.UploadTimeout);
         ct = deadline.Token;
         var (pendingErr, pending) = await store.PendingCount(a.OrgId, a.UserId, id, ct);
-        if (pendingErr == ChatError.Archived) return ChatEndpoints.ArchivedProblem();
+        if (pendingErr is ChatError.Archived or ChatError.Former) return ChatEndpoints.ReadOnlyProblem(pendingErr);
         if (pendingErr != ChatError.None) return Problem(404, "Suhbat topilmadi");
         if (pending >= co.MaxPendingAttachments) return Problem(429, "Yuborilmagan fayllar juda ko'p — avval yuboring yoki bekor qiling", "too_many_pending");
         var quota = await QuotaBytes(plans, opt, a.OrgId, ct);
@@ -331,7 +331,7 @@ public static class ChatFiles
                 {
                     ChatError.Quota => Problem(402, "Fayl joyi kvotasi tugadi", "storage_quota"),
                     ChatError.TooMany => Problem(429, "Yuborilmagan fayllar juda ko'p — avval yuboring yoki bekor qiling", "too_many_pending"),
-                    ChatError.Archived => ChatEndpoints.ArchivedProblem(),
+                    ChatError.Archived or ChatError.Former => ChatEndpoints.ReadOnlyProblem(err),
                     _ => Problem(404, "Suhbat topilmadi"),
                 };
             }

@@ -18,6 +18,7 @@ has() { grep -qi "^$1:" <<<"$hdr"; }
 
 check "frontend ochiladi"                "c $url/ | grep -q 'id=\"root\"'"
 check "SPA marshruti"                    "c $url/reports | grep -q 'id=\"root\"'"
+check "yo'q /assets/* 404 (index.html emas)"   "[ \$(c -o /dev/null -w '%{http_code}' $url/assets/yoq-bolak-0000.js) = 404 ]"
 check "sog'liq: /health/live"            "[ \$(c -o /dev/null -w '%{http_code}' $url/health/live) = 200 ]"
 check "sog'liq: /health/ready"           "c $url/health/ready | grep -q '\"ready\"'"
 case "$url" in
