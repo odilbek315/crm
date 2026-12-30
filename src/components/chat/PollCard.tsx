@@ -15,8 +15,10 @@ const fmtDateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { d
  * So'rovnoma/viktorina. Natija (foiz, son) — ovoz bergandan keyin, yopilganda yoki muallifga (server qaroriga ko'ra:
  * `votes !== null`). Viktorinada to'g'ri javob ✓, mening noto'g'ri tanlovim ✗ va izoh.
  */
-export function PollCard({ message, poll, myId, orgId, nameOf, mine }: {
+export function PollCard({ message, poll, myId, orgId, nameOf, mine, readOnly = false }: {
   message: ChatMessage; poll: ChatPoll; myId: string | null; orgId: string | null; nameOf: (id: string) => string; mine: boolean;
+  /** Arxivlangan guruh / sobiq suhbat: ovoz berish, qaytarish va yopish yo'q (server ham rad etadi) */
+  readOnly?: boolean;
 }) {
   const { t } = useI18n();
   const confirm = useConfirm();
@@ -27,7 +29,7 @@ export function PollCard({ message, poll, myId, orgId, nameOf, mine }: {
   const quiz = poll.kind === 'quiz';
   const results = pollResultsVisible(poll);
   const voted = poll.myVotes.length > 0;
-  const canVote = !poll.closed && !voted;
+  const canVote = !poll.closed && !voted && !readOnly;
   // Muallif ham avval ovoz beradi: natija (son, foiz) faqat ovoz bergandan yoki yopilgandan keyin (UAT AA20)
   const showVote = canVote;
   const busy = vote.isPending || close.isPending;
@@ -124,11 +126,11 @@ export function PollCard({ message, poll, myId, orgId, nameOf, mine }: {
         <span data-testid="chat-poll-total">{poll.totalVoters !== null ? t('ch.poll.total', { n: poll.totalVoters }) : t('ch.poll.voteToSee')}</span>
         {!poll.closed && poll.closesAt && <span>{t('ch.poll.closesAt', { at: fmtDateTime(poll.closesAt) })}</span>}
         <span className="ml-auto flex gap-1">
-          {!quiz && voted && !poll.closed && (
+          {!quiz && voted && !poll.closed && !readOnly && (
             <button type="button" disabled={busy} onClick={() => vote.mutate({ message, options: [] })} data-testid="chat-poll-retract"
               className="min-h-8 px-2 rounded-md hover:bg-white/10 underline-offset-2 hover:underline disabled:opacity-50">{t('ch.poll.retract')}</button>
           )}
-          {isAuthor && !poll.closed && (
+          {isAuthor && !poll.closed && !readOnly && (
             <button type="button" disabled={busy} data-testid="chat-poll-close"
               onClick={async () => { if (await confirm({ message: t('ch.poll.closeConfirm'), confirmLabel: t('ch.poll.close') })) close.mutate({ message }); }}
               className="min-h-8 px-2 rounded-md hover:bg-white/10 underline-offset-2 hover:underline disabled:opacity-50">{t('ch.poll.close')}</button>

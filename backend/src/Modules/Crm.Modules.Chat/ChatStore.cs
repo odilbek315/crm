@@ -299,7 +299,8 @@ public sealed partial class ChatStore(NpgsqlDataSource ds, ChatCrypto crypto)
     // ---------- xabarlar ----------
     private static async Task<bool> IsMember(NpgsqlConnection c, NpgsqlTransaction t, Guid conv, Guid me, CancellationToken ct)
     {
-        await using var q = Cmd("select chat_is_member(@c,@u)", c, t);
+        // Suhbat qatori RLS bilan faol korxonaga cheklangan: boshqa korxonasini faol qilgan a'zo uchun ham "topilmadi" (UAT AB kuzatuvi)
+        await using var q = Cmd("select exists (select 1 from chat_conversations where id = @c) and chat_is_member(@c,@u)", c, t);
         q.Parameters.AddWithValue("c", conv); q.Parameters.AddWithValue("u", me);
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }

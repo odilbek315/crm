@@ -1,6 +1,6 @@
 # Chat: guruhni boshqarish, qadash, ovozsiz, media, taklif havolasi
 
-Holat: ishlab chiqilgan (`feat/chat-groups`, migratsiyalar V0040–V0042). Bu hujjat — qoidalar va backend ↔ frontend shartnomasi.
+Holat: ishlab chiqilgan (`feat/chat-groups`, migratsiyalar V0040–V0043). Bu hujjat — qoidalar va backend ↔ frontend shartnomasi.
 
 ## Qarorlar (2026-12-29)
 
@@ -31,6 +31,8 @@ Holat: ishlab chiqilgan (`feat/chat-groups`, migratsiyalar V0040–V0042). Bu hu
 - Taklif tokeni: 32 tasodifiy bayt (base64url, 43 belgi). Bazada faqat SHA-256 xeshi (qidiruv) va shifrlangan nusxasi (adminga qayta
   ko'rsatish uchun). Arxivlash, yangilash, bekor qilish, **boshqa a'zoni chiqarish**, «a'zolar qo'sha oladi» sozlamasini o'chirish va
   (shu sozlama o'chiq bo'lsa) adminni adminlikdan olish, a'zoning korxonadan chiqarilishi havolani bekor qiladi — havolani ko'rgan, lekin endi huquqi yo'q odam uni tarqata olmaydi (V0041, V0042). A'zosi qolmagan guruhga havola bilan kirib bo'lmaydi.
+  Havolani yaratish, yangilash va bekor qilish — faqat admin; «a'zolar qo'sha oladi» yoqiq bo'lsa oddiy a'zo uni faqat ko'radi va nusxa oladi (V0043).
+- Boshqa korxonasini faol qilgan a'zo uchun guruh «topilmadi» (404): suhbat qatori RLS bilan faol korxonaga cheklangan.
 - Frontend tokenni URL'dan darhol o'chiradi; tizimga kirmagan bo'lsa token faqat `sessionStorage` da (faqat token shakli) saqlanadi.
 - Xato kuzatuvi (Sentry) yo'lidagi `/chat/invites/<token>` qismini yashiradi.
 - Audit: `chat.group_deleted` (faqat a'zolar soni, nom yo'q), `chat.upload_rejected` (rasm rad etilsa).

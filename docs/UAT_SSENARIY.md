@@ -482,6 +482,13 @@ Guruh ma'lumotlari oynasi suhbat sarlavhasini (nom yoki ⓘ) bosganda ochiladi.
 | AB25 | admin | Sozlamalar → «Guruhni o'chirish» → tasdiqlash | Hamma ro'yxatidan guruh yo'qoladi (ochiq turgan bo'lsa ham yopiladi); fayllari ham o'chadi | |
 | AB26 | — | AB1–AB16 ni **yorug'** va qorong'i mavzuda, telefon o'lchamida (≈375 px) | Oynalar sig'adi, tugmalar barmoq bilan bosiladi, matn o'qiladi | |
 | AB27 | — | AB2, AB5, AB10, AB14 ni RU, EN, ЎЗ tillarida | Hamma yozuv (tizim xabarlari ham) tarjima qilingan, «ch.…» kalitlari ko'rinmaydi | |
+| AB28 | MEN (oddiy a'zo, «A'zolar qo'sha oladi» yoqiq) | Sozlamalar → taklif havolasi; so'ng API orqali havolani yaratish/yangilash/bekor qilish | Havola ko'rinadi va «Nusxa olish» ishlaydi; «Yangilash» va «Bekor qilish» tugmalari yo'q; havola yo'q bo'lsa «admin yaratadi» yozuvi; API — 403 | |
+| AB29 | OWN, ≈375px | Arxivlangan guruhni ochish | AI tugmasi «Guruh arxivlangan…» yozuvini yopmaydi (bu sahifada telefonda yashirinadi) | |
+| AB30 | OWN, sichqoncha, oyna ≈375px | Xabar ustiga sichqonchani olib borish | Reaksiya paneli to'liq ko'rinadi (3 ta tezkor emoji + «+» + amallar), chapdan qirqilmaydi | |
+| AB31 | MEN | Qadalgan xabar muallifi guruhdan chiqqach qadalgan panel va «Qadalganlar» tabini ko'rish | «Hamkasb» emas, muallifning ismi | |
+| AB32 | OWN (so'rovnoma muallifi) | Guruhni arxivlab, undagi ochiq so'rovnomani ko'rish | «Yopish», «Ovozni qaytarish» va ovoz berish tugmalari yo'q | |
+| AB33 | OWN, keng ekran | Guruh ma'lumotlari oynasi, UZ / RU / EN / ЎЗ | Oltita tab bitta qatorga sig'adi | |
+| AB34 | MEN (ikki korxona a'zosi) | Boshqa korxonani faol qilib, API orqali shu guruh xabarlari, qadalganlari va mediasini so'rash | 404 (bo'sh ro'yxat emas) | |
 
 ## Xato yozish tartibi
 

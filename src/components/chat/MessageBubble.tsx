@@ -93,7 +93,7 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId,
             <>
               {m.attachments.length > 0 && <MessageAttachments attachments={m.attachments} onOpenImage={(i) => h.onOpenImages(images, i)} />}
               {isPoll ? (
-                <PollCard message={m} poll={m.poll!} myId={myId} orgId={orgId} nameOf={nameOf} mine={mine} />
+                <PollCard message={m} poll={m.poll!} myId={myId} orgId={orgId} nameOf={nameOf} mine={mine} readOnly={readOnly} />
               ) : (
                 m.body && <p className={cn('whitespace-pre-wrap break-words', hasMedia && 'px-2 pt-1')} data-testid="chat-message-body">{m.body}</p>
               )}

@@ -301,7 +301,7 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
         <div ref={endRef} />
       </div>
       {archived ? (
-        <footer className="p-3 border-t border-white/10 text-xs text-white/60 text-center space-y-2" data-testid="chat-archived">
+        <footer className="p-3 border-t border-white/10 text-xs text-white/60 text-center space-y-2" data-testid="chat-archived" data-covers-ai-fab>
           <p className="flex items-center justify-center gap-1.5"><Archive className="size-3.5 text-amber-300" aria-hidden />{tr('ch.gi.archivedNote')}</p>
           {can.admin && (
             <button type="button" className="text-sky-300 hover:text-sky-200 min-h-8 px-3 rounded-lg bg-white/5" disabled={groupAct.archive.isPending}
@@ -309,7 +309,7 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
           )}
         </footer>
       ) : readOnly ? (
-        <footer className="p-3 border-t border-white/10 text-xs text-white/50 text-center" data-testid="chat-former">{tr('ch.formerNote')}</footer>
+        <footer className="p-3 border-t border-white/10 text-xs text-white/50 text-center" data-testid="chat-former" data-covers-ai-fab>{tr('ch.formerNote')}</footer>
       ) : (
         <Composer text={text} setText={setText} inputRef={inputRef} uploads={uploads}
           editing={editing} onCancelEdit={() => { setEditing(null); setText(''); }}

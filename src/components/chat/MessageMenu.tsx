@@ -34,9 +34,10 @@ export function HoverBar({ actions, mine, h }: { actions: MessageActionSet; mine
       className={cn('absolute z-20 hidden [@media(hover:hover)]:flex items-center gap-0.5 rounded-full border border-white/10 bg-surface-raised px-1 py-0.5 shadow-xl',
         'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto transition-opacity',
         'bottom-[calc(100%-4px)]', mine ? 'right-0' : 'left-0')}>
-      {actions.react && QUICK_REACTIONS.map((e) => (
+      {/* Tor oynada (sichqonchali, < 640px) panel xabardan chiqib qirqilmasin: 3 ta tezkor reaksiya + "boshqa" (UAT AB26) */}
+      {actions.react && QUICK_REACTIONS.map((e, i) => (
         <button key={e} type="button" tabIndex={-1} onClick={() => h.onReact(e)} aria-label={t('ch.react.with', { emoji: e })} aria-pressed={h.reacted(e)}
-          className={cn(b, 'text-lg', h.reacted(e) && 'bg-sky-500/25')}>{e}</button>
+          className={cn(b, 'text-lg', h.reacted(e) && 'bg-sky-500/25', i >= 3 && 'max-sm:hidden')}>{e}</button>
       ))}
       {actions.react && <button type="button" tabIndex={-1} onClick={h.onMoreEmoji} aria-label={t('ch.react.more')} className={b}><Plus className="size-4" /></button>}
       {actions.reply && <button type="button" tabIndex={-1} onClick={h.onReply} aria-label={t('ch.reply')} className={b}><Reply className="size-4" /></button>}

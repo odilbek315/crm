@@ -9,7 +9,7 @@ import { type ChatAttachment, type ChatConversation, type ChatPin, canOf, isArch
 import { Modal, useConfirm, useToast } from '../ui/dialog';
 import { Avatar } from '../Avatar';
 import { AvatarCropModal } from '../AvatarCropModal';
-import { ConvAvatar, titleOf } from './conversation';
+import { ConvAvatar, titleOf, useNameCtx } from './conversation';
 import { FileRow } from './MessageAttachments';
 import { messageSnippet, thumbUrl } from './format';
 import { type MuteDuration, inviteUrl, useGroupActions, usePinAction } from './useGroupActions';
@@ -36,11 +36,11 @@ export function GroupInfoModal({ orgId, myId, c, initialTab = 'info', onClose, o
   const [tab, setTab] = useState<Tab>(tabs.includes(initialTab) ? initialTab : 'info');
   const title = titleOf(c, myId, t);
   return (
-    <Modal title={group ? t('ch.gi.title') : t('ch.gi.titleDirect')} onClose={onClose} className="max-w-lg">
+    <Modal title={group ? t('ch.gi.title') : t('ch.gi.titleDirect')} onClose={onClose} className="max-w-xl">
       <div role="tablist" aria-label={t('ch.gi.title')} className="flex flex-wrap gap-1 px-3 pt-3">
         {tabs.map((x) => (
           <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)} data-testid={`gi-tab-${x}`}
-            className={cn('px-2.5 min-h-9 rounded-lg text-sm whitespace-nowrap', tab === x ? 'bg-sky-500/20 text-sky-200' : 'text-white/60 hover:bg-white/5')}>
+            className={cn('px-2 min-h-9 rounded-lg text-sm whitespace-nowrap', tab === x ? 'bg-sky-500/20 text-sky-200' : 'text-white/60 hover:bg-white/5')}>
             {t(`ch.gi.tab.${x}`)}
           </button>
         ))}
@@ -329,7 +329,8 @@ function PinsTab({ orgId, myId, c, onJump }: { orgId: string | null; myId: strin
   const pin = usePinAction(orgId, c.id);
   const can = canOf(c);
   const archived = isArchived(c);
-  const nameOf = (id: string) => c.members.find((m) => m.userId === id)?.name ?? t('ch.someone');
+  // Guruhdan chiqqan muallif ham ismi bilan (korxona ma'lumotnomasidan), xabarlardagi kabi (UAT AB kuzatuvi)
+  const { nameOf } = useNameCtx(c, myId, t);
   if (isLoading) return <p className="text-sm text-white/50">{t('c.loading')}</p>;
   if (data.length === 0) return <p className="text-sm text-white/50">{t('ch.gi.noPins')}</p>;
   return (
@@ -415,6 +416,8 @@ function InviteSection({ orgId, c }: { orgId: string | null; c: ChatConversation
   const { invite } = useGroupActions(orgId, c.id);
   const { query, set } = invite;
   const { refetch } = query;
+  // Yaratish, yangilash, bekor qilish — faqat admin; "a'zolar qo'sha oladi" bo'lsa oddiy a'zo faqat ko'radi va nusxa oladi
+  const admin = canOf(c).admin;
   useEffect(() => { if (c.hasInvite) void refetch(); }, [c.hasInvite, refetch]);
   const token = c.hasInvite ? query.data ?? null : null;
   const url = token ? inviteUrl(token) : '';
@@ -428,16 +431,18 @@ function InviteSection({ orgId, c }: { orgId: string | null; c: ChatConversation
           <input readOnly value={url} className={cn(field, 'font-mono text-xs')} aria-label={t('ch.gi.invite')} onFocus={(e) => e.currentTarget.select()} data-testid="gi-invite-url" />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btnPrimary} onClick={copy}><Copy className="size-4" aria-hidden />{t('ch.copy')}</button>
-            <button type="button" className={btnGhost} disabled={set.isPending}
+            {admin && <><button type="button" className={btnGhost} disabled={set.isPending}
               onClick={async () => { if (await confirm({ message: t('ch.gi.inviteResetConfirm'), confirmLabel: t('ch.gi.inviteReset') })) set.mutate(false, { onError: onErr }); }}>
               <RefreshCw className="size-4" aria-hidden />{t('ch.gi.inviteReset')}
             </button>
             <button type="button" className={btnDanger} disabled={set.isPending} data-testid="gi-invite-revoke"
               onClick={async () => { if (await confirm({ message: t('ch.gi.inviteRevokeConfirm'), danger: true, confirmLabel: t('ch.gi.inviteRevoke') })) set.mutate(true, { onError: onErr }); }}>
               <Trash2 className="size-4" aria-hidden />{t('ch.gi.inviteRevoke')}
-            </button>
+            </button></>}
           </div>
         </>
+      ) : !admin ? (
+        <p className="text-xs text-white/50" data-testid="gi-invite-none">{t('ch.gi.inviteNone')}</p>
       ) : (
         <button type="button" className={btnGhost} disabled={set.isPending} onClick={() => set.mutate(false, { onError: onErr })} data-testid="gi-invite-create">
           <Link2 className="size-4" aria-hidden />{t('ch.gi.inviteCreate')}
@@ -452,9 +457,10 @@ export function PinnedBar({ orgId, myId, c, onJump, onOpenList }: { orgId: strin
   const { t } = useI18n();
   const { data = [] } = usePins(orgId, c.id);
   const [i, setI] = useState(0);
+  const { nameOf } = useNameCtx(c, myId, t);
   if (data.length === 0) return null;
   const p = data[Math.min(i, data.length - 1)];
-  const who = p.message.senderId === myId ? t('ch.sys.you') : c.members.find((m) => m.userId === p.message.senderId)?.name ?? t('ch.someone');
+  const who = p.message.senderId === myId ? t('ch.sys.you') : nameOf(p.message.senderId);
   return (
     <div className="px-4 py-1.5 border-b border-white/10 bg-white/[0.03] flex items-center gap-2" data-testid="chat-pinned-bar">
       <Pin className="size-4 text-sky-300 shrink-0" aria-hidden />

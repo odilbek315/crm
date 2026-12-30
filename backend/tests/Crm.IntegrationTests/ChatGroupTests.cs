@@ -493,6 +493,12 @@ public class ChatGroupTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         Assert.Equal(43, token.Length);
         Assert.Equal(token, (await J(await a.Get($"{Api}/conversations/{g}/invite"))).GetProperty("token").GetString());
         Assert.True((await Conv(b, g)).GetProperty("hasInvite").GetBoolean());
+        // "A'zolar qo'sha oladi" bo'lsa oddiy a'zo havolani ko'radi, lekin yaratish/yangilash/bekor qilish — faqat admin
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Patch($"{Api}/conversations/{g}/settings", new { membersCanAdd = true })).StatusCode);
+        Assert.Equal(token, (await J(await b.Get($"{Api}/conversations/{g}/invite"))).GetProperty("token").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.Post($"{Api}/conversations/{g}/invite")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await b.Delete($"{Api}/conversations/{g}/invite")).StatusCode);
+        Assert.Equal(token, (await J(await a.Get($"{Api}/conversations/{g}/invite"))).GetProperty("token").GetString());
         // Bazada token ochiq holda yo'q (xesh + shifrlangan)
         Assert.Equal(0L, await f.Scalar($"select count(*) from chat_conversations where id = '{g}' and position(convert_to('{token}', 'UTF8') in invite_enc) > 0"));
 
@@ -674,7 +680,7 @@ public class ChatGroupTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         var (owner, _, _) = await IdentityTests.Onboard(f);
         var ownerId = await UserId(owner);
         var (a, _) = await AddMember(owner);
-        var (_, bId) = await AddMember(owner);
+        var (bCli, bId) = await AddMember(owner);
         var (stranger, _, _) = await IdentityTests.Onboard(f);
         var g = await Group(a, "Maxfiy", bId);
         Assert.Equal(HttpStatusCode.NoContent, (await PutPhoto(a, g, TestImages.Png(64, 64))).StatusCode);
@@ -698,6 +704,12 @@ public class ChatGroupTests(DbApiFactory f) : IClassFixture<DbApiFactory>
             Assert.Equal(HttpStatusCode.NotFound, (await who.Put($"{Api}/conversations/{g}/mute", new { duration = "1h" })).StatusCode);
         }
         Assert.Equal("Maxfiy", (await Conv(a, g)).GetProperty("title").GetString());
+
+        // Guruh a'zosi boshqa (o'z) korxonasini faol qilsa — shu guruh "topilmadi" (bo'sh 200 emas; UAT AB kuzatuvi)
+        Assert.Equal(HttpStatusCode.Created, (await bCli.Post("/api/v1/orgs", new { name = "B o'z korxonasi" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bCli.Get($"{Api}/conversations/{g}/messages")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bCli.Get($"{Api}/conversations/{g}/pins")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bCli.Get($"{Api}/conversations/{g}/media")).StatusCode);
         Assert.Equal(2, (await Conv(a, g)).GetProperty("members").GetArrayLength());
     }
 }
