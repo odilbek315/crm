@@ -29,6 +29,8 @@ interface Handlers {
 export function HoverBar({ actions, mine, h }: { actions: MessageActionSet; mine: boolean; h: Handlers }) {
   const { t } = useI18n();
   const b = 'size-8 inline-flex items-center justify-center rounded-full hover:bg-white/15 text-white/80 hover:text-white';
+  // Amal yo'q (masalan, arxivlangan guruh) — bo'sh panel chizilmaydi
+  if (!actions.react && !actions.reply && !actions.edit && !actions.del) return null;
   return (
     <div role="toolbar" aria-label={t('ch.actions')} data-testid="chat-hover-bar"
       className={cn('absolute z-20 hidden [@media(hover:hover)]:flex items-center gap-0.5 rounded-full border border-white/10 bg-surface-raised px-1 py-0.5 shadow-xl',

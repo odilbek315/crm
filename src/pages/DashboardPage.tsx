@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { lazyPage } from '../lib/lazyPage';
 import { useNavigate } from 'react-router-dom';
 import { 
   Users, 
@@ -24,7 +25,7 @@ import { useI18n } from '../lib/i18n';
 import { actionLabel, tv } from '../lib/i18n-util';
 
 // recharts og'ir: grafiklar panel ochilgach alohida bo'lak sifatida yuklanadi
-const ForecastPanels = React.lazy(() => import('../components/ForecastPanels').then((m) => ({ default: m.ForecastPanels })));
+const ForecastPanels = lazyPage(() => import('../components/ForecastPanels').then((m) => ({ default: m.ForecastPanels })));
 import { useMoney } from '../lib/money';
 import { useAuth } from '../lib/core/auth/AuthContext';
 import { useMyAccess } from '../frontend/hooks/useOrgAdmin';

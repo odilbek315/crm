@@ -292,7 +292,7 @@ export function ConversationView({ orgId, myId, conversation: active, connected,
               {newDay && <div className="text-center my-2"><span className="text-xs text-white/50 bg-white/5 rounded-full px-3 py-0.5">{dayOf(m.createdAt)}</span></div>}
               {m.kind === 'system' ? <SystemNotice m={m} ctx={nameCtx} onJump={handlers.onJump} /> : <MessageBubble m={m} mine={m.senderId === myId} myId={myId} orgId={orgId} senderName={nameOf(m.senderId)}
                 showSender={active.kind === 'group' && (prev?.senderId !== m.senderId || prev?.kind === 'system' || newDay)} read={m.id <= othersReadUpTo}
-                highlighted={highlight === m.id} readOnly={readOnly}
+                highlighted={highlight === m.id} readOnly={readOnly} archived={archived}
                 original={m.reply ? byId.get(m.reply.id) : undefined} replySender={m.reply ? nameOf(m.reply.senderId) : ''}
                 nameOf={nameOf} h={handlers} canPin={can.pin && !archived} pinned={pinnedIds.has(m.id)} />}
             </React.Fragment>

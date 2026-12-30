@@ -30,10 +30,12 @@ export interface BubbleHandlers {
  * (yoki kontekst menyu tugmasi). Uchalasi ham bir xil `MessageSheet`ni ochadi.
  */
 export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId, senderName, showSender, read, highlighted, readOnly, original, replySender, nameOf, h,
-  canPin = false, pinned = false }: {
+  canPin = false, pinned = false, archived = false }: {
   m: ChatMessage; mine: boolean; myId: string | null; orgId: string | null; senderName: string; showSender: boolean; read: boolean;
   highlighted: boolean; readOnly: boolean; original: ChatMessage | undefined; replySender: string;
   nameOf: (id: string) => string; h: BubbleHandlers;
+  /** Guruh arxivlangan: tahrir va o'chirish ham yo'q */
+  archived?: boolean;
   /** Qadash huquqi (suhbat arxivlanmagan bo'lsa) va xabar hozir qadalganmi */
   canPin?: boolean; pinned?: boolean;
 }) {
@@ -46,8 +48,9 @@ export const MessageBubble = memo(function MessageBubble({ m, mine, myId, orgId,
   const actions: MessageActionSet = {
     react: !m.deleted && !readOnly,
     reply: !m.deleted && !readOnly,
-    edit: mine && !m.deleted && m.kind === 'text',
-    del: mine && !m.deleted,
+    // Arxivlangan guruhda tahrir/o'chirish yo'q (server ham rad etadi); sobiq shaxsiy suhbatda o'z xabari — mumkin
+    edit: mine && !m.deleted && m.kind === 'text' && !archived,
+    del: mine && !m.deleted && !archived,
     copy: !m.deleted && m.body.trim().length > 0,
     pin: canPin && !m.deleted && !readOnly,
     pinned,

@@ -489,6 +489,9 @@ Guruh ma'lumotlari oynasi suhbat sarlavhasini (nom yoki ⓘ) bosganda ochiladi.
 | AB32 | OWN (so'rovnoma muallifi) | Guruhni arxivlab, undagi ochiq so'rovnomani ko'rish | «Yopish», «Ovozni qaytarish» va ovoz berish tugmalari yo'q | |
 | AB33 | OWN, keng ekran | Guruh ma'lumotlari oynasi, UZ / RU / EN / ЎЗ | Oltita tab bitta qatorga sig'adi | |
 | AB34 | MEN (ikki korxona a'zosi) | Boshqa korxonani faol qilib, API orqali shu guruh xabarlari, qadalganlari va mediasini so'rash | 404 (bo'sh ro'yxat emas) | |
+| AB35 | OWN | Arxivlangan guruhda o'z xabarini sichqoncha bilan va o'ng tugma menyusida ochish | «Tahrirlash» va «O'chirish» yo'q (sobiq shaxsiy suhbatda o'z xabarini o'chirish mumkin bo'lib qoladi) | |
+| AB36 | MEN (oddiy a'zo) | API orqali havolani yangilashga urinish | 403, matn: «Taklif havolasini faqat guruh adminlari boshqaradi» | |
+| AB37 | — | Varaq ochiq turganda ilova yangi versiyaga yangilanadi, so'ng boshqa sahifaga o'tish | Sahifa bir marta o'zi qayta yuklanadi va ochiladi (bo'sh fon qolmaydi) | |
 
 ## Xato yozish tartibi
 

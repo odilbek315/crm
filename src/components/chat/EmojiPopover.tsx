@@ -1,12 +1,13 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n';
 import { cn } from '../../lib/utils';
+import { lazyPage } from '../../lib/lazyPage';
 import { useDialog } from '../ui/dialog';
 
 /** frimousse va emoji ma'lumotlari faqat birinchi ochilganda yuklanadi (alohida bo'lak). */
-const Panel = lazy(() => import('./EmojiPicker'));
+const Panel = lazyPage(() => import('./EmojiPicker'));
 
 /**
  * Emoji tanlagich oynasi. `anchored` — yozish maydoni ustida (ota element `relative`), tashqariga bosilsa yopiladi;

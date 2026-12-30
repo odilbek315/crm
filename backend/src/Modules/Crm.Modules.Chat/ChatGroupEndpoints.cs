@@ -277,7 +277,7 @@ public static class ChatGroupEndpoints
         var a = h.Access();
         if (Limited(rl, a.UserId) is { } lim) return lim;
         var (err, token) = await s.SetInvite(a.OrgId, a.UserId, id, revoke, ct);
-        if (err != ChatError.None) return Failure(err, "Taklif havolasini faqat a'zo qo'sha oladiganlar boshqaradi");
+        if (err != ChatError.None) return Failure(err, "Taklif havolasini faqat guruh adminlari boshqaradi");
         await hub.Publish(a.OrgId, await s.MemberIds(a.OrgId, a.UserId, id, ct) ?? [], "conversation.updated", new { conversationId = id });
         return Results.Ok(new InviteView(token));
     }

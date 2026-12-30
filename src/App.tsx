@@ -1,4 +1,5 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
+import { lazyPage } from './lib/lazyPage';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './lib/core/auth/AuthContext';
@@ -22,45 +23,45 @@ const queryClient: QueryClient = new QueryClient({
 });
 
 // Lazy load layout and pages for Performance (Code Splitting)
-const DashboardLayout = lazy(() => import('./components/layout/DashboardLayout').then(res => ({ default: res.DashboardLayout })));
-const DashboardPage = lazy(() => import('./pages/DashboardPage').then(res => ({ default: res.DashboardPage })));
-const LeadsPage = lazy(() => import('./pages/LeadsPage').then(res => ({ default: res.LeadsPage })));
-const LeadDetailPage = lazy(() => import('./pages/LeadDetailPage').then(res => ({ default: res.LeadDetailPage })));
-const CustomersPage = lazy(() => import('./pages/CustomersPage').then(res => ({ default: res.CustomersPage })));
-const CustomerDetailPage = lazy(() => import('./pages/CustomerDetailPage').then(res => ({ default: res.CustomerDetailPage })));
-const WarehousePage = lazy(() => import('./pages/WarehousePage').then(res => ({ default: res.WarehousePage })));
-const FinancePage = lazy(() => import('./pages/FinancePage').then(res => ({ default: res.FinancePage })));
-const TasksPage = lazy(() => import('./pages/TasksPage').then(res => ({ default: res.TasksPage })));
-const HRPage = lazy(() => import('./pages/HRPage').then(res => ({ default: res.HRPage })));
-const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then(res => ({ default: res.DocumentsPage })));
-const ReportsPage = lazy(() => import('./pages/ReportsPage').then(res => ({ default: res.ReportsPage })));
-const SalesPage = lazy(() => import('./pages/SalesPage').then(res => ({ default: res.SalesPage })));
-const DealDetailPage = lazy(() => import('./pages/DealDetailPage').then(res => ({ default: res.DealDetailPage })));
-const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then(res => ({ default: res.AuditLogPage })));
-const ChatPage = lazy(() => import('./pages/ChatPage').then(res => ({ default: res.ChatPage })));
-const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then(res => ({ default: res.ApprovalsPage })));
-const ActivityPage = lazy(() => import('./pages/ActivityPage').then(res => ({ default: res.ActivityPage })));
-const SettingsPage = lazy(() => import('./pages/SettingsPage').then(res => ({ default: res.SettingsPage })));
-const ProfilePage = lazy(() => import('./pages/ProfilePage').then(res => ({ default: res.ProfilePage })));
+const DashboardLayout = lazyPage(() => import('./components/layout/DashboardLayout').then(res => ({ default: res.DashboardLayout })));
+const DashboardPage = lazyPage(() => import('./pages/DashboardPage').then(res => ({ default: res.DashboardPage })));
+const LeadsPage = lazyPage(() => import('./pages/LeadsPage').then(res => ({ default: res.LeadsPage })));
+const LeadDetailPage = lazyPage(() => import('./pages/LeadDetailPage').then(res => ({ default: res.LeadDetailPage })));
+const CustomersPage = lazyPage(() => import('./pages/CustomersPage').then(res => ({ default: res.CustomersPage })));
+const CustomerDetailPage = lazyPage(() => import('./pages/CustomerDetailPage').then(res => ({ default: res.CustomerDetailPage })));
+const WarehousePage = lazyPage(() => import('./pages/WarehousePage').then(res => ({ default: res.WarehousePage })));
+const FinancePage = lazyPage(() => import('./pages/FinancePage').then(res => ({ default: res.FinancePage })));
+const TasksPage = lazyPage(() => import('./pages/TasksPage').then(res => ({ default: res.TasksPage })));
+const HRPage = lazyPage(() => import('./pages/HRPage').then(res => ({ default: res.HRPage })));
+const DocumentsPage = lazyPage(() => import('./pages/DocumentsPage').then(res => ({ default: res.DocumentsPage })));
+const ReportsPage = lazyPage(() => import('./pages/ReportsPage').then(res => ({ default: res.ReportsPage })));
+const SalesPage = lazyPage(() => import('./pages/SalesPage').then(res => ({ default: res.SalesPage })));
+const DealDetailPage = lazyPage(() => import('./pages/DealDetailPage').then(res => ({ default: res.DealDetailPage })));
+const AuditLogPage = lazyPage(() => import('./pages/AuditLogPage').then(res => ({ default: res.AuditLogPage })));
+const ChatPage = lazyPage(() => import('./pages/ChatPage').then(res => ({ default: res.ChatPage })));
+const ApprovalsPage = lazyPage(() => import('./pages/ApprovalsPage').then(res => ({ default: res.ApprovalsPage })));
+const ActivityPage = lazyPage(() => import('./pages/ActivityPage').then(res => ({ default: res.ActivityPage })));
+const SettingsPage = lazyPage(() => import('./pages/SettingsPage').then(res => ({ default: res.SettingsPage })));
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage').then(res => ({ default: res.ProfilePage })));
 
-const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(res => ({ default: res.AnalyticsPage })));
-const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(res => ({ default: res.MarketplacePage })));
-const CallsPage = lazy(() => import('./pages/CallsPage').then(res => ({ default: res.CallsPage })));
-const PlatformPage = lazy(() => import('./pages/PlatformPage').then(res => ({ default: res.PlatformPage })));
-const LeadSourcesPage = lazy(() => import('./pages/LeadSourcesPage').then(res => ({ default: res.LeadSourcesPage })));
-const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then(res => ({ default: res.IntegrationsPage })));
-const DeveloperCenterPage = lazy(() => import('./pages/DeveloperCenterPage').then(res => ({ default: res.DeveloperCenterPage })));
-const AiCenterPage = lazy(() => import('./pages/AiCenterPage').then(res => ({ default: res.AiCenterPage })));
-const ComingSoonPage = lazy(() => import('./pages/ComingSoonPage').then(res => ({ default: res.ComingSoonPage })));
+const AnalyticsPage = lazyPage(() => import('./pages/AnalyticsPage').then(res => ({ default: res.AnalyticsPage })));
+const MarketplacePage = lazyPage(() => import('./pages/MarketplacePage').then(res => ({ default: res.MarketplacePage })));
+const CallsPage = lazyPage(() => import('./pages/CallsPage').then(res => ({ default: res.CallsPage })));
+const PlatformPage = lazyPage(() => import('./pages/PlatformPage').then(res => ({ default: res.PlatformPage })));
+const LeadSourcesPage = lazyPage(() => import('./pages/LeadSourcesPage').then(res => ({ default: res.LeadSourcesPage })));
+const IntegrationsPage = lazyPage(() => import('./pages/IntegrationsPage').then(res => ({ default: res.IntegrationsPage })));
+const DeveloperCenterPage = lazyPage(() => import('./pages/DeveloperCenterPage').then(res => ({ default: res.DeveloperCenterPage })));
+const AiCenterPage = lazyPage(() => import('./pages/AiCenterPage').then(res => ({ default: res.AiCenterPage })));
+const ComingSoonPage = lazyPage(() => import('./pages/ComingSoonPage').then(res => ({ default: res.ComingSoonPage })));
 
 // Auth pages
-const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
-const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
-const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
-const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
-const AcceptInvitePage = lazy(() => import('./pages/auth/AcceptInvitePage'));
-const ConfirmEmailChangePage = lazy(() => import('./pages/auth/ConfirmEmailChangePage'));
+const LoginPage = lazyPage(() => import('./pages/auth/LoginPage'));
+const RegisterPage = lazyPage(() => import('./pages/auth/RegisterPage'));
+const ForgotPasswordPage = lazyPage(() => import('./pages/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazyPage(() => import('./pages/auth/ResetPasswordPage'));
+const VerifyEmailPage = lazyPage(() => import('./pages/auth/VerifyEmailPage'));
+const AcceptInvitePage = lazyPage(() => import('./pages/auth/AcceptInvitePage'));
+const ConfirmEmailChangePage = lazyPage(() => import('./pages/auth/ConfirmEmailChangePage'));
 
 // Fallback loader
 const GlobalLoader = () => (
