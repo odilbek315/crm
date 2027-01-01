@@ -9,7 +9,7 @@ import { type ChatAttachment, type ChatConversation, type ChatPin, canOf, isArch
 import { Modal, useConfirm, useToast } from '../ui/dialog';
 import { Avatar } from '../Avatar';
 import { AvatarCropModal } from '../AvatarCropModal';
-import { ConvAvatar, titleOf, useNameCtx } from './conversation';
+import { ConvAvatar, isFormerDirect, titleOf, useNameCtx } from './conversation';
 import { FileRow } from './MessageAttachments';
 import { messageSnippet, thumbUrl } from './format';
 import { type MuteDuration, inviteUrl, useGroupActions, usePinAction } from './useGroupActions';
@@ -328,7 +328,8 @@ function PinsTab({ orgId, myId, c, onJump }: { orgId: string | null; myId: strin
   const { data = [], isLoading } = usePins(orgId, c.id);
   const pin = usePinAction(orgId, c.id);
   const can = canOf(c);
-  const archived = isArchived(c);
+  // Arxivlangan guruh yoki sobiq shaxsiy suhbat — faqat o'qish: olib tashlash tugmasi yo'q (server ham rad etadi; UAT AB 10-raund)
+  const readOnly = isArchived(c) || isFormerDirect(c, myId);
   // Guruhdan chiqqan muallif ham ismi bilan (korxona ma'lumotnomasidan), xabarlardagi kabi (UAT AB kuzatuvi)
   const { nameOf } = useNameCtx(c, myId, t);
   if (isLoading) return <p className="text-sm text-white/50">{t('c.loading')}</p>;
@@ -341,7 +342,7 @@ function PinsTab({ orgId, myId, c, onJump }: { orgId: string | null; myId: strin
             <span className="block text-xs text-sky-300">{p.message.senderId === myId ? t('ch.sys.you') : nameOf(p.message.senderId)}</span>
             <span className="block text-sm text-white truncate">{messageSnippet(p.message, t)}</span>
           </button>
-          {can.pin && !archived && (
+          {can.pin && !readOnly && (
             <button type="button" className={btnGhost} aria-label={t('ch.unpin')} title={t('ch.unpin')} disabled={pin.isPending}
               onClick={() => pin.mutate({ id: p.message.id, pinned: false }, { onError: onErr })}><PinOff className="size-4" /></button>
           )}

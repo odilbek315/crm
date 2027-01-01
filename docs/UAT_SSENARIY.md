@@ -495,6 +495,7 @@ Guruh ma'lumotlari oynasi suhbat sarlavhasini (nom yoki ⓘ) bosganda ochiladi.
 | AB38 | OWN (hamkasbi korxonadan chiqarilgan) | Sobiq shaxsiy suhbatda o'z xabari menyusi; API orqali yangi xabar, tahrir, reaksiya, fayl, so'rovnoma | «Tahrirlash» yo'q, «O'chirish» bor; API — 409 «Suhbat faqat tarix sifatida saqlanadi»; o'chirish ishlaydi | |
 | AB39 | — | `/assets/` ichidagi yo'q faylni ochish (masalan `/assets/yoq.js`) | 404 (bosh sahifa emas), «immutable» kesh sarlavhasi yo'q | |
 | AB40 | OWN (hamkasbi korxonadan chiqarilgan) | Sobiq shaxsiy suhbatda API orqali xabarni qadash va qadalganini olib tashlash | 409 «Suhbat faqat tarix sifatida saqlanadi»; tizim xabari qo'shilmaydi | |
+| AB41 | OWN (hamkasbi korxonadan chiqarilgan) | Sobiq shaxsiy suhbat ma'lumotlari → «Qadalganlar» tabi | Qadalgan xabarlar ro'yxati ko'rinadi, olib tashlash tugmasi yo'q | |
 
 ## Xato yozish tartibi
 
