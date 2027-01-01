@@ -25,6 +25,7 @@ public sealed partial class ChatStore
         "42501" => ChatError.Forbidden,
         "P0002" => ChatError.NotFound,
         "55000" => ChatError.Archived,
+        "55007" => ChatError.Former,
         "23514" => ChatError.LastAdmin,
         "54000" => ChatError.TooMany,
         "22023" or "55006" => ChatError.Invalid,

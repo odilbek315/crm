@@ -1,6 +1,6 @@
 # Chat: guruhni boshqarish, qadash, ovozsiz, media, taklif havolasi
 
-Holat: ishlab chiqilgan (`feat/chat-groups`, migratsiyalar V0040–V0043). Bu hujjat — qoidalar va backend ↔ frontend shartnomasi.
+Holat: ishlab chiqilgan (`feat/chat-groups`, migratsiyalar V0040–V0044). Bu hujjat — qoidalar va backend ↔ frontend shartnomasi.
 
 ## Qarorlar (2026-12-29)
 

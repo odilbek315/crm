@@ -344,6 +344,7 @@ public class ChatTests(DbApiFactory f) : IClassFixture<DbApiFactory>
         await AssertFormer(a.Patch($"/api/v1/chat/messages/{mine}", new { body = "tahrir" }));
         await AssertFormer(a.Post($"/api/v1/chat/messages/{mine}/reactions", new { emoji = "👍", active = true }));
         await AssertFormer(ChatAttachmentTests.UploadTo(a, conv, "x.txt", "salom"u8.ToArray()));
+        await AssertFormer(a.Post($"/api/v1/chat/messages/{mine}/pin", new { pinned = true }));
         await AssertFormer(a.Post($"/api/v1/chat/conversations/{conv}/polls", new { question = "Q?", options = new[] { "a", "b" }, kind = "poll", anonymous = false }));
         Assert.Equal(HttpStatusCode.NoContent, (await a.Delete($"/api/v1/chat/messages/{mine2}")).StatusCode);
         var hist = (await J(await a.Get($"/api/v1/chat/conversations/{conv}/messages"))).EnumerateArray().ToList();

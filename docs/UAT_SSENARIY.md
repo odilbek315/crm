@@ -494,6 +494,7 @@ Guruh ma'lumotlari oynasi suhbat sarlavhasini (nom yoki ⓘ) bosganda ochiladi.
 | AB37 | — | Varaq ochiq turganda ilova yangi versiyaga yangilanadi, so'ng boshqa sahifaga o'tish | Sahifa bir marta o'zi qayta yuklanadi va ochiladi (bo'sh fon qolmaydi) | |
 | AB38 | OWN (hamkasbi korxonadan chiqarilgan) | Sobiq shaxsiy suhbatda o'z xabari menyusi; API orqali yangi xabar, tahrir, reaksiya, fayl, so'rovnoma | «Tahrirlash» yo'q, «O'chirish» bor; API — 409 «Suhbat faqat tarix sifatida saqlanadi»; o'chirish ishlaydi | |
 | AB39 | — | `/assets/` ichidagi yo'q faylni ochish (masalan `/assets/yoq.js`) | 404 (bosh sahifa emas), «immutable» kesh sarlavhasi yo'q | |
+| AB40 | OWN (hamkasbi korxonadan chiqarilgan) | Sobiq shaxsiy suhbatda API orqali xabarni qadash va qadalganini olib tashlash | 409 «Suhbat faqat tarix sifatida saqlanadi»; tizim xabari qo'shilmaydi | |
 
 ## Xato yozish tartibi
 

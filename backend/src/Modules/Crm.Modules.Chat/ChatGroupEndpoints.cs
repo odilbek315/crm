@@ -64,7 +64,7 @@ public static class ChatGroupEndpoints
     private static IResult Failure(ChatError e, string forbidden) => e switch
     {
         ChatError.Forbidden => Problem(403, forbidden, "forbidden"),
-        ChatError.Archived => ChatEndpoints.ArchivedProblem(),
+        ChatError.Archived or ChatError.Former => ChatEndpoints.ReadOnlyProblem(e),
         ChatError.LastAdmin => Problem(409, "Guruhda kamida bitta admin qolishi kerak — avval boshqani admin qiling", "last_admin"),
         ChatError.TooMany => Problem(409, "Chegara: guruhda 200 tagacha a'zo, 10 tagacha qadalgan xabar", "limit"),
         ChatError.Invalid => Problem(400, "So'rov noto'g'ri"),
