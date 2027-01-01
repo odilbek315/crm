@@ -362,8 +362,9 @@ test('fayllar: 25 MB dan katta fayl serverga yuborilmaydi, sababi aytiladi (UAT 
 async function cookieSession(p: Page, as: { email: string; password: string } | null) {
   await p.evaluate(async (as) => {
     const csrf = async () => ((await (await fetch('/api/v1/auth/csrf')).json()) as { token: string }).token;
-    await fetch('/api/v1/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': await csrf() } });
-    if (!as) return;
+    // Hisob almashtirishda oraliq "chiqish" yo'q: aks holda 1-varaqning fon so'rovlari shu millisekundlarda 401 olib,
+    // varaq qayta yuklanish o'rniga kirish sahifasiga o'tib qolardi (poyga). Kirish eski sessiya cookie'sini o'zi almashtiradi.
+    if (!as) { await fetch('/api/v1/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': await csrf() } }); return; }
     const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'X-CSRF-Token': await csrf(), 'Content-Type': 'application/json' }, body: JSON.stringify(as) });
     if (!r.ok) throw new Error(`login ${r.status}`);
   }, as);
